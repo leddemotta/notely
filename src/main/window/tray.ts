@@ -9,19 +9,32 @@ export interface TrayActions {
   quit: () => void
 }
 
-const LABELS: Record<Locale, Record<'open' | 'newTask' | 'lockVault' | 'quit', string>> = {
-  en: { open: 'Open Notely', newTask: 'New task', lockVault: 'Lock vault', quit: 'Quit Notely' },
+type LabelKey = 'open' | 'newTask' | 'lockVault' | 'quit' | 'hiddenTitle' | 'hiddenText'
+
+const LABELS: Record<Locale, Record<LabelKey, string>> = {
+  en: {
+    open: 'Open Notely',
+    newTask: 'New task',
+    lockVault: 'Lock vault',
+    quit: 'Quit Notely',
+    hiddenTitle: 'Notely is still running',
+    hiddenText: 'It is in the system tray. Click the icon to open it, or right-click to quit.'
+  },
   'pt-BR': {
     open: 'Abrir o Notely',
     newTask: 'Nova tarefa',
     lockVault: 'Bloquear cofre',
-    quit: 'Sair do Notely'
+    quit: 'Sair do Notely',
+    hiddenTitle: 'O Notely continua aberto',
+    hiddenText:
+      'Ele está na bandeja do sistema. Clique no ícone para abrir ou use o botão direito para sair.'
   }
 }
 
 /** System tray icon, created only while "Minimize to system tray" is on. */
 export class AppTray {
   private tray: Tray | null = null
+  private hintShown = false
 
   constructor(private readonly actions: TrayActions) {}
 
@@ -39,6 +52,7 @@ export class AppTray {
       this.tray = new Tray(image)
       this.tray.setToolTip('Notely')
       this.tray.on('click', () => this.actions.open())
+      this.tray.on('double-click', () => this.actions.open())
     }
     const labels = LABELS[locale]
     this.tray.setContextMenu(
@@ -51,6 +65,18 @@ export class AppTray {
         { label: labels.quit, click: () => this.actions.quit() }
       ])
     )
+  }
+
+  /** Explains once per session that closing the window kept the app running in the tray. */
+  notifyHidden(locale: Locale): void {
+    if (!this.tray || this.hintShown) return
+    this.hintShown = true
+    const labels = LABELS[locale]
+    this.tray.displayBalloon({
+      iconType: 'info',
+      title: labels.hiddenTitle,
+      content: labels.hiddenText
+    })
   }
 
   destroy(): void {

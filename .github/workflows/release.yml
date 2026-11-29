@@ -13,6 +13,8 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v5
 
@@ -40,7 +42,28 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
 
-      - name: Build and publish the installer
+      # Creating the draft first avoids electron-builder's parallel uploads each creating their own
+      # release (which produced duplicate releases for the same tag).
+      - name: Create the draft release with notes from the changelog
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $changelog = Get-Content docs/CHANGELOG.md -Raw
+          $pattern = "(?s)## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=\n## \[|\z)"
+          $match = [regex]::Match($changelog, $pattern)
+          $notes = if ($match.Success) { $match.Groups[1].Value.Trim() } else { "Notely $version" }
+          Set-Content -Path release-notes.md -Value $notes -Encoding utf8
+          gh release create "v$version" --draft --title "$version" --notes-file release-notes.md
+
+      - name: Build and upload the installer
         run: pnpm exec electron-vite build && pnpm exec electron-builder --win --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the release
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $assets = gh release view "v$version" --json assets --jq '.assets[].name'
+          foreach ($required in @('latest.yml', "notely-$version-setup.exe")) {
+            if (-not ($assets -contains $required)) { throw "Missing release asset: $required" }
+          }
+          gh release edit "v$version" --draft=false --latest

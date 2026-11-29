@@ -49,4 +49,4 @@ publish:
   provider: github
   owner: leddemotta
   repo: notely
-  releaseType: release
+  releaseType: draft

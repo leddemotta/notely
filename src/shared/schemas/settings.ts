@@ -16,7 +16,8 @@ export type Locale = z.infer<typeof localeSchema>
 export const generalSettingsSchema = z.object({
   language: localeSchema.default('en'),
   startWithWindows: z.boolean().default(false),
-  minimizeToTray: z.boolean().default(false),
+  /** Closing the window hides it to the tray (off the taskbar) instead of quitting. */
+  minimizeToTray: z.boolean().default(true),
   startupPage: z.enum(STARTUP_PAGES).default('tasks')
 })
 

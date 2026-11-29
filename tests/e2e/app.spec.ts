@@ -253,6 +253,19 @@ test('creates a full backup from Settings', async () => {
   expect(backups.some((name) => /^notely-backup-\d{8}-\d{6}\.zip$/.test(name))).toBe(true)
 })
 
+test('closing the window keeps Notely running in the tray, off the taskbar', async () => {
+  const state = await app.evaluate(async ({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]
+    window.close()
+    await new Promise((resolveWait) => setTimeout(resolveWait, 300))
+    const hidden = !window.isDestroyed() && !window.isVisible()
+    window.show()
+    return { hidden, windows: BrowserWindow.getAllWindows().length }
+  })
+  expect(state).toEqual({ hidden: true, windows: 1 })
+  await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+})
+
 test('switches to dark mode and persists it across restarts', async () => {
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
   await page.getByRole('link', { name: 'Appearance' }).click()

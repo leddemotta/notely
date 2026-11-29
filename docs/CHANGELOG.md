@@ -2,6 +2,14 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.1.3] — 2026-11-29 — Close to tray by default
+
+### Changed
+- Closing the window now keeps Notely running in the system tray, off the taskbar, by default (Settings › General › Minimize to system tray). The first time per session a tray notice explains where the app went; click or double-click the tray icon to reopen it, and quit from the tray menu. Existing settings files keep the value they already have.
+
+### Fixed
+- Release workflow created two GitHub releases per tag (electron-builder's parallel uploads each created one), which made `latest.yml` unreachable for 1.1.2. The workflow now creates a draft release with notes from this changelog first, uploads into it, checks the installer and `latest.yml` are present, then publishes it.
+
 ## [1.1.2] — 2026-11-29 — New logo and app icon
 
 ### Changed

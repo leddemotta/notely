@@ -438,7 +438,8 @@ export const en = {
   'general.startWithWindows': 'Start with Windows',
   'general.startWithWindowsHint': 'Launch Notely when you sign in to Windows (installed app only).',
   'general.minimizeToTray': 'Minimize to system tray',
-  'general.minimizeToTrayHint': 'Keep Notely running in the tray when the window is closed.',
+  'general.minimizeToTrayHint':
+    'Closing the window keeps Notely running in the system tray, off the taskbar. Quit from the tray icon menu.',
   'general.startupPage': 'Default startup page',
 
   'appearance.themeGroup': 'Theme',

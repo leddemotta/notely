@@ -429,7 +429,8 @@ export const ptBR: Record<MessageKey, string> = {
   'general.startWithWindows': 'Iniciar com o Windows',
   'general.startWithWindowsHint': 'Abrir o Notely ao entrar no Windows (somente no app instalado).',
   'general.minimizeToTray': 'Minimizar para a bandeja do sistema',
-  'general.minimizeToTrayHint': 'Manter o Notely na bandeja ao fechar a janela.',
+  'general.minimizeToTrayHint':
+    'Fechar a janela mantém o Notely rodando na bandeja do sistema, fora da barra de tarefas. Para sair, use o menu do ícone na bandeja.',
   'general.startupPage': 'Página inicial padrão',
 
   'appearance.themeGroup': 'Tema',

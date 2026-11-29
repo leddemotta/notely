@@ -316,8 +316,10 @@ function createWindow(): void {
   mainWindow.on('closed', () => trustedWebContentsIds.delete(webContentsId))
   mainWindow.on('close', (event) => {
     if (!isQuitting && tray?.active && settings?.current.general.minimizeToTray) {
+      // Hidden windows leave the taskbar; the tray icon brings the window back.
       event.preventDefault()
       mainWindow?.hide()
+      tray.notifyHidden(settings.current.general.language)
     }
   })
   mainWindow.on('minimize', () => {
