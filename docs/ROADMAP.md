@@ -1,0 +1,103 @@
+# Roadmap
+
+Persistent development checklist. An item is ticked only when implemented **and** tested.
+
+## Phase 1 — Foundation ✅ (2026-11-29)
+
+- [x] Initialize Electron + React + Vite + TypeScript (electron-vite 6, Electron 45, React 19, TS 5.9 strict).
+- [x] Configure pnpm (pnpm 12, `allowBuilds`, `install-electron` postinstall).
+- [x] Configure application metadata (name, productName, author, version, appId, NSIS target).
+- [x] Install and configure shadcn/ui (36 components, Base UI style).
+- [x] Apply approved preset `b2zAY8NLPO` (tokens, fonts, radius, pointer; Lucide instead of Remix icons — see DESIGN-SYSTEM.md).
+- [x] Configure Tailwind CSS 4 (`@tailwindcss/vite`).
+- [x] Configure React Router 8 (HashRouter, nested routes, error element).
+- [x] Configure Zustand (settings, ui, vault, demo stores).
+- [x] Implement application layout (sidebar + inset + scrollable pages, resizable panels in project notes).
+- [x] Implement sidebar (navigation, favourites, footer: Settings, theme, vault status, version; icon-collapse persisted).
+- [x] Implement custom title bar (frameless window + native Windows caption buttons, drag regions, breadcrumb, search button).
+- [x] Implement theme management (light/dark/system, persisted, no flash, frame colors synced, system changes followed).
+- [x] Configure SQLite (better-sqlite3 13 prebuilds, WAL, foreign keys, FTS5 available).
+- [x] Configure Drizzle ORM (12 tables, relations, indexes).
+- [x] Configure migrations (drizzle-kit generate → bundled migrator with hash verification).
+- [x] Configure secure IPC (typed contracts, Zod both sides, sender verification, sandboxed preload, CSP, navigation guards).
+- [x] Validate Windows development build (`electron-vite build` + Playwright e2e against `out/`).
+
+Extras delivered in Phase 1: settings service with atomic writes, demo pages for all modules with loading/empty/error/confirmation states, command palette, global shortcuts, secure password generator, storage usage view, English/Portuguese interface, Daily Tasks drag-and-drop + inline editing + priority/project pickers (demo data), documentation set.
+
+## Phase 2 — Projects and Notes ✅ (2026-11-29)
+
+- [x] Implement project management (IPC + repositories, replace demo store).
+- [x] Implement local directory structure (`projects/{id}/…`, trash for deleted projects).
+- [x] Implement folder management.
+- [x] Implement note management (Markdown files as source of truth).
+- [x] Integrate Milkdown Crepe.
+- [x] Integrate CodeMirror.
+- [x] Implement Markdown formatting (validated matrix in MARKDOWN-EDITOR.md; alignment, TOC, `[[links]]`, Mermaid rendering deferred).
+- [x] Implement editor toolbar.
+- [x] Implement slash commands (Crepe slash menu + Create task).
+- [x] Implement autosave.
+- [x] Implement note version history.
+- [x] Implement document import (Pandoc; sanitized HTML).
+- [x] Implement document export (Pandoc; `reference.docx`; PDF via Chromium).
+- [x] Test Markdown and DOCX compatibility (round-trip corpus).
+
+Deferred to later phases: text alignment extension, internal note links and table of contents (Phase 6 with search/templates), Mermaid live rendering, image resize handles.
+
+## Phase 3 — Daily Tasks ✅ (2026-11-29)
+
+- [x] Implement task management (IPC-backed).
+- [x] Implement interactive checklists.
+- [x] Implement project relationships.
+- [x] Implement task filtering.
+- [x] Implement drag and drop (dnd-kit) with the order persisted per day.
+- [x] Implement daily progress and history (day navigation, history menu, overdue counter).
+- [x] Implement creation of tasks from notes (note reference + open-note link).
+
+## Phase 4 — Bookmarks ✅ (2026-11-29)
+
+- [x] Implement bookmark management.
+- [x] Implement categories.
+- [x] Implement automatic metadata retrieval (fetch + Cheerio, SSRF/size/timeout guards).
+- [x] Implement favicon caching.
+- [x] Implement list and grid views (IPC-backed).
+- [x] Implement project relationships.
+
+## Phase 5 — Security Vault ✅ (2026-11-29)
+
+- [x] Implement encryption architecture (AES-256-GCM, Argon2id, DEK/KEK, safeStorage layer).
+- [x] Implement master password (creation, unlock with throttling, change by re-wrapping the DEK).
+- [x] Implement secure key management (DEK only in main-process memory, zeroed on lock).
+- [x] Implement API Keys.
+- [x] Implement Password Manager.
+- [x] Implement password generator UI binding ("Use password" inside the form, copy with auto-clear).
+- [x] Implement secure PIN unlock (PIN-derived key + Windows DPAPI, disabled after 5 failures).
+- [x] Implement automatic locking (inactivity, Windows lock, suspend, minimize, Ctrl+Shift+L).
+- [x] Implement clipboard protection (cleared after the timeout only if unchanged; cleared on lock).
+- [x] Implement encrypted backup (export / restore `.notelyvault`).
+- [x] Perform security tests (unit: crypto, throttling, PIN, no plaintext on disk; e2e: vault flow).
+
+## Phase 6 — Productivity and Settings ✅ (2026-11-29)
+
+- [x] Implement global search (FTS5 for notes, plus projects, tasks and bookmarks; the vault is never searched).
+- [x] Implement command palette actions for every module (create, navigate, vault, theme, backup, data folder, templates) with live search results.
+- [x] Implement application settings (start with Windows, system tray, data directory change).
+- [x] Translate new module strings (en + pt-BR).
+- [x] Implement keyboard shortcut customization (record, conflict/reserved checks, reset).
+- [x] Implement system tray (open, new task, lock vault, quit; close-to-tray).
+- [x] Implement backup and restore (zip with SQLite snapshot, automatic schedule + retention, staged restore with safety backup).
+- [x] Implement note templates (5 localized built-ins, user templates, placeholders, save note as template).
+
+## Phase 7 — Finalization ✅ (2026-11-29)
+
+- [x] Review UI consistency (leftover "demo" and "arrives in Phase N" texts removed; snippets render as plain text).
+- [x] Review accessibility (axe-core WCAG 2.1 A/AA audit of every main screen in light and dark themes, now part of the e2e suite; contrast token, labels and ARIA fixed).
+- [x] Review performance (notes workspace lazy-loaded: initial bundle 6.3 MB → 2.5 MB; timings in TESTING.md).
+- [x] Review security (independent review; 10 findings fixed or mitigated, see SECURITY.md).
+- [x] Perform integration tests (129 unit/integration tests against real SQLite, file system and crypto).
+- [x] Perform end-to-end tests (13 Playwright tests on the built app, including accessibility).
+- [x] Validate native dependencies (better-sqlite3 N-API prebuild loads in the packaged app; asar unpack of `*.node`).
+- [x] Configure Electron Builder (NSIS, hardening fuses, icons; code signing skipped: no certificate).
+- [x] Generate Windows installer (`release/notely-1.0.0-setup.exe`).
+- [x] Validate installation (silent install, packaged smoke check renders the UI, uninstall keeps user data).
+- [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
+- [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).

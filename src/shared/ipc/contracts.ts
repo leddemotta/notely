@@ -1,0 +1,334 @@
+import { z } from 'zod'
+import { globalSearchInputSchema, globalSearchResultSchema } from '../schemas/search'
+import { updateStateSchema } from '../schemas/updates'
+import { backupInfoSchema, backupOverviewSchema } from '../schemas/backup'
+import {
+  applyTemplateInputSchema,
+  saveTemplateInputSchema,
+  templateListInputSchema,
+  templateSchema
+} from '../schemas/templates'
+import {
+  clipboardResultSchema,
+  createVaultEntryInputSchema,
+  masterPasswordSchema,
+  pinSchema,
+  updateVaultEntryInputSchema,
+  vaultEntrySummarySchema,
+  vaultStateEventSchema,
+  vaultAttemptResultSchema,
+  vaultStatusSchema
+} from '../schemas/vault'
+import { rendererSettingsPatchSchema, settingsSchema } from '../schemas/settings'
+import { DATA_DIRECTORIES } from '../constants/storage'
+import {
+  createProjectInputSchema,
+  idSchema,
+  projectListQuerySchema,
+  projectSchema,
+  updateProjectInputSchema
+} from '../schemas/projects'
+import {
+  createFolderInputSchema,
+  createNoteInputSchema,
+  externalChangeEventSchema,
+  folderSchema,
+  noteContentSchema,
+  noteSchema,
+  noteSearchHitSchema,
+  noteSearchInputSchema,
+  noteTreeSchema,
+  noteVersionContentSchema,
+  noteVersionSchema,
+  renameFolderInputSchema,
+  reorderNotesInputSchema,
+  saveNoteInputSchema,
+  saveNoteResultSchema,
+  updateNoteInputSchema
+} from '../schemas/notes'
+import {
+  bookmarkListQuerySchema,
+  bookmarkSchema,
+  bookmarkUrlSchema,
+  categorySchema,
+  createBookmarkInputSchema,
+  createCategoryInputSchema,
+  duplicateCheckSchema,
+  metadataResultSchema,
+  reorderBookmarksInputSchema,
+  updateBookmarkInputSchema,
+  updateCategoryInputSchema
+} from '../schemas/bookmarks'
+import {
+  countResultSchema,
+  createTaskInputSchema,
+  isoDaySchema,
+  movePendingInputSchema,
+  reorderTasksInputSchema,
+  taskListQuerySchema,
+  taskSchema,
+  taskSummarySchema,
+  updateTaskInputSchema
+} from '../schemas/tasks'
+import {
+  conversionStatusSchema,
+  exportDocumentInputSchema,
+  exportDocumentResultSchema,
+  importDocumentInputSchema,
+  importDocumentResultSchema,
+  resolveAssetInputSchema,
+  saveAssetInputSchema,
+  saveAssetResultSchema
+} from '../schemas/documents'
+
+/**
+ * Typed IPC contracts shared by the main process, the preload script and the renderer.
+ *
+ * - `invoke` channels follow request/response semantics (renderer -> main -> renderer).
+ * - `events` are pushed from main to the renderer.
+ *
+ * Every payload is validated with Zod on both sides of the bridge; the main process is the
+ * authority and re-validates everything it receives.
+ */
+
+export const appInfoSchema = z.object({
+  name: z.string(),
+  version: z.string(),
+  author: z.string(),
+  isPackaged: z.boolean(),
+  platform: z.string(),
+  arch: z.string(),
+  versions: z.object({
+    electron: z.string(),
+    chrome: z.string(),
+    node: z.string(),
+    sqlite: z.string()
+  }),
+  paths: z.object({
+    dataRoot: z.string(),
+    database: z.string(),
+    settingsFile: z.string(),
+    logs: z.string()
+  }),
+  database: z.object({
+    appliedMigrations: z.number().int().nonnegative(),
+    journalMode: z.string(),
+    fts5: z.boolean()
+  })
+})
+export type AppInfo = z.infer<typeof appInfoSchema>
+
+export const storageUsageSchema = z.object({
+  totalBytes: z.number().nonnegative(),
+  directories: z.array(
+    z.object({
+      key: z.enum(Object.keys(DATA_DIRECTORIES) as [keyof typeof DATA_DIRECTORIES]),
+      path: z.string(),
+      bytes: z.number().nonnegative(),
+      files: z.number().int().nonnegative()
+    })
+  )
+})
+export type StorageUsage = z.infer<typeof storageUsageSchema>
+
+export const windowStateSchema = z.object({
+  isMaximized: z.boolean(),
+  isFullScreen: z.boolean(),
+  isFocused: z.boolean()
+})
+export type WindowState = z.infer<typeof windowStateSchema>
+
+/** Named locations that the renderer may ask the main process to open. No arbitrary paths. */
+export const openableLocationSchema = z.enum(['dataRoot', 'logs', 'backups', 'templates'])
+export type OpenableLocation = z.infer<typeof openableLocationSchema>
+
+export const externalUrlSchema = z.string().min(1).max(2048)
+
+const noInput = z.undefined()
+const projectIdInput = z.object({ projectId: idSchema })
+const idInput = z.object({ id: idSchema })
+
+export const ipcContracts = {
+  // Application
+  'app:get-info': { input: noInput, output: appInfoSchema },
+  'window:minimize': { input: noInput, output: z.void() },
+  'window:toggle-maximize': { input: noInput, output: windowStateSchema },
+  'window:close': { input: noInput, output: z.void() },
+  'window:get-state': { input: noInput, output: windowStateSchema },
+  'settings:get': { input: noInput, output: settingsSchema },
+  'settings:update': { input: rendererSettingsPatchSchema, output: settingsSchema },
+  'settings:reset': { input: noInput, output: settingsSchema },
+  'shell:open-external': { input: externalUrlSchema, output: z.void() },
+  'shell:open-location': { input: openableLocationSchema, output: z.void() },
+  'shell:open-project-folder': { input: projectIdInput, output: z.void() },
+  'storage:get-usage': { input: noInput, output: storageUsageSchema },
+
+  // Projects
+  'projects:list': { input: projectListQuerySchema, output: z.array(projectSchema) },
+  'projects:get': { input: idInput, output: projectSchema.nullable() },
+  'projects:create': { input: createProjectInputSchema, output: projectSchema },
+  'projects:update': { input: updateProjectInputSchema, output: projectSchema },
+  'projects:delete': { input: idInput, output: z.void() },
+  /** Opens a file dialog, copies the chosen image into the project logo directory. */
+  'projects:pick-logo': { input: idInput, output: projectSchema.nullable() },
+  'projects:remove-logo': { input: idInput, output: projectSchema },
+
+  // Folders and notes
+  'notes:tree': { input: projectIdInput, output: noteTreeSchema },
+  'notes:list-deleted': { input: projectIdInput, output: z.array(noteSchema) },
+  'folders:create': { input: createFolderInputSchema, output: folderSchema },
+  'folders:rename': { input: renameFolderInputSchema, output: folderSchema },
+  'folders:delete': { input: idInput, output: z.void() },
+  'notes:create': { input: createNoteInputSchema, output: noteSchema },
+  'notes:update': { input: updateNoteInputSchema, output: noteSchema },
+  'notes:duplicate': { input: idInput, output: noteSchema },
+  'notes:delete': { input: idInput, output: z.void() },
+  'notes:restore': { input: idInput, output: noteSchema },
+  'notes:purge': { input: idInput, output: z.void() },
+  'notes:reorder': { input: reorderNotesInputSchema, output: z.void() },
+  'notes:read': { input: idInput, output: noteContentSchema },
+  'notes:save': { input: saveNoteInputSchema, output: saveNoteResultSchema },
+  'notes:search': { input: noteSearchInputSchema, output: z.array(noteSearchHitSchema) },
+  'notes:versions': { input: idInput, output: z.array(noteVersionSchema) },
+  'notes:version-read': { input: idInput, output: noteVersionContentSchema },
+  'notes:version-restore': { input: idInput, output: saveNoteResultSchema },
+
+  // Tasks
+  'tasks:list': { input: taskListQuerySchema, output: z.array(taskSchema) },
+  'tasks:create': { input: createTaskInputSchema, output: taskSchema },
+  'tasks:update': { input: updateTaskInputSchema, output: taskSchema },
+  'tasks:toggle': { input: idInput, output: taskSchema },
+  'tasks:delete': { input: idInput, output: z.void() },
+  'tasks:duplicate': { input: idInput, output: taskSchema },
+  'tasks:reorder': { input: reorderTasksInputSchema, output: z.void() },
+  'tasks:move-pending': { input: movePendingInputSchema, output: countResultSchema },
+  'tasks:clear-completed': { input: z.object({ date: isoDaySchema }), output: countResultSchema },
+  'tasks:summary': { input: z.object({ today: isoDaySchema }), output: taskSummarySchema },
+  'tasks:days': {
+    input: z.object({ today: isoDaySchema }),
+    output: z.object({ past: z.array(isoDaySchema), upcoming: z.array(isoDaySchema) })
+  },
+
+  // Bookmarks
+  'bookmarks:list': { input: bookmarkListQuerySchema, output: z.array(bookmarkSchema) },
+  'bookmarks:check-duplicate': {
+    input: z.object({ url: bookmarkUrlSchema }),
+    output: duplicateCheckSchema
+  },
+  'bookmarks:create': {
+    input: createBookmarkInputSchema,
+    output: z.object({ bookmark: bookmarkSchema, metadata: metadataResultSchema })
+  },
+  'bookmarks:update': { input: updateBookmarkInputSchema, output: bookmarkSchema },
+  'bookmarks:refresh': {
+    input: idInput,
+    output: z.object({ bookmark: bookmarkSchema, metadata: metadataResultSchema })
+  },
+  'bookmarks:delete': { input: idInput, output: z.void() },
+  'bookmarks:reorder': { input: reorderBookmarksInputSchema, output: z.void() },
+  'categories:list': { input: noInput, output: z.array(categorySchema) },
+  'categories:create': { input: createCategoryInputSchema, output: categorySchema },
+  'categories:update': { input: updateCategoryInputSchema, output: categorySchema },
+  'categories:delete': { input: idInput, output: z.void() },
+
+  // Backup, data directory, templates
+  'backup:overview': { input: noInput, output: backupOverviewSchema },
+  'backup:create': { input: noInput, output: backupInfoSchema },
+  'backup:restore': {
+    input: z.object({ name: z.string().min(1).max(200).optional() }),
+    output: z.object({ createdAt: z.number(), appVersion: z.string() }).nullable()
+  },
+  'backup:cancel-restore': { input: noInput, output: z.void() },
+  'backup:choose-location': {
+    input: noInput,
+    output: z.object({ location: z.string() }).nullable()
+  },
+  'backup:reset-location': { input: noInput, output: z.void() },
+  'backup:open-folder': { input: noInput, output: z.void() },
+  'storage:change-data-directory': {
+    input: noInput,
+    output: z.object({ root: z.string() }).nullable()
+  },
+  'app:relaunch': { input: noInput, output: z.void() },
+  'templates:list': { input: templateListInputSchema, output: z.array(templateSchema) },
+  'templates:save': { input: saveTemplateInputSchema, output: templateSchema },
+  'templates:delete': { input: z.object({ id: z.string().min(1).max(300) }), output: z.void() },
+  'templates:apply': { input: applyTemplateInputSchema, output: noteSchema },
+
+  // Application updates (GitHub Releases, main process only)
+  'updates:get-state': { input: noInput, output: updateStateSchema },
+  'updates:check': { input: noInput, output: updateStateSchema },
+  'updates:download': { input: noInput, output: updateStateSchema },
+  'updates:install': { input: noInput, output: z.void() },
+
+  // Global search (the vault is never searched)
+  'search:global': { input: globalSearchInputSchema, output: globalSearchResultSchema },
+
+  // Vault (all cryptography happens in the main process)
+  'vault:status': { input: noInput, output: vaultStatusSchema },
+  'vault:setup': { input: z.object({ password: masterPasswordSchema }), output: vaultStatusSchema },
+  'vault:unlock': {
+    input: z.object({ password: z.string().min(1).max(1024) }),
+    output: vaultAttemptResultSchema
+  },
+  'vault:unlock-pin': {
+    input: z.object({ pin: z.string().min(1).max(32) }),
+    output: vaultAttemptResultSchema
+  },
+  'vault:lock': { input: noInput, output: vaultStatusSchema },
+  'vault:activity': { input: noInput, output: z.void() },
+  'vault:change-password': {
+    input: z.object({ current: z.string().min(1).max(1024), next: masterPasswordSchema }),
+    output: vaultAttemptResultSchema
+  },
+  'vault:pin-enable': { input: z.object({ pin: pinSchema }), output: vaultStatusSchema },
+  'vault:pin-disable': { input: noInput, output: vaultStatusSchema },
+  'vault:list': { input: noInput, output: z.array(vaultEntrySummarySchema) },
+  'vault:create': { input: createVaultEntryInputSchema, output: vaultEntrySummarySchema },
+  'vault:update': { input: updateVaultEntryInputSchema, output: vaultEntrySummarySchema },
+  'vault:delete': { input: idInput, output: z.void() },
+  'vault:reveal': { input: idInput, output: z.object({ value: z.string() }) },
+  'vault:copy': { input: idInput, output: clipboardResultSchema },
+  'vault:copy-text': {
+    input: z.object({ text: z.string().min(1).max(20_000) }),
+    output: clipboardResultSchema
+  },
+  'vault:export-backup': { input: noInput, output: z.object({ path: z.string() }).nullable() },
+  'vault:pick-backup': { input: noInput, output: z.object({ name: z.string() }).nullable() },
+  'vault:import-backup': {
+    input: z.object({ password: z.string().min(1).max(1024) }),
+    output: z.object({
+      imported: z.number().int().nonnegative(),
+      error: z.enum(['INVALID_PASSWORD', 'THROTTLED']).nullable()
+    })
+  },
+
+  // Assets and documents
+  'assets:save': { input: saveAssetInputSchema, output: saveAssetResultSchema },
+  'assets:resolve': { input: resolveAssetInputSchema, output: z.string() },
+  'documents:status': { input: noInput, output: conversionStatusSchema },
+  'documents:import': { input: importDocumentInputSchema, output: importDocumentResultSchema },
+  'documents:export': { input: exportDocumentInputSchema, output: exportDocumentResultSchema }
+} as const
+
+export type IpcContracts = typeof ipcContracts
+export type IpcChannel = keyof IpcContracts
+export type IpcInput<C extends IpcChannel> = z.input<IpcContracts[C]['input']>
+export type IpcOutput<C extends IpcChannel> = z.output<IpcContracts[C]['output']>
+
+export const IPC_CHANNELS = Object.keys(ipcContracts) as IpcChannel[]
+
+export const ipcEvents = {
+  'window:state-changed': windowStateSchema,
+  'system:theme-changed': z.object({ shouldUseDarkColors: z.boolean() }),
+  'notes:external-change': externalChangeEventSchema,
+  'vault:state-changed': vaultStateEventSchema,
+  'updates:state-changed': updateStateSchema,
+  'app:command': z.object({ command: z.enum(['new-task', 'open-settings']) })
+} as const
+
+export type IpcEvents = typeof ipcEvents
+export type IpcEventChannel = keyof IpcEvents
+export type IpcEventPayload<E extends IpcEventChannel> = z.output<IpcEvents[E]>
+
+export const IPC_EVENT_CHANNELS = Object.keys(ipcEvents) as IpcEventChannel[]

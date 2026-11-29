@@ -1,0 +1,134 @@
+import { z } from 'zod'
+
+export const THEME_MODES = ['light', 'dark', 'system'] as const
+export const themeModeSchema = z.enum(THEME_MODES)
+export type ThemeMode = z.infer<typeof themeModeSchema>
+
+export const FONT_SIZES = ['small', 'default', 'large'] as const
+export const DENSITIES = ['comfortable', 'compact'] as const
+export const EDITOR_MODES = ['visual', 'source', 'split'] as const
+export type EditorMode = (typeof EDITOR_MODES)[number]
+export const STARTUP_PAGES = ['tasks', 'projects', 'bookmarks'] as const
+export const LOCALES = ['en', 'pt-BR'] as const
+export const localeSchema = z.enum(LOCALES)
+export type Locale = z.infer<typeof localeSchema>
+
+export const generalSettingsSchema = z.object({
+  language: localeSchema.default('en'),
+  startWithWindows: z.boolean().default(false),
+  minimizeToTray: z.boolean().default(false),
+  startupPage: z.enum(STARTUP_PAGES).default('tasks')
+})
+
+export const appearanceSettingsSchema = z.object({
+  theme: themeModeSchema.default('system'),
+  fontSize: z.enum(FONT_SIZES).default('default'),
+  density: z.enum(DENSITIES).default('comfortable'),
+  sidebarCollapsed: z.boolean().default(false),
+  showFavoriteProjects: z.boolean().default(true)
+})
+
+export const editorSettingsSchema = z.object({
+  defaultMode: z.enum(EDITOR_MODES).default('visual'),
+  fontFamily: z.string().min(1).max(120).default('Inter Variable'),
+  fontSize: z.number().int().min(10).max(32).default(16),
+  lineHeight: z.number().min(1).max(3).default(1.6),
+  autosaveIntervalMs: z.number().int().min(500).max(60_000).default(1500),
+  spellcheck: z.boolean().default(true),
+  wordWrap: z.boolean().default(true),
+  showLineNumbers: z.boolean().default(true)
+})
+
+export const securitySettingsSchema = z.object({
+  autoLockTimeoutMinutes: z.number().int().min(1).max(240).default(10),
+  clipboardTimeoutSeconds: z.number().int().min(5).max(300).default(30),
+  lockOnWindowsLock: z.boolean().default(true),
+  lockOnMinimize: z.boolean().default(false),
+  lockOnSuspend: z.boolean().default(true)
+})
+
+export const backupSettingsSchema = z.object({
+  automaticBackup: z.boolean().default(false),
+  frequency: z.enum(['daily', 'weekly', 'monthly']).default('weekly'),
+  retention: z.number().int().min(1).max(100).default(10),
+  /** Custom backup location; null uses `<data root>/backups`. */
+  location: z.string().nullable().default(null)
+})
+
+/** Update checks against the project's public GitHub Releases. */
+export const updateSettingsSchema = z.object({
+  autoCheck: z.boolean().default(true)
+})
+
+/** Custom key bindings for global shortcuts: shortcut id → "Ctrl+Shift+K". Missing ids use defaults. */
+export const shortcutSettingsSchema = z.object({
+  bindings: z.record(z.string().max(60), z.string().min(1).max(40)).default({})
+})
+
+export const windowBoundsSchema = z.object({
+  x: z.number().int().optional(),
+  y: z.number().int().optional(),
+  width: z.number().int().min(640),
+  height: z.number().int().min(480),
+  isMaximized: z.boolean().default(false)
+})
+
+export const windowSettingsSchema = z.object({
+  bounds: windowBoundsSchema.default({ width: 1280, height: 800, isMaximized: false })
+})
+
+export const settingsSchema = z.object({
+  /** Schema version of the settings file, bumped when a migration is needed. */
+  version: z.literal(1).default(1),
+  general: generalSettingsSchema.default(generalSettingsSchema.parse({})),
+  appearance: appearanceSettingsSchema.default(appearanceSettingsSchema.parse({})),
+  editor: editorSettingsSchema.default(editorSettingsSchema.parse({})),
+  security: securitySettingsSchema.default(securitySettingsSchema.parse({})),
+  backup: backupSettingsSchema.default(backupSettingsSchema.parse({})),
+  shortcuts: shortcutSettingsSchema.default(shortcutSettingsSchema.parse({})),
+  updates: updateSettingsSchema.default(updateSettingsSchema.parse({})),
+  window: windowSettingsSchema.default(windowSettingsSchema.parse({}))
+})
+
+export type AppSettings = z.infer<typeof settingsSchema>
+
+/** A partial update: each section may be omitted, and each field inside a section may be omitted. */
+export const settingsPatchSchema = z.object({
+  general: generalSettingsSchema.partial().optional(),
+  appearance: appearanceSettingsSchema.partial().optional(),
+  editor: editorSettingsSchema.partial().optional(),
+  security: securitySettingsSchema.partial().optional(),
+  backup: backupSettingsSchema.partial().optional(),
+  shortcuts: shortcutSettingsSchema.partial().optional(),
+  updates: updateSettingsSchema.partial().optional(),
+  window: windowSettingsSchema.partial().optional()
+})
+
+/**
+ * What the renderer may change through `settings:update`. The backup location is excluded: it is
+ * only set by the main process after the user picks a folder in a native dialog.
+ */
+export const rendererSettingsPatchSchema = settingsPatchSchema.extend({
+  backup: backupSettingsSchema.omit({ location: true }).partial().optional()
+})
+
+/** Input shape (fields with defaults may be omitted). */
+export type SettingsPatch = z.input<typeof settingsPatchSchema>
+
+export const DEFAULT_SETTINGS: AppSettings = settingsSchema.parse({})
+
+/** Deep-merges a patch into settings, section by section, and validates the result. */
+export function applySettingsPatch(current: AppSettings, patch: SettingsPatch): AppSettings {
+  const merged = {
+    ...current,
+    general: { ...current.general, ...patch.general },
+    appearance: { ...current.appearance, ...patch.appearance },
+    editor: { ...current.editor, ...patch.editor },
+    security: { ...current.security, ...patch.security },
+    backup: { ...current.backup, ...patch.backup },
+    shortcuts: { ...current.shortcuts, ...patch.shortcuts },
+    updates: { ...current.updates, ...patch.updates },
+    window: { ...current.window, ...patch.window }
+  }
+  return settingsSchema.parse(merged)
+}

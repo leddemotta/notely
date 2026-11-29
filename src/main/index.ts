@@ -1,0 +1,358 @@
+import { app, BrowserWindow, clipboard, nativeTheme, powerMonitor, safeStorage } from 'electron'
+import { join } from 'node:path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { APP_ID } from '@shared/constants/app'
+import { openDatabase, type DatabaseHandle } from '@main/database/client'
+import { SettingsService } from '@main/services/settings/settings-service'
+import {
+  buildDataPaths,
+  ensureDataDirectories,
+  resolveDataRoot
+} from '@main/services/storage/data-paths'
+import { ProjectRepository } from '@main/repositories/project-repository'
+import { FolderRepository } from '@main/repositories/folder-repository'
+import { NoteRepository } from '@main/repositories/note-repository'
+import { ProjectService } from '@main/services/projects/project-service'
+import { FolderService } from '@main/services/notes/folder-service'
+import { NoteHistoryService } from '@main/services/notes/note-history-service'
+import { NotePaths } from '@main/services/notes/note-paths'
+import { NoteService } from '@main/services/notes/note-service'
+import { NoteWatcher } from '@main/services/notes/note-watcher'
+import { AssetService } from '@main/services/assets/asset-service'
+import { Pandoc } from '@main/services/conversion/pandoc'
+import { ConversionService } from '@main/services/conversion/conversion-service'
+import { TaskRepository } from '@main/repositories/task-repository'
+import { TaskService } from '@main/services/tasks/task-service'
+import { BookmarkRepository } from '@main/repositories/bookmark-repository'
+import { BookmarkService } from '@main/services/bookmarks/bookmark-service'
+import { VaultRepository } from '@main/repositories/vault-repository'
+import { VaultService } from '@main/services/vault/vault-service'
+import { SearchService } from '@main/services/search/search-service'
+import { BackupService, applyPendingRestore } from '@main/services/backup/backup-service'
+import { TemplateService } from '@main/services/templates/template-service'
+import { AppTray } from '@main/window/tray'
+import { UpdateService, type Updater } from '@main/services/updates/update-service'
+import { autoUpdater } from 'electron-updater'
+import packageJson from '../../package.json'
+import { registerIpcHandlers } from '@main/ipc/register'
+import type { TrustedOrigins } from '@main/security/sender'
+import { registerAssetProtocolHandler, registerAssetScheme } from '@main/security/asset-protocol'
+import { createMainWindow, resolveRendererFile, sendToRenderer } from '@main/window/main-window'
+import { logger } from '@main/utils/logger'
+
+// Allows tests (and power users) to run against an isolated data directory.
+if (process.env.NOTELY_USER_DATA) app.setPath('userData', process.env.NOTELY_USER_DATA)
+
+let mainWindow: BrowserWindow | null = null
+let database: DatabaseHandle | null = null
+let settings: SettingsService | null = null
+let watcher: NoteWatcher | null = null
+let vault: VaultService | null = null
+let tray: AppTray | null = null
+let backupTimer: NodeJS.Timeout | null = null
+let isQuitting = false
+const trustedWebContentsIds = new Set<number>()
+
+const rendererUrl =
+  is.dev && process.env.ELECTRON_RENDERER_URL ? process.env.ELECTRON_RENDERER_URL : undefined
+const rendererFile = resolveRendererFile()
+
+const origins = (): TrustedOrigins => ({
+  devServerUrl: rendererUrl,
+  rendererFile,
+  trustedWebContentsIds
+})
+
+registerAssetScheme()
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) showMainWindow()
+  })
+
+  app
+    .whenReady()
+    .then(bootstrap)
+    .catch((error) => {
+      logger.error('Fatal error during startup', error)
+      app.exit(1)
+    })
+}
+
+async function bootstrap(): Promise<void> {
+  electronApp.setAppUserModelId(APP_ID)
+
+  const root = await resolveDataRoot(app.getPath('userData'))
+  const paths = buildDataPaths(root)
+  await ensureDataDirectories(paths)
+  logger.attachToDirectory(paths.directories.logs)
+  // A restore staged in the previous session is applied before anything opens the data.
+  if (await applyPendingRestore(paths)) await ensureDataDirectories(paths)
+  logger.info('Starting Notely', {
+    version: app.isPackaged ? app.getVersion() : packageJson.version,
+    dataRoot: paths.root
+  })
+
+  settings = new SettingsService(paths.settingsFile)
+  await settings.load()
+  nativeTheme.themeSource = settings.current.appearance.theme
+
+  database = openDatabase({ path: paths.databaseFile })
+  logger.info('Database ready', { ...database.info() })
+
+  // Services
+  const notePaths = new NotePaths(paths)
+  const projectRepository = new ProjectRepository(database.db)
+  const folderRepository = new FolderRepository(database.db)
+  const noteRepository = new NoteRepository(database.db)
+  const history = new NoteHistoryService(noteRepository, notePaths)
+  const folders = new FolderService(folderRepository, notePaths)
+  const notes = new NoteService(noteRepository, folderRepository, folders, history, notePaths)
+  const projects = new ProjectService(projectRepository, noteRepository, notePaths)
+  const assets = new AssetService(notePaths, notes)
+  const pandoc = new Pandoc()
+  const conversion = new ConversionService(pandoc, notes, notePaths, paths)
+  const tasks = new TaskService(new TaskRepository(database.db), projectRepository, noteRepository)
+  void pandoc.detect()
+
+  const bookmarks = new BookmarkService(
+    new BookmarkRepository(database.db),
+    projectRepository,
+    paths
+  )
+
+  const settingsService = settings
+  vault = new VaultService({
+    directory: paths.directories.vault,
+    repository: new VaultRepository(database.db),
+    device: {
+      isAvailable: () => safeStorage.isAsyncEncryptionAvailable(),
+      encrypt: (plain) => safeStorage.encryptStringAsync(plain),
+      decrypt: async (data) => (await safeStorage.decryptStringAsync(data)).result
+    },
+    clipboard: {
+      writeText: (text) => clipboard.writeText(text),
+      readText: () => clipboard.readText(),
+      clear: () => clipboard.clear()
+    },
+    security: () => settingsService.current.security
+  })
+  await vault.init()
+  vault.startAutoLock()
+  const vaultService = vault
+  vault.subscribe((event) => sendToRenderer(mainWindow, 'vault:state-changed', event))
+  powerMonitor.on('lock-screen', () => {
+    if (settingsService.current.security.lockOnWindowsLock) vaultService.lock('system-lock')
+  })
+  powerMonitor.on('suspend', () => {
+    if (settingsService.current.security.lockOnSuspend) vaultService.lock('suspend')
+  })
+
+  const liveDatabase = database
+  const snapshotDatabase = async (file: string) => {
+    await liveDatabase.sqlite.backup(file)
+  }
+  const backup = new BackupService({
+    paths,
+    snapshotDatabase,
+    settings: () => settingsService.current.backup,
+    appVersion: app.isPackaged ? app.getVersion() : packageJson.version
+  })
+  const templates = new TemplateService(paths.directories.templates)
+  const runAutomaticBackup = () =>
+    void backup.runAutomaticIfDue().catch((error) => logger.error('Automatic backup failed', error))
+  setTimeout(runAutomaticBackup, 60_000).unref()
+  backupTimer = setInterval(runAutomaticBackup, 3 * 60 * 60 * 1000)
+  backupTimer.unref()
+
+  tray = new AppTray({
+    open: () => showMainWindow(),
+    newTask: () => {
+      showMainWindow()
+      sendToRenderer(mainWindow, 'app:command', { command: 'new-task' })
+    },
+    lockVault: () => vaultService.lock('manual'),
+    quit: () => {
+      isQuitting = true
+      app.quit()
+    }
+  })
+  const applySystemSettings = (next = settingsService.current) => {
+    tray?.sync(next.general.minimizeToTray, next.general.language)
+    if (app.isPackaged) {
+      app.setLoginItemSettings({ openAtLogin: next.general.startWithWindows })
+    }
+  }
+  applySystemSettings()
+  settingsService.subscribe((next, previous) => {
+    if (
+      next.general.minimizeToTray !== previous.general.minimizeToTray ||
+      next.general.language !== previous.general.language ||
+      next.general.startWithWindows !== previous.general.startWithWindows
+    ) {
+      applySystemSettings(next)
+    }
+  })
+
+  // Updates come from the public GitHub Releases (packaged builds only).
+  if (app.isPackaged) {
+    autoUpdater.logger = {
+      info: (message: unknown) => logger.debug('Updater', { message: String(message) }),
+      warn: (message: unknown) => logger.warn('Updater', { message: String(message) }),
+      error: (message: unknown) => logger.warn('Updater error', { message: String(message) }),
+      debug: () => undefined
+    }
+  }
+  const updates = new UpdateService({
+    updater: app.isPackaged ? (autoUpdater as unknown as Updater) : null,
+    currentVersion: app.isPackaged ? app.getVersion() : packageJson.version,
+    autoCheckEnabled: () => settingsService.current.updates.autoCheck,
+    beforeInstall: () => {
+      isQuitting = true
+    }
+  })
+  updates.subscribe((state) => sendToRenderer(mainWindow, 'updates:state-changed', state))
+  updates.startAutoCheck()
+  if (process.env.NOTELY_UPDATE_SMOKE) {
+    void updates.check().then((state) =>
+      logger.info('Update smoke check', {
+        status: state.status,
+        available: state.availableVersion,
+        error: state.error
+      })
+    )
+  }
+
+  registerAssetProtocolHandler(paths.directories.projects, paths.directories.favicons)
+
+  registerIpcHandlers({
+    getMainWindow: () => mainWindow,
+    settings,
+    database,
+    paths,
+    origins,
+    projects,
+    folders,
+    notes,
+    history,
+    notePaths,
+    assets,
+    conversion,
+    tasks,
+    bookmarks,
+    vault,
+    search: new SearchService(database.db),
+    updates,
+    productivity: {
+      backup,
+      templates,
+      snapshotDatabase,
+      relaunch: () => {
+        isQuitting = true
+        app.relaunch()
+        app.quit()
+      }
+    }
+  })
+
+  watcher = new NoteWatcher(paths.directories.projects, notes)
+  watcher.subscribe((event) => sendToRenderer(mainWindow, 'notes:external-change', event))
+  watcher.start()
+
+  app.on('browser-window-created', (_event, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+
+  // Never allow a renderer that is not ours to be created.
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-attach-webview', (event) => event.preventDefault())
+  })
+
+  createWindow()
+
+  // Test hook: quit automatically after N ms (used by scripts that measure shutdown behaviour).
+  // It also logs how many elements the renderer drew, which lets installer smoke tests confirm the
+  // packaged UI actually loads (e.g. with the hardened Electron fuses).
+  if (process.env.NOTELY_AUTOQUIT_MS) {
+    setTimeout(() => {
+      void (async () => {
+        const rendered = await mainWindow?.webContents
+          .executeJavaScript('document.querySelectorAll("#root *").length')
+          .catch(() => -1)
+        logger.info('Smoke check', { renderedElements: Number(rendered ?? -1) })
+        app.quit()
+      })()
+    }, Number(process.env.NOTELY_AUTOQUIT_MS))
+  }
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+}
+
+function showMainWindow(): void {
+  if (!mainWindow) {
+    createWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+function createWindow(): void {
+  if (!settings) throw new Error('Settings not initialised')
+  mainWindow = createMainWindow({
+    settings,
+    preloadPath: join(__dirname, '../preload/index.js'),
+    rendererUrl,
+    rendererFile
+  })
+  // Only the main window may call IPC (hidden helper windows, e.g. PDF export, are not trusted).
+  const webContentsId = mainWindow.webContents.id
+  trustedWebContentsIds.add(webContentsId)
+  mainWindow.on('closed', () => trustedWebContentsIds.delete(webContentsId))
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && tray?.active && settings?.current.general.minimizeToTray) {
+      event.preventDefault()
+      mainWindow?.hide()
+    }
+  })
+  mainWindow.on('minimize', () => {
+    if (settings?.current.security.lockOnMinimize) vault?.lock('minimize')
+  })
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+}
+
+app.on('window-all-closed', () => {
+  logger.debug('All windows closed')
+  app.quit()
+})
+
+app.on('before-quit', () => {
+  isQuitting = true
+  logger.info('Shutting down')
+  tray?.destroy()
+  tray = null
+  if (backupTimer) clearInterval(backupTimer)
+  void watcher?.stop()
+  watcher = null
+  vault?.dispose()
+  vault = null
+})
+
+app.on('will-quit', () => {
+  // better-sqlite3 closes synchronously; settings writes are atomic, so an in-flight write at most
+  // loses the very last window-geometry update and never corrupts the file.
+  database?.close()
+  database = null
+  logger.debug('Database closed')
+})
+
+app.on('quit', (_event, exitCode) => {
+  logger.debug('Quit', { exitCode })
+})

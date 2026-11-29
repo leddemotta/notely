@@ -1,0 +1,248 @@
+import { useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { ImageIcon, Trash2Icon } from 'lucide-react'
+import { toast } from 'sonner'
+import type { Project, ProjectStatus } from '@shared/schemas/projects'
+import { normalizeWebUrl } from '@shared/utils/url'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useT, type Translate } from '@/i18n'
+import { buildProjectSchema, PROJECT_COLORS, type ProjectFormValues } from '@/lib/project-form'
+import { STATUS_KEYS } from '@/lib/project-status'
+import { cn } from '@/lib/utils'
+import { useProjectsStore } from '@/stores/projects-store'
+
+export function ProjectFormFields({
+  form,
+  t,
+  idPrefix,
+  showStatus
+}: {
+  form: ReturnType<typeof useForm<ProjectFormValues>>
+  t: Translate
+  idPrefix: string
+  showStatus: boolean
+}) {
+  const color = useWatch({ control: form.control, name: 'color' })
+  const status = useWatch({ control: form.control, name: 'status' })
+  const { errors } = form.formState
+  const statusItems = (Object.keys(STATUS_KEYS) as ProjectStatus[]).map((value) => ({
+    value,
+    label: t(STATUS_KEYS[value])
+  }))
+  return (
+    <FieldGroup className="py-4">
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-name`}>{t('project.name')}</FieldLabel>
+        <Input
+          id={`${idPrefix}-name`}
+          autoFocus
+          {...form.register('name')}
+          aria-invalid={!!errors.name}
+        />
+        <FieldError errors={[errors.name]} />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-description`}>{t('project.description')}</FieldLabel>
+        <Textarea id={`${idPrefix}-description`} rows={2} {...form.register('description')} />
+      </Field>
+      <div className="grid grid-cols-2 gap-4">
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-website`}>{t('project.website')}</FieldLabel>
+          <Input
+            id={`${idPrefix}-website`}
+            placeholder="example.com"
+            {...form.register('websiteUrl')}
+            aria-invalid={!!errors.websiteUrl}
+          />
+          <FieldError errors={[errors.websiteUrl]} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-repository`}>{t('project.repository')}</FieldLabel>
+          <Input
+            id={`${idPrefix}-repository`}
+            placeholder="github.com/org/repo"
+            {...form.register('repositoryUrl')}
+            aria-invalid={!!errors.repositoryUrl}
+          />
+          <FieldError errors={[errors.repositoryUrl]} />
+        </Field>
+      </div>
+      <div className={cn('grid gap-4', showStatus && 'grid-cols-2')}>
+        <Field>
+          <FieldLabel>{t('project.color')}</FieldLabel>
+          <div className="flex gap-2">
+            {PROJECT_COLORS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-label={option}
+                aria-pressed={color === option}
+                onClick={() => form.setValue('color', option, { shouldDirty: true })}
+                className={cn(
+                  'focus-visible:ring-ring size-6 rounded-full border-2 border-transparent transition-shadow outline-none focus-visible:ring-2',
+                  color === option && 'border-foreground'
+                )}
+                style={{ backgroundColor: option }}
+              />
+            ))}
+          </div>
+          <FieldDescription>{t('project.colorHint')}</FieldDescription>
+        </Field>
+        {showStatus && (
+          <Field>
+            <FieldLabel>{t('project.status')}</FieldLabel>
+            <Select
+              items={statusItems}
+              value={status}
+              onValueChange={(value) =>
+                form.setValue('status', value as ProjectStatus, { shouldDirty: true })
+              }
+            >
+              <SelectTrigger className="w-full" aria-label={t('project.status')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {statusItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+      </div>
+    </FieldGroup>
+  )
+}
+
+interface ProjectEditDialogProps {
+  project: Project | null
+  onClose: () => void
+}
+
+export function ProjectEditDialog({ project, onClose }: ProjectEditDialogProps) {
+  const t = useT()
+  return (
+    <Dialog open={project !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        {project && <ProjectEditForm key={project.id} project={project} onClose={onClose} t={t} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ProjectEditForm({
+  project,
+  onClose,
+  t
+}: {
+  project: Project
+  onClose: () => void
+  t: Translate
+}) {
+  const { update, pickLogo, removeLogo } = useProjectsStore()
+  const schema = useMemo(() => buildProjectSchema(t), [t])
+  const [logoUrl, setLogoUrl] = useState<string | null>(project.logoUrl)
+  const form = useForm<ProjectFormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      name: project.name,
+      description: project.description ?? '',
+      color: project.color ?? PROJECT_COLORS[0],
+      websiteUrl: project.websiteUrl ?? '',
+      repositoryUrl: project.repositoryUrl ?? '',
+      status: project.status
+    }
+  })
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    try {
+      await update({
+        id: project.id,
+        patch: {
+          name: values.name,
+          description: values.description || null,
+          color: values.color,
+          websiteUrl: normalizeWebUrl(values.websiteUrl),
+          repositoryUrl: normalizeWebUrl(values.repositoryUrl),
+          status: values.status
+        }
+      })
+      toast.success(t('project.saved'))
+      onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
+    }
+  })
+
+  return (
+    <form onSubmit={onSubmit}>
+      <DialogHeader>
+        <DialogTitle>{t('project.edit')}</DialogTitle>
+        <DialogDescription>{t('project.newDescription')}</DialogDescription>
+      </DialogHeader>
+      <div className="mt-4 flex items-center gap-3">
+        <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+          {logoUrl ? (
+            <img src={logoUrl} alt="" className="size-full object-cover" />
+          ) : (
+            <ImageIcon className="text-muted-foreground size-5" />
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium">{t('project.logo')}</span>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void pickLogo(project.id).then((updated) => updated && setLogoUrl(updated.logoUrl))
+              }
+            >
+              {t('project.pickLogo')}
+            </Button>
+            {logoUrl && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => void removeLogo(project.id).then(() => setLogoUrl(null))}
+              >
+                <Trash2Icon />
+                {t('project.removeLogo')}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+      <ProjectFormFields form={form} t={t} idPrefix="edit-project" showStatus />
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit">{t('project.save')}</Button>
+      </DialogFooter>
+    </form>
+  )
+}

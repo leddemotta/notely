@@ -1,0 +1,14 @@
+node_modules
+dist
+out
+release
+.DS_Store
+.eslintcache
+*.log*
+test-results
+playwright-report
+tests/e2e/.tmp
+*.tsbuildinfo
+.env
+.env.*
+.claude/

@@ -1,0 +1,157 @@
+# Changelog
+
+All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
+
+## [1.1.0] — 2026-11-29 — Automatic updates
+
+### Added
+- Updates from the public GitHub Releases of `leddemotta/notely` (electron-updater): automatic check at startup and every 6 hours (can be turned off in Settings › About), manual "Check for updates", download with progress, "Restart and update". Downloads and installs always need a user action.
+- Toasts when a new version is available and when it is ready to install.
+- Release workflow (`.github/workflows/release.yml`): pushing a `vX.Y.Z` tag that matches `package.json` runs typecheck, lint and unit tests on Windows, builds the installer and publishes it with `latest.yml`.
+
+### Security
+- Only the main process contacts GitHub; nothing about the user or their data is sent. electron-updater checks the installer's SHA-512 against `latest.yml` over HTTPS. Release notes are shown as plain text, never as HTML. The installer is not code-signed, so Windows signature verification is not available.
+
+## [1.0.0] — 2026-11-29 — Phase 7 (Finalization)
+
+### Security (independent review)
+- Renderer can no longer set the backup location through `settings:update`; the folder is chosen in a native dialog and must be a local drive path (UNC, device and URI paths are refused everywhere a user folder is used, including before `shell.openPath`).
+- `backup:restore` accepts only the name of a backup listed in the backup folder (or opens a dialog); `vault:import-backup` uses the file picked in the main process. The renderer never supplies file paths.
+- Vault: restoring a backup over an existing vault requires it to be unlocked and saves the previous vault as `pre-import-<timestamp>.notelyvault`; removing the PIN requires an unlocked vault; Argon2 parameters read from files are capped (≤256 MiB, ≤10 passes, ≤4 lanes); unlock throttling is persisted across restarts and unlock attempts run one at a time.
+- Bookmark fetcher rewritten on `node:http(s)` with a DNS lookup that validates every resolved address at connect time (no DNS-rebinding window); blocklist extended (NAT64, 6to4, Teredo, IPv4-compatible IPv6, fe80::/10, fec0::/10, 198.18/15, 192.0.0/24, documentation ranges).
+- Export: images outside the project, absolute/UNC/`file:` paths and remote images are no longer embedded by Pandoc (remote images become links); `<script>`, `<iframe>`, `<object>`, `<embed>`, `<link>`, `<meta>` and `<base>` are stripped before conversion.
+- Main window may only navigate to the exact renderer file; dropping files on the window never navigates; only the main window is trusted for IPC.
+- Production CSP no longer allows `ws://localhost`/`http://localhost`; the asset protocol no longer serves `originals/` and sends `nosniff` plus a sandboxing CSP.
+- Electron fuses: RunAsNode, NODE_OPTIONS and inspector arguments disabled; cookie encryption, embedded asar integrity validation and load-from-asar-only enabled.
+
+### Accessibility
+- axe-core audit (WCAG 2.1 A/AA) of all main screens in both themes added to the e2e suite: 0 serious/critical violations.
+- Light `--muted-foreground` darkened slightly (contrast 4.15 → 4.61 on muted surfaces); select triggers, switches and number inputs have accessible names; settings rows are labelled groups; visible text is part of button names; invalid listbox separators removed from the command palette; project avatar initials pick black or white for contrast.
+
+### Performance
+- The notes workspace (Markdown editors) is loaded on demand: the initial renderer bundle drops from 6.3 MB to 2.5 MB; launch to the first screen takes about 1.2 s.
+
+### Packaging
+- NSIS installer `notely-1.0.0-setup.exe` validated: silent install, smoke run of the packaged app (UI renders, database and migrations load), in-place upgrade from 0.6.0 keeping data, uninstall leaving user data untouched.
+- Smoke-check log line (`NOTELY_AUTOQUIT_MS`) reports how many elements the packaged UI rendered; renderer crashes and preload errors are logged.
+- Third-party licence list (`docs/THIRD-PARTY-LICENSES.md`, also shipped in `resources/`).
+
+## [0.6.0] — 2026-11-29 — Phase 6 (Productivity and Settings)
+
+### Added
+- Global search (`search:global`, `SearchService`): FTS5 full-text over notes (prefix matching, highlighted snippets, deleted notes excluded) plus projects, tasks and bookmarks. The vault is never searched or indexed.
+- Command palette: live search results (notes, projects, tasks, bookmarks) above the commands; new commands for API keys, passwords, templates, shortcuts, backup now and the data folder; shortcut labels follow custom bindings.
+- Keyboard shortcut customization in Settings › Keyboard Shortcuts: click and press the new keys; conflicts and reserved editor/OS keys are refused; per-shortcut and global reset. New global shortcut: global search (Ctrl+Shift+F).
+- System tray (when "Minimize to system tray" is on): closing the window hides it; the tray menu opens Notely, creates a task, locks the vault or quits.
+- Start with Windows (login item, applied by the installed app).
+- Data directory change: copies the data to an empty folder (consistent SQLite snapshot, no logs), writes the location pointer and asks for a restart; the old folder is kept.
+- Full backups (`BackupService`): zip with manifest, SQLite snapshot (`better-sqlite3` backup API), notes/assets, encrypted vault files, bookmarks, templates, history, trash and settings. Manual backup, automatic schedule (daily/weekly/monthly, checked at startup and every 3 h), retention, custom location, list with restore buttons.
+- Restore: archive validated (manifest, database present, every entry path checked against traversal and an allow-list), safety backup created, archive staged and applied on the next start before the database opens.
+- Note templates (`TemplateService`): 5 built-in templates in English and Portuguese (meeting notes, daily log, project brief, bug report, decision record), user templates as Markdown files in `templates/`, placeholders `{{title}}`, `{{project}}`, `{{date}}`, `{{time}}`, `{{datetime}}`, "New note from template" dialog with preview, "Save as template" in the editor menu.
+- Unit tests for search, backup/restore/relocation and templates; e2e tests for global search, template notes and backups.
+
+### Changed
+- API Keys / Passwords palette commands open the add dialog directly (`?new=1`).
+- Settings descriptions wrap on word boundaries.
+- All "arrives in Phase N" placeholders removed.
+
+## [0.5.0] — 2026-11-29 — Phase 5 (Security Vault)
+
+### Added
+- Encrypted vault in the main process (`VaultService`, `vault-crypto.ts`): Argon2id (64 MiB, 3 passes) derives the key-encryption key from the master password; a random 256-bit data key encrypts every record with AES-256-GCM (unique 12-byte nonces, AAD bound to record id and field).
+- Each record is sealed in two parts (metadata and secret): listing decrypts metadata only; secrets are decrypted one at a time on reveal or copy.
+- Files `vault/keyring.enc`, `vault/credentials.enc` and optional `vault/pin.enc`; SQLite only keeps non-sensitive pointers (`vault_entries`: kind + project).
+- First-run vault creation with strength meter and no-recovery warning; unlock with exponential throttling after 3 failures; change master password (re-wraps the data key only).
+- Optional PIN unlock bound to the Windows account (PIN-derived key + `safeStorage`/DPAPI); offered only when device protection is available; disabled after 5 wrong PINs.
+- Automatic lock on inactivity (configurable), Windows session lock, suspend, minimize (optional) and Ctrl+Shift+L; the data key is zeroed on lock and the UI drops every summary.
+- Clipboard protection: secrets are copied by the main process and cleared after the configured timeout only if the clipboard still holds them; also cleared on lock.
+- API Keys and Passwords pages on real data: add, edit (blank secret keeps the stored value), delete, reveal for 10 s, copy, filters, project relation, expiry badges.
+- Password generator inside the password form ("Use password") and copy with auto-clear.
+- Settings › Security: change master password, PIN set-up/removal, encrypted vault backup export and restore (`.notelyvault`, opens only with its master password).
+- `vault:*` IPC channels and the `vault:state-changed` event; unlock-type calls return typed results so errors are translated.
+- 13 unit tests (crypto, tampering, throttling, PIN, auto-lock, clipboard, backup, no plaintext on disk) and an e2e test of the whole vault flow.
+
+### Changed
+- All demonstration data removed (`demo-data.ts` deleted). Every module now uses real, persisted data.
+- Uses the Electron 45 async clipboard and `safeStorage` APIs (`encryptStringAsync` / `decryptStringAsync`).
+
+## [0.4.0] — 2026-11-29 — Phase 4 (Bookmarks)
+
+### Added
+- Bookmarks persisted in SQLite (`bookmarks:*`, `categories:*` IPC channels, `BookmarkService`, `BookmarkRepository`): add by URL, edit, delete with confirmation, favorite, copy address, open in the default browser, refresh metadata.
+- Automatic metadata retrieval in the main process with fetch + Cheerio (no JavaScript executed): title, description and favicon. Guards: http/https only, no credentials in URLs, DNS-resolved addresses must be public (loopback, private, link-local, CGNAT, multicast and metadata ranges refused), every redirect re-validated (max 5), 10 s timeout, 2 MB HTML and 512 KB favicon limits.
+- Favicons cached under `favicons/` and served through `notely-asset://favicons/` with a strict file-name check.
+- URL normalisation and duplicate detection (warning while typing; adding again is an explicit choice).
+- Category management (create, rename, delete; bookmarks keep existing without a category) on top of the 15 seeded defaults.
+- Grid and list views, search, category/favorites and project filters, context menu.
+- Project page: Bookmarks tab with real data and an "Add bookmark" button pre-filled with the project; command palette "Add bookmark" opens the dialog.
+- `CONFLICT` IPC error code with details (used for duplicates).
+- Unit tests for SSRF protection, URL normalisation and the bookmark service; e2e test that adds a bookmark and finds it after a restart.
+
+### Changed
+- Demo bookmark data, the demo store and the fake loading hook removed. Only the vault still uses demo data.
+
+### Dependencies
+- `cheerio` (HTML parsing), `hash-wasm` (Argon2id for Phase 5), `adm-zip` (backups in Phase 7).
+
+## [0.3.0] — 2026-11-29 — Phase 3 (Daily Tasks)
+
+### Added
+- Tasks persisted in SQLite through IPC (`tasks:*` channels, `TaskService`, `TaskRepository`): create with title only, edit (title, description, project, priority, date) in a dialog or inline, complete/uncomplete with `completed_at`, duplicate, delete, reorder by drag and drop (order saved per day), move a task to today/tomorrow/next week/any date, move all pending tasks of a day to the next day, clear completed with confirmation.
+- Day navigation with a History menu listing past and upcoming days that have tasks; daily progress; overdue counter; sidebar badge with today's pending count.
+- Project page: Tasks tab lists the project's tasks (any day) with a quick-add field.
+- "Create task" from the note editor stores the note reference; tasks show a link that opens the source note (`/projects/{id}/notes?note={noteId}`).
+- Unit tests for the task service (ordering, toggling, relations, reorder/duplicate, move pending, clear completed, summary, day history) and an e2e test that adds and completes a task and checks it survives a restart.
+
+### Changed
+- Demo task data removed; only bookmarks and the vault remain demo until their phases.
+
+## [0.2.0] — 2026-11-29 — Phase 2 (Projects and Notes)
+
+### Added
+- Real project management through IPC: create, edit (name, description, links, color, status, favourite), logo upload, archive, delete (project directory moved to `trash/`), project directory structure `projects/{id}/{logo,notes,assets,originals}`.
+- Folders as real directories and notes as real Markdown files (`notes/…/Title.md`): create, rename (file follows the title), move between folders (relative image links rewritten), duplicate, pin, favourite, reorder, soft delete to `trash/notes`, restore, permanent delete.
+- Markdown editor: Milkdown Crepe visual mode, CodeMirror 6 source mode and split view over the same document; fixed toolbar; Crepe slash menu with a Notely "Create task" entry; underline/highlight/superscript/subscript/text and background color extensions; LaTeX; images stored in `assets/` and served through the `notely-asset://` protocol.
+- Autosave (configurable interval), Ctrl+S, save status, word/character counts, focus mode, find/replace in the source view.
+- Version history (`history/{noteId}`) with preview and restore; external change detection (file watcher + hash) with reload/keep-mine; conflict handling on save.
+- Full-text search of note titles and content per project (SQLite FTS5, migration `0001_notes_fts`).
+- Import of Markdown, text, HTML (sanitized) and DOCX (Pandoc, images extracted, original kept in `originals/`); export to Markdown, text, HTML, DOCX (`templates/reference.docx`) and PDF (Chromium print of Pandoc HTML); Pandoc detected automatically.
+- Ctrl+N creates a note in the open project; command palette "Create Note" and "Import Document" wired.
+- Unit tests for note/folder/project services, history, conflicts, FTS, file names, sanitizer, Pandoc round trips and Markdown round trips (Milkdown headless in jsdom); e2e test creating a project and a note on disk.
+
+### Changed
+- Sidebar favourites, breadcrumbs and project pickers now use real projects. Tasks, bookmarks and the vault remain demo data until their phases.
+
+### Known limitations
+- Text alignment, internal `[[links]]`, table of contents, Mermaid rendering and image resizing are not available yet (see docs/MARKDOWN-EDITOR.md).
+- Empty paragraphs are stored as `<br />` by Milkdown; reference-style links are rewritten as inline links.
+- DOCX export drops highlight, underline and colors (reported as a warning).
+
+## [0.1.0] — 2026-11-29 — Phase 1 (Foundation)
+
+### Added
+- Electron 45 + electron-vite 6 + React 19 + TypeScript 5.9 project with pnpm 12.
+- shadcn/ui preset `b2zAY8NLPO` (Base UI, mist, Inter/Outfit, radius 0.625rem) with Lucide icons; 36 UI components.
+- Application shell: collapsible sidebar with favourites and footer (Settings, theme switcher, vault status, version), frameless window with native Windows caption buttons and custom title bar, resizable panels.
+- Light / Dark / System themes persisted in `settings.json`, applied before first paint and mirrored to the native frame.
+- Settings service (Zod-validated, atomic writes, corruption recovery) and Settings page (General, Appearance, Editor, Security, Storage, Backup, Keyboard Shortcuts, About).
+- SQLite via better-sqlite3 13 (prebuilt N-API binaries), Drizzle ORM schemas for 12 tables, bundled migration runner with hash verification, default bookmark categories seeded.
+- Typed, validated IPC (`app`, `window`, `settings`, `shell`, `storage`, `system` namespaces) with sender verification and sandboxed preload.
+- Security hardening: contextIsolation, sandbox, CSP, navigation/window.open/webview/permission guards, external URL policy, DevTools disabled in production.
+- Demo pages with fictional data for Daily Tasks, Projects (grid/list, detail with Overview/Notes/Tasks/Bookmarks), Bookmarks, API Keys and Passwords (locked vault state, masked secrets with timed reveal), including loading, empty, error and confirmation states, context menus, dropdowns, tooltips, toasts.
+- Command palette (Ctrl+K) and global shortcuts (Ctrl+, Ctrl+Shift+N, Ctrl+Shift+T, Ctrl+Shift+L).
+- Cryptographically secure password generator utility and dialog.
+- Interface languages: English and Português (Brasil), switchable in Settings › General (dictionary-based `useT()` hook, `Intl` date formatting per locale).
+- Daily Tasks: drag-and-drop reordering (dnd-kit, mouse and keyboard), priority and project pickers in the quick-add bar, inline title editing (double-click or context menu), priority/project submenus in the context menu.
+- Unit tests (Vitest, 49) and Electron end-to-end tests (Playwright, 5).
+- Documentation set (`README.md`, `AGENTS.md`, `docs/*`).
+
+### Fixed
+- Application could hang on quit: the window `closed` handler read `webContents` of a destroyed window, which raised Electron's uncaught-exception dialog and blocked shutdown.
+
+### Known limitations
+- All module data is in-memory demo data; persistence arrives per module in Phases 2–5.
+- Vault unlock is a demonstration; no encryption yet.
+- Pandoc is not installed on the development machine; conversion features are Phase 2.
+- Application icons are electron-vite placeholders.
+- NSIS installer not yet produced (Phase 7); `build:win` is configured.

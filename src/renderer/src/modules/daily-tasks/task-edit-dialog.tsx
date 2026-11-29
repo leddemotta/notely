@@ -1,0 +1,189 @@
+import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import type { Project } from '@shared/schemas/projects'
+import type { Task, TaskPriority } from '@shared/schemas/tasks'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@/components/ui/dialog'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
+import { useT } from '@/i18n'
+import { PRIORITY_KEYS } from '@/lib/task-priority'
+import { useTasksStore } from '@/stores/tasks-store'
+
+interface TaskEditDialogProps {
+  task: Task | null
+  projects: Project[]
+  onClose: () => void
+}
+
+export function TaskEditDialog({ task, projects, onClose }: TaskEditDialogProps) {
+  return (
+    <Dialog open={task !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        {task && <TaskEditForm key={task.id} task={task} projects={projects} onClose={onClose} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function TaskEditForm({
+  task,
+  projects,
+  onClose
+}: {
+  task: Task
+  projects: Project[]
+  onClose: () => void
+}) {
+  const t = useT()
+  const update = useTasksStore((state) => state.update)
+  const [title, setTitle] = useState(task.title)
+  const [description, setDescription] = useState(task.description ?? '')
+  const [projectId, setProjectId] = useState(task.projectId ?? 'none')
+  const [priority, setPriority] = useState(task.priority ?? 'none')
+  const [date, setDate] = useState(task.scheduledDate)
+  const [saving, setSaving] = useState(false)
+
+  const projectItems = useMemo(
+    () => [
+      { value: 'none', label: t('tasks.noProject') },
+      ...projects
+        .filter((project) => project.status !== 'archived' || project.id === task.projectId)
+        .map((project) => ({ value: project.id, label: project.name }))
+    ],
+    [projects, t, task.projectId]
+  )
+  const priorityItems = [
+    { value: 'none', label: t('priority.none') },
+    ...(Object.keys(PRIORITY_KEYS) as TaskPriority[]).map((value) => ({
+      value,
+      label: t(PRIORITY_KEYS[value])
+    }))
+  ]
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (title.trim().length === 0) return
+    setSaving(true)
+    try {
+      await update({
+        id: task.id,
+        patch: {
+          title,
+          description: description || null,
+          projectId: projectId === 'none' ? null : projectId,
+          priority: priority === 'none' ? null : (priority as TaskPriority),
+          scheduledDate: date
+        }
+      })
+      toast.success(t('tasks.updated'))
+      onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <DialogHeader>
+        <DialogTitle>{t('tasks.editTitle')}</DialogTitle>
+        <DialogDescription>{t('tasks.editDescription')}</DialogDescription>
+      </DialogHeader>
+      <FieldGroup className="py-4">
+        <Field>
+          <FieldLabel htmlFor="task-title">{t('tasks.titleLabel')}</FieldLabel>
+          <Input
+            id="task-title"
+            autoFocus
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="task-description">{t('tasks.descriptionLabel')}</FieldLabel>
+          <Textarea
+            id="task-description"
+            rows={3}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
+          <Field>
+            <FieldLabel>{t('tasks.project')}</FieldLabel>
+            <Select
+              items={projectItems}
+              value={projectId}
+              onValueChange={(value) => setProjectId(String(value))}
+            >
+              <SelectTrigger className="w-full" aria-label={t('tasks.project')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {projectItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel>{t('tasks.priority')}</FieldLabel>
+            <Select
+              items={priorityItems}
+              value={priority}
+              onValueChange={(value) => setPriority(String(value))}
+            >
+              <SelectTrigger className="w-full" aria-label={t('tasks.priority')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {priorityItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="task-date">{t('tasks.dateLabel')}</FieldLabel>
+          <Input
+            id="task-date"
+            type="date"
+            value={date}
+            onChange={(event) => event.target.value && setDate(event.target.value)}
+            className="w-44"
+          />
+        </Field>
+      </FieldGroup>
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button type="submit" disabled={saving || title.trim().length === 0}>
+          {t('tasks.save')}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}

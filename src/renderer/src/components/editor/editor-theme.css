@@ -1,0 +1,137 @@
+/*
+ * Maps Milkdown Crepe's theme variables to the Notely design tokens so the editor follows the
+ * light/dark theme and the preset fonts. Structure styles come from @milkdown/crepe/theme/common.
+ */
+.milkdown {
+  --crepe-color-background: var(--background);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--card);
+  --crepe-color-surface-low: var(--muted);
+  --crepe-color-on-surface: var(--foreground);
+  --crepe-color-on-surface-variant: var(--muted-foreground);
+  --crepe-color-outline: var(--border);
+  --crepe-color-primary: var(--primary);
+  --crepe-color-secondary: var(--secondary);
+  --crepe-color-on-secondary: var(--secondary-foreground);
+  --crepe-color-inverse: var(--foreground);
+  --crepe-color-on-inverse: var(--background);
+  --crepe-color-inline-code: var(--destructive);
+  --crepe-color-error: var(--destructive);
+  --crepe-color-hover: var(--accent);
+  --crepe-color-selected: color-mix(in oklch, var(--primary) 18%, transparent);
+  --crepe-color-inline-area: var(--muted);
+
+  --crepe-base-font-size: var(--notely-editor-font-size, 16px);
+  --crepe-font-title: var(--font-heading);
+  --crepe-font-default: var(--notely-editor-font-family, var(--font-sans));
+  --crepe-font-code: 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  --crepe-shadow-1: 0 1px 3px 1px rgb(0 0 0 / 0.12), 0 1px 2px 0 rgb(0 0 0 / 0.2);
+  --crepe-shadow-2: 0 2px 6px 2px rgb(0 0 0 / 0.12), 0 1px 2px 0 rgb(0 0 0 / 0.2);
+
+  min-height: 100%;
+  background: transparent;
+  color: var(--foreground);
+}
+
+.milkdown .ProseMirror {
+  padding: 1.5rem 2.5rem 6rem;
+  max-width: 52rem;
+  margin: 0 auto;
+  line-height: var(--notely-editor-line-height, 1.6);
+  outline: none;
+  user-select: text;
+}
+
+.milkdown .ProseMirror h1,
+.milkdown .ProseMirror h2,
+.milkdown .ProseMirror h3,
+.milkdown .ProseMirror h4,
+.milkdown .ProseMirror h5,
+.milkdown .ProseMirror h6 {
+  font-family: var(--font-heading);
+}
+
+.milkdown .ProseMirror mark,
+.milkdown .ProseMirror .notely-highlight {
+  background: color-mix(in oklch, #facc15 55%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 0.1em;
+}
+
+.milkdown .ProseMirror .notely-underline {
+  text-decoration: underline;
+}
+
+.milkdown .ProseMirror a {
+  color: var(--primary);
+}
+
+.milkdown .ProseMirror img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Focus mode dims everything except the editor surface. */
+.notely-focus-mode .milkdown .ProseMirror {
+  max-width: 44rem;
+}
+
+/* CodeMirror source editor */
+.notely-source .cm-editor {
+  height: 100%;
+  background: transparent;
+  color: var(--foreground);
+  font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: var(--notely-editor-font-size, 14px);
+}
+.notely-source .cm-editor.cm-focused {
+  outline: none;
+}
+.notely-source .cm-scroller {
+  line-height: var(--notely-editor-line-height, 1.6);
+  padding: 0.75rem 0 4rem;
+}
+.notely-source .cm-gutters {
+  background: transparent;
+  color: var(--muted-foreground);
+  border-right: 1px solid var(--border);
+}
+.notely-source .cm-activeLine,
+.notely-source .cm-activeLineGutter {
+  background: color-mix(in oklch, var(--accent) 60%, transparent);
+}
+.notely-source .cm-selectionBackground,
+.notely-source .cm-editor ::selection {
+  background: color-mix(in oklch, var(--primary) 25%, transparent) !important;
+}
+.notely-source .cm-cursor {
+  border-left-color: var(--foreground);
+}
+.notely-source .cm-panels {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border-color: var(--border);
+}
+.notely-source .cm-panels input,
+.notely-source .cm-panels button {
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 12px;
+}
+.notely-source .cm-searchMatch {
+  background: color-mix(in oklch, #facc15 45%, transparent);
+}
+.notely-source .cm-searchMatch-selected {
+  background: color-mix(in oklch, var(--primary) 40%, transparent);
+}
+.notely-source .cm-tooltip {
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+}

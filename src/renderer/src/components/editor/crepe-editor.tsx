@@ -1,0 +1,169 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { Crepe } from '@milkdown/crepe'
+import type { Ctx } from '@milkdown/kit/ctx'
+import { editorViewCtx } from '@milkdown/kit/core'
+import { callCommand, replaceAll } from '@milkdown/kit/utils'
+import { insertImageCommand } from '@milkdown/kit/preset/commonmark'
+import type { $Command } from '@milkdown/kit/utils'
+import '@milkdown/crepe/theme/common/style.css'
+import './editor-theme.css'
+import { notelyExtensions } from './milkdown-extensions'
+
+export interface CrepeEditorHandle {
+  /** Runs a Milkdown command by its key. */
+  run: <T>(command: $Command<T>, payload?: T) => boolean
+  /** Runs an arbitrary action against the editor context. */
+  action: <T>(fn: (ctx: Ctx) => T) => T | undefined
+  getMarkdown: () => string
+  insertImage: (src: string, alt: string) => void
+  /** Replaces the whole document (used by split view and external reloads). */
+  replace: (markdown: string) => void
+  focus: () => void
+  /** Text of the current selection, or of the block under the cursor when nothing is selected. */
+  getSelectionText: () => string
+}
+
+export interface CrepeEditorProps {
+  /** Initial document. Later changes are applied through the imperative `replace`. */
+  defaultValue: string
+  readOnly?: boolean
+  placeholder?: string
+  onChange: (markdown: string) => void
+  onReady?: () => void
+  /** Stores an image and returns the path to write into the Markdown. */
+  uploadImage: (file: File) => Promise<string>
+  /** Maps a Markdown image URL to something the renderer can display. */
+  resolveImage: (src: string) => Promise<string>
+  /** Called from the slash menu "Create task" entry with the selected/block text. */
+  onCreateTask?: (text: string) => void
+  slashMenuLabels: { group: string; createTask: string }
+}
+
+const TASK_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 18H3"/><path d="m15 18 2 2 4-4"/><path d="M16 12H3"/><path d="M16 6H3"/></svg>'
+
+function selectionText(ctx: Ctx): string {
+  const view = ctx.get(editorViewCtx)
+  const { state } = view
+  const { from, to, empty, $from } = state.selection
+  if (!empty) return state.doc.textBetween(from, to, '\n')
+  return $from.parent.textContent
+}
+
+/**
+ * Milkdown Crepe wrapped for React. The instance is created once per mount; callers remount
+ * (change the `key`) when they need a brand-new document, and use `replace` for in-place updates.
+ */
+export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(function CrepeEditor(
+  {
+    defaultValue,
+    readOnly = false,
+    placeholder,
+    onChange,
+    onReady,
+    uploadImage,
+    resolveImage,
+    onCreateTask,
+    slashMenuLabels
+  },
+  ref
+) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const crepeRef = useRef<Crepe | null>(null)
+  const readyRef = useRef(false)
+  const latest = useRef({ onChange, onReady, uploadImage, resolveImage, onCreateTask })
+  latest.current = { onChange, onReady, uploadImage, resolveImage, onCreateTask }
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    let disposed = false
+    const crepe = new Crepe({
+      root,
+      defaultValue,
+      features: {
+        [Crepe.Feature.Latex]: true,
+        [Crepe.Feature.TopBar]: false,
+        [Crepe.Feature.AI]: false
+      },
+      featureConfigs: {
+        [Crepe.Feature.Placeholder]: { text: placeholder ?? '', mode: 'doc' },
+        [Crepe.Feature.ImageBlock]: {
+          onUpload: (file) => latest.current.uploadImage(file),
+          blockOnUpload: (file) => latest.current.uploadImage(file),
+          inlineOnUpload: (file) => latest.current.uploadImage(file),
+          proxyDomURL: (url) => latest.current.resolveImage(url)
+        },
+        [Crepe.Feature.BlockEdit]: {
+          buildMenu: (builder) => {
+            builder.addGroup('notely', slashMenuLabels.group).addItem('create-task', {
+              label: slashMenuLabels.createTask,
+              icon: TASK_ICON,
+              onRun: (ctx) => latest.current.onCreateTask?.(selectionText(ctx))
+            })
+          }
+        }
+      }
+    })
+    crepe.editor.use(notelyExtensions)
+    crepe.on((listener) => {
+      listener.markdownUpdated((_ctx, markdown, previous) => {
+        if (markdown !== previous) latest.current.onChange(markdown)
+      })
+    })
+    crepeRef.current = crepe
+    void crepe.create().then(() => {
+      if (disposed) return
+      readyRef.current = true
+      crepe.setReadonly(readOnly)
+      latest.current.onReady?.()
+    })
+    return () => {
+      disposed = true
+      readyRef.current = false
+      crepeRef.current = null
+      void crepe.destroy()
+    }
+    // The document is only read at mount; remount with a new key to load another document.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (readyRef.current) crepeRef.current?.setReadonly(readOnly)
+  }, [readOnly])
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      run: (command, payload) => {
+        const crepe = crepeRef.current
+        if (!crepe || !readyRef.current) return false
+        return crepe.editor.action(callCommand(command.key, payload))
+      },
+      action: (fn) => {
+        const crepe = crepeRef.current
+        if (!crepe || !readyRef.current) return undefined
+        return crepe.editor.action(fn)
+      },
+      getMarkdown: () => crepeRef.current?.getMarkdown() ?? '',
+      insertImage: (src, alt) => {
+        const crepe = crepeRef.current
+        if (!crepe || !readyRef.current) return
+        crepe.editor.action(callCommand(insertImageCommand.key, { src, alt }))
+      },
+      replace: (markdown) => {
+        const crepe = crepeRef.current
+        if (!crepe || !readyRef.current) return
+        if (crepe.getMarkdown() === markdown) return
+        crepe.editor.action(replaceAll(markdown))
+      },
+      focus: () => {
+        crepeRef.current?.editor.action((ctx) => ctx.get(editorViewCtx).focus())
+      },
+      getSelectionText: () => crepeRef.current?.editor.action(selectionText) ?? ''
+    }),
+    []
+  )
+
+  return <div ref={rootRef} className="notely-crepe h-full min-h-0 overflow-y-auto" />
+})

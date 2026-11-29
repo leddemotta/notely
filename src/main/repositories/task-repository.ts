@@ -1,0 +1,175 @@
+import { and, asc, count, desc, eq, gt, gte, lt, sql } from 'drizzle-orm'
+import type { NotelyDatabase } from '@main/database/client'
+import { tasks, type Task as TaskRow } from '@main/database/schemas'
+
+export interface TaskInsert {
+  id: string
+  title: string
+  description: string | null
+  projectId: string | null
+  noteId: string | null
+  priority: TaskRow['priority']
+  scheduledDate: string
+  sortOrder: number
+}
+
+export type TaskPatch = Partial<
+  Pick<
+    TaskRow,
+    | 'title'
+    | 'description'
+    | 'projectId'
+    | 'noteId'
+    | 'priority'
+    | 'scheduledDate'
+    | 'status'
+    | 'completedAt'
+    | 'sortOrder'
+  >
+>
+
+export class TaskRepository {
+  constructor(private readonly db: NotelyDatabase) {}
+
+  listByDate(date: string): TaskRow[] {
+    return this.db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.scheduledDate, date))
+      .orderBy(asc(tasks.sortOrder), asc(tasks.createdAt))
+      .all()
+  }
+
+  listByProject(projectId: string, limit: number): TaskRow[] {
+    return this.db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.projectId, projectId))
+      .orderBy(desc(tasks.scheduledDate), asc(tasks.status), asc(tasks.sortOrder))
+      .limit(limit)
+      .all()
+  }
+
+  get(id: string): TaskRow | null {
+    return this.db.select().from(tasks).where(eq(tasks.id, id)).get() ?? null
+  }
+
+  insert(values: TaskInsert): TaskRow {
+    this.db.insert(tasks).values(values).run()
+    return this.get(values.id)!
+  }
+
+  update(id: string, patch: TaskPatch): TaskRow | null {
+    const clean = Object.fromEntries(
+      Object.entries(patch).filter(([, value]) => value !== undefined)
+    )
+    if (Object.keys(clean).length > 0) {
+      this.db
+        .update(tasks)
+        .set({ ...clean, updatedAt: new Date() })
+        .where(eq(tasks.id, id))
+        .run()
+    }
+    return this.get(id)
+  }
+
+  delete(id: string): void {
+    this.db.delete(tasks).where(eq(tasks.id, id)).run()
+  }
+
+  nextSortOrder(date: string): number {
+    const row = this.db
+      .select({ value: sql<number>`coalesce(max(${tasks.sortOrder}), -1) + 1` })
+      .from(tasks)
+      .where(eq(tasks.scheduledDate, date))
+      .get()
+    return row?.value ?? 0
+  }
+
+  /** Makes room after `sortOrder` on `date` so a task can be inserted right after another. */
+  shiftAfter(date: string, sortOrder: number): void {
+    this.db
+      .update(tasks)
+      .set({ sortOrder: sql`${tasks.sortOrder} + 1` })
+      .where(and(eq(tasks.scheduledDate, date), gt(tasks.sortOrder, sortOrder)))
+      .run()
+  }
+
+  setOrders(orderedIds: string[]): void {
+    this.db.transaction((tx) => {
+      orderedIds.forEach((id, index) => {
+        tx.update(tasks).set({ sortOrder: index }).where(eq(tasks.id, id)).run()
+      })
+    })
+  }
+
+  movePending(from: string, to: string): number {
+    const pending = this.db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(eq(tasks.scheduledDate, from), eq(tasks.status, 'pending')))
+      .orderBy(asc(tasks.sortOrder))
+      .all()
+    if (pending.length === 0) return 0
+    let next = this.nextSortOrder(to)
+    this.db.transaction((tx) => {
+      for (const { id } of pending) {
+        tx.update(tasks)
+          .set({ scheduledDate: to, sortOrder: next, updatedAt: new Date() })
+          .where(eq(tasks.id, id))
+          .run()
+        next += 1
+      }
+    })
+    return pending.length
+  }
+
+  deleteCompleted(date: string): number {
+    const completed = this.db
+      .select({ value: count() })
+      .from(tasks)
+      .where(and(eq(tasks.scheduledDate, date), eq(tasks.status, 'completed')))
+      .get()
+    this.db
+      .delete(tasks)
+      .where(and(eq(tasks.scheduledDate, date), eq(tasks.status, 'completed')))
+      .run()
+    return completed?.value ?? 0
+  }
+
+  summary(today: string): { pendingToday: number; completedToday: number; overdue: number } {
+    const countWhere = (condition: ReturnType<typeof and>) =>
+      this.db.select({ value: count() }).from(tasks).where(condition).get()?.value ?? 0
+    return {
+      pendingToday: countWhere(and(eq(tasks.scheduledDate, today), eq(tasks.status, 'pending'))),
+      completedToday: countWhere(
+        and(eq(tasks.scheduledDate, today), eq(tasks.status, 'completed'))
+      ),
+      overdue: countWhere(and(lt(tasks.scheduledDate, today), eq(tasks.status, 'pending')))
+    }
+  }
+
+  /** Days (descending) that have at least one task, for history navigation. */
+  daysWithTasks(before: string, limit: number): string[] {
+    return this.db
+      .selectDistinct({ day: tasks.scheduledDate })
+      .from(tasks)
+      .where(lt(tasks.scheduledDate, before))
+      .orderBy(desc(tasks.scheduledDate))
+      .limit(limit)
+      .all()
+      .map((row) => row.day)
+  }
+
+  /** Days (ascending) from `from` onwards that have tasks. */
+  upcomingDays(from: string, limit: number): string[] {
+    return this.db
+      .selectDistinct({ day: tasks.scheduledDate })
+      .from(tasks)
+      .where(gte(tasks.scheduledDate, from))
+      .orderBy(asc(tasks.scheduledDate))
+      .limit(limit)
+      .all()
+      .map((row) => row.day)
+  }
+}

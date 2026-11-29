@@ -1,0 +1,160 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { EditorState, Compartment } from '@codemirror/state'
+import {
+  EditorView,
+  keymap,
+  lineNumbers,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  drawSelection,
+  dropCursor,
+  rectangularSelection,
+  crosshairCursor
+} from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { languages } from '@codemirror/language-data'
+import {
+  bracketMatching,
+  indentOnInput,
+  syntaxHighlighting,
+  defaultHighlightStyle
+} from '@codemirror/language'
+import {
+  highlightSelectionMatches,
+  openSearchPanel,
+  search,
+  searchKeymap
+} from '@codemirror/search'
+
+export interface SourceEditorHandle {
+  focus: () => void
+  openSearch: (replace?: boolean) => void
+  getValue: () => string
+}
+
+export interface SourceEditorProps {
+  value: string
+  onChange: (value: string) => void
+  readOnly?: boolean
+  lineNumbers?: boolean
+  wordWrap?: boolean
+  onSave?: () => void
+}
+
+/** CodeMirror 6 Markdown source editor. */
+export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(function SourceEditor(
+  {
+    value,
+    onChange,
+    readOnly = false,
+    lineNumbers: showLineNumbers = true,
+    wordWrap = true,
+    onSave
+  },
+  ref
+) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<EditorView | null>(null)
+  const latest = useRef({ onChange, onSave })
+  latest.current = { onChange, onSave }
+  const compartments = useRef({
+    readOnly: new Compartment(),
+    lineNumbers: new Compartment(),
+    wrap: new Compartment()
+  })
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const { readOnly: ro, lineNumbers: ln, wrap } = compartments.current
+    const state = EditorState.create({
+      doc: value,
+      extensions: [
+        ln.of(showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []),
+        wrap.of(wordWrap ? EditorView.lineWrapping : []),
+        ro.of(EditorState.readOnly.of(readOnly)),
+        history(),
+        drawSelection(),
+        dropCursor(),
+        rectangularSelection(),
+        crosshairCursor(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        bracketMatching(),
+        indentOnInput(),
+        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        search({ top: true }),
+        markdown({ base: markdownLanguage, codeLanguages: languages }),
+        keymap.of([
+          {
+            key: 'Mod-s',
+            run: () => {
+              latest.current.onSave?.()
+              return true
+            }
+          },
+          { key: 'Mod-h', run: (view) => openSearchPanel(view) },
+          ...searchKeymap,
+          ...defaultKeymap,
+          ...historyKeymap,
+          indentWithTab
+        ]),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) latest.current.onChange(update.state.doc.toString())
+        })
+      ]
+    })
+    const view = new EditorView({ state, parent: host })
+    viewRef.current = view
+    return () => {
+      view.destroy()
+      viewRef.current = null
+    }
+    // Initial document only; later values are applied below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const view = viewRef.current
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (current === value) return
+    view.dispatch({ changes: { from: 0, to: current.length, insert: value } })
+  }, [value])
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.readOnly.reconfigure(EditorState.readOnly.of(readOnly))
+    })
+  }, [readOnly])
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.lineNumbers.reconfigure(
+        showLineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : []
+      )
+    })
+  }, [showLineNumbers])
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.wrap.reconfigure(wordWrap ? EditorView.lineWrapping : [])
+    })
+  }, [wordWrap])
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focus: () => viewRef.current?.focus(),
+      openSearch: () => {
+        const view = viewRef.current
+        if (view) openSearchPanel(view)
+      },
+      getValue: () => viewRef.current?.state.doc.toString() ?? ''
+    }),
+    []
+  )
+
+  return <div ref={hostRef} className="notely-source h-full min-h-0 overflow-hidden" />
+})

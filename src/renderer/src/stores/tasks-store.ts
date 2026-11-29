@@ -1,0 +1,167 @@
+import { create } from 'zustand'
+import type { CreateTaskInput, Task, TaskSummary, UpdateTaskInput } from '@shared/schemas/tasks'
+import { notely } from '@/lib/notely-api'
+import { todayIso } from '@/lib/format'
+
+interface TasksState {
+  day: string
+  tasks: Task[]
+  loading: boolean
+  error: string | null
+  summary: TaskSummary
+  days: { past: string[]; upcoming: string[] }
+  projectTasks: Record<string, Task[]>
+
+  setDay: (day: string) => Promise<void>
+  load: () => Promise<void>
+  loadSummary: () => Promise<void>
+  loadDays: () => Promise<void>
+  loadProject: (projectId: string) => Promise<void>
+  create: (input: CreateTaskInput) => Promise<Task>
+  update: (input: UpdateTaskInput) => Promise<Task>
+  toggle: (id: string) => Promise<void>
+  remove: (id: string) => Promise<void>
+  duplicate: (id: string) => Promise<void>
+  reorder: (orderedIds: string[]) => Promise<void>
+  moveToDay: (id: string, day: string) => Promise<void>
+  movePending: (to: string) => Promise<number>
+  clearCompleted: () => Promise<number>
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+export const useTasksStore = create<TasksState>((set, get) => {
+  /** Refreshes the current day, the summary and any loaded project lists after a mutation. */
+  const refreshAll = async (projectIds: Array<string | null | undefined> = []) => {
+    await Promise.all([
+      get().load(),
+      get().loadSummary(),
+      ...Object.keys(get().projectTasks)
+        .filter((id) => projectIds.length === 0 || projectIds.includes(id))
+        .map((id) => get().loadProject(id))
+    ])
+  }
+
+  return {
+    day: todayIso(),
+    tasks: [],
+    loading: false,
+    error: null,
+    summary: { pendingToday: 0, completedToday: 0, overdue: 0 },
+    days: { past: [], upcoming: [] },
+    projectTasks: {},
+
+    setDay: async (day) => {
+      set({ day })
+      await get().load()
+    },
+
+    load: async () => {
+      const { day } = get()
+      set({ loading: true, error: null })
+      try {
+        const tasks = await notely.tasks.list({ date: day })
+        if (get().day === day) set({ tasks, loading: false })
+      } catch (error) {
+        set({ loading: false, error: message(error) })
+      }
+    },
+
+    loadSummary: async () => {
+      try {
+        set({ summary: await notely.tasks.summary({ today: todayIso() }) })
+      } catch {
+        // keep the previous summary
+      }
+    },
+
+    loadDays: async () => {
+      try {
+        set({ days: await notely.tasks.days({ today: todayIso() }) })
+      } catch {
+        // ignore
+      }
+    },
+
+    loadProject: async (projectId) => {
+      try {
+        const tasks = await notely.tasks.list({ projectId })
+        set((state) => ({ projectTasks: { ...state.projectTasks, [projectId]: tasks } }))
+      } catch {
+        // ignore
+      }
+    },
+
+    create: async (input) => {
+      const task = await notely.tasks.create(input)
+      await refreshAll([task.projectId])
+      return task
+    },
+
+    update: async (input) => {
+      const before = get().tasks.find((task) => task.id === input.id)
+      const task = await notely.tasks.update(input)
+      await refreshAll([before?.projectId, task.projectId])
+      return task
+    },
+
+    toggle: async (id) => {
+      // Optimistic flip, then reconcile with the main process.
+      set((state) => ({
+        tasks: state.tasks.map((task) =>
+          task.id === id
+            ? { ...task, status: task.status === 'pending' ? 'completed' : 'pending' }
+            : task
+        )
+      }))
+      try {
+        const task = await notely.tasks.toggle({ id })
+        set((state) => ({ tasks: state.tasks.map((item) => (item.id === id ? task : item)) }))
+        await refreshAll([task.projectId])
+      } catch (error) {
+        await get().load()
+        throw error
+      }
+    },
+
+    remove: async (id) => {
+      const before = get().tasks.find((task) => task.id === id)
+      await notely.tasks.delete({ id })
+      await refreshAll([before?.projectId])
+    },
+
+    duplicate: async (id) => {
+      const task = await notely.tasks.duplicate({ id })
+      await refreshAll([task.projectId])
+    },
+
+    reorder: async (orderedIds) => {
+      const order = new Map(orderedIds.map((id, index) => [id, index]))
+      set((state) => ({
+        tasks: [...state.tasks]
+          .map((task) => (order.has(task.id) ? { ...task, sortOrder: order.get(task.id)! } : task))
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+      }))
+      await notely.tasks.reorder({ date: get().day, orderedIds })
+    },
+
+    moveToDay: async (id, day) => {
+      const task = await notely.tasks.update({ id, patch: { scheduledDate: day } })
+      await refreshAll([task.projectId])
+      void get().loadDays()
+    },
+
+    movePending: async (to) => {
+      const { count } = await notely.tasks.movePending({ from: get().day, to })
+      await refreshAll()
+      void get().loadDays()
+      return count
+    },
+
+    clearCompleted: async () => {
+      const { count } = await notely.tasks.clearCompleted({ date: get().day })
+      await refreshAll()
+      return count
+    }
+  }
+})

@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { promises as fs } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { openDatabase, type DatabaseHandle } from '@main/database/client'
+import { ProjectRepository } from '@main/repositories/project-repository'
+import { NoteRepository } from '@main/repositories/note-repository'
+import { TaskRepository } from '@main/repositories/task-repository'
+import { ProjectService } from '@main/services/projects/project-service'
+import { NotePaths } from '@main/services/notes/note-paths'
+import { TaskService, localToday } from '@main/services/tasks/task-service'
+import { buildDataPaths, ensureDataDirectories } from '@main/services/storage/data-paths'
+
+let root: string
+let db: DatabaseHandle
+let tasks: TaskService
+let projects: ProjectService
+
+const TODAY = '2026-11-29'
+const TOMORROW = '2026-11-30'
+
+beforeEach(async () => {
+  root = await fs.mkdtemp(join(tmpdir(), 'notely-tasks-'))
+  const dataPaths = buildDataPaths(root)
+  await ensureDataDirectories(dataPaths)
+  db = openDatabase({ path: ':memory:' })
+  const projectRepo = new ProjectRepository(db.db)
+  const noteRepo = new NoteRepository(db.db)
+  projects = new ProjectService(projectRepo, noteRepo, new NotePaths(dataPaths))
+  tasks = new TaskService(new TaskRepository(db.db), projectRepo, noteRepo)
+})
+
+afterEach(async () => {
+  db.close()
+  await fs.rm(root, { recursive: true, force: true })
+})
+
+describe('task service', () => {
+  it('creates tasks with sequential order per day and lists them', () => {
+    const a = tasks.create({ title: 'First', scheduledDate: TODAY })
+    const b = tasks.create({ title: 'Second', scheduledDate: TODAY, priority: 'high' })
+    tasks.create({ title: 'Elsewhere', scheduledDate: TOMORROW })
+    const list = tasks.list({ date: TODAY, limit: 100 })
+    expect(list.map((task) => task.id)).toEqual([a.id, b.id])
+    expect(list[1].priority).toBe('high')
+    expect(list[0].status).toBe('pending')
+  })
+
+  it('toggles completion and tracks completedAt', () => {
+    const task = tasks.create({ title: 'Do it', scheduledDate: TODAY })
+    const done = tasks.toggle(task.id)
+    expect(done.status).toBe('completed')
+    expect(done.completedAt).not.toBeNull()
+    const undone = tasks.toggle(task.id)
+    expect(undone.status).toBe('pending')
+    expect(undone.completedAt).toBeNull()
+  })
+
+  it('updates fields, validates relations and reschedules', async () => {
+    const project = await projects.create({ name: 'P' })
+    const task = tasks.create({ title: 'Plan', scheduledDate: TODAY })
+    const updated = tasks.update({
+      id: task.id,
+      patch: {
+        title: 'Plan sprint',
+        description: 'details',
+        projectId: project.id,
+        scheduledDate: TOMORROW
+      }
+    })
+    expect(updated).toMatchObject({
+      title: 'Plan sprint',
+      description: 'details',
+      projectId: project.id,
+      scheduledDate: TOMORROW
+    })
+    expect(tasks.list({ projectId: project.id, limit: 10 })).toHaveLength(1)
+    expect(() => tasks.update({ id: task.id, patch: { projectId: 'missing' } })).toThrow(
+      /Project not found/
+    )
+    expect(() => tasks.create({ title: 'x', scheduledDate: TODAY, noteId: 'missing' })).toThrow(
+      /Note not found/
+    )
+  })
+
+  it('reorders, duplicates right after the source and deletes', () => {
+    const a = tasks.create({ title: 'A', scheduledDate: TODAY })
+    const b = tasks.create({ title: 'B', scheduledDate: TODAY })
+    const c = tasks.create({ title: 'C', scheduledDate: TODAY })
+    tasks.reorder(TODAY, [c.id, a.id, b.id])
+    expect(tasks.list({ date: TODAY, limit: 10 }).map((task) => task.title)).toEqual([
+      'C',
+      'A',
+      'B'
+    ])
+    const copy = tasks.duplicate(a.id)
+    expect(tasks.list({ date: TODAY, limit: 10 }).map((task) => task.title)).toEqual([
+      'C',
+      'A',
+      'A',
+      'B'
+    ])
+    expect(copy.status).toBe('pending')
+    tasks.delete(copy.id)
+    expect(tasks.list({ date: TODAY, limit: 10 })).toHaveLength(3)
+    expect(() => tasks.delete(copy.id)).toThrow(/not found/)
+  })
+
+  it('moves pending tasks to another day and clears completed ones', () => {
+    const a = tasks.create({ title: 'Pending', scheduledDate: TODAY })
+    const b = tasks.create({ title: 'Done', scheduledDate: TODAY })
+    tasks.toggle(b.id)
+    expect(tasks.movePending(TODAY, TOMORROW)).toBe(1)
+    expect(tasks.get(a.id).scheduledDate).toBe(TOMORROW)
+    expect(tasks.get(b.id).scheduledDate).toBe(TODAY)
+    expect(tasks.clearCompleted(TODAY)).toBe(1)
+    expect(tasks.list({ date: TODAY, limit: 10 })).toHaveLength(0)
+  })
+
+  it('summarises today and overdue tasks and lists days with tasks', () => {
+    tasks.create({ title: 'Old', scheduledDate: '2026-11-20' })
+    tasks.create({ title: 'Now', scheduledDate: TODAY })
+    const done = tasks.create({ title: 'Done', scheduledDate: TODAY })
+    tasks.toggle(done.id)
+    tasks.create({ title: 'Later', scheduledDate: TOMORROW })
+    expect(tasks.summary(TODAY)).toEqual({ pendingToday: 1, completedToday: 1, overdue: 1 })
+    expect(tasks.history(TODAY)).toEqual(['2026-11-20'])
+    expect(tasks.upcoming(TODAY)).toEqual([TODAY, TOMORROW])
+  })
+
+  it('formats the local day', () => {
+    expect(localToday(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+})
