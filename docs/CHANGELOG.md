@@ -2,6 +2,12 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.1.1] — 2026-11-29 — Release pipeline fix
+
+### Fixed
+- Release workflow: clean installs failed with `ERR_PNPM_IGNORED_BUILDS` because pnpm 12 wanted a decision about better-sqlite3's build script; it is now explicitly skipped (the package ships N-API prebuilds). The 1.1.0 tag was never published as a release.
+- Workflow actions updated to `actions/checkout@v5` and `actions/setup-node@v5`.
+
 ## [1.1.0] — 2026-11-29 — Automatic updates
 
 ### Added

@@ -1,4 +1,6 @@
 allowBuilds:
+  # better-sqlite3 ships N-API prebuilds (prebuilds/win32-x64.node); no node-gyp build is needed.
+  better-sqlite3: false
   electron: true
   electron-winstaller: true
   esbuild: true
