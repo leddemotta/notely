@@ -2,6 +2,12 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.1.2] — 2026-11-29 — New logo and app icon
+
+### Changed
+- New Notely icon for the executable, installer, shortcuts, window, taskbar and tray (replaces the Electron template icon). Generated from `docs/notely-icon.webp` into `build/icon.ico` (16–256 px), `build/icon.png` and `resources/icon.png`.
+- Sidebar shows the Notely logo: dark text in the light theme, white text in the dark theme, and only the icon when the sidebar is collapsed.
+
 ## [1.1.1] — 2026-11-29 — Release pipeline fix
 
 ### Fixed

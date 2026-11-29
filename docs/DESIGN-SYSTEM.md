@@ -68,3 +68,9 @@ Add more with `pnpm dlx shadcn@4.23.1 add <name>`; the CLI reads `components.jso
 ## Accessibility adjustment (Phase 7)
 
 The only change to the approved preset tokens: light `--muted-foreground` goes from `oklch(0.56 0.021 213.5)` to `oklch(0.535 0.021 213.5)`, so 12 px muted text reaches the WCAG AA ratio (4.5:1) on `--muted` and `--sidebar` surfaces. Hue and chroma are unchanged.
+
+## Logo and icon
+
+- Sources: `docs/notely-icon.webp` (icon) and `docs/logo-light-mode.webp` / `docs/logo-dark-mode.webp` (logo for light and dark themes).
+- App icon files are generated from the icon source: `build/icon.ico` (16, 20, 24, 32, 40, 48, 64, 128, 256 px), `build/icon.png` and `resources/icon.png` (512 px, used by the window and tray).
+- Renderer copies (cropped, 96 px tall): `src/renderer/src/assets/logo-light.webp`, `logo-dark.webp` and `notely-icon.webp`. The sidebar header switches between them with the `dark:` variant and the collapsed-sidebar state.

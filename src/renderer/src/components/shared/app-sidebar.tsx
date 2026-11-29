@@ -7,12 +7,14 @@ import {
   ListChecksIcon,
   LockIcon,
   LockOpenIcon,
-  NotebookPenIcon,
   SettingsIcon,
   ShieldIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { NAVIGATION_ITEMS, TITLE_BAR_HEIGHT, type NavigationItemId } from '@shared/constants/app'
+import logoDark from '@/assets/logo-dark.webp'
+import logoLight from '@/assets/logo-light.webp'
+import notelyIcon from '@/assets/notely-icon.webp'
 import {
   Sidebar,
   SidebarContent,
@@ -76,12 +78,25 @@ export function AppSidebar(): React.JSX.Element {
         className="app-region-drag flex-row items-center gap-2 px-3"
         style={{ height: TITLE_BAR_HEIGHT }}
       >
-        <div className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-md">
-          <NotebookPenIcon className="size-3.5" />
-        </div>
-        <span className="font-heading truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
-          Notely
-        </span>
+        {/* Full logo (light/dark variants) when expanded, icon only when the sidebar is collapsed. */}
+        <img
+          src={logoLight}
+          alt="Notely"
+          draggable={false}
+          className="h-6 w-auto select-none group-data-[collapsible=icon]:hidden dark:hidden"
+        />
+        <img
+          src={logoDark}
+          alt="Notely"
+          draggable={false}
+          className="hidden h-6 w-auto select-none dark:block dark:group-data-[collapsible=icon]:hidden"
+        />
+        <img
+          src={notelyIcon}
+          alt="Notely"
+          draggable={false}
+          className="hidden size-6 shrink-0 select-none group-data-[collapsible=icon]:block"
+        />
       </SidebarHeader>
 
       <SidebarContent>
