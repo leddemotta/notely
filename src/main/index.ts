@@ -260,6 +260,11 @@ async function bootstrap(): Promise<void> {
   watcher = new NoteWatcher(paths.directories.projects, notes)
   watcher.subscribe((event) => sendToRenderer(mainWindow, 'notes:external-change', event))
   watcher.start()
+  const activeWatcher = watcher
+  notePaths.handleReleaser = {
+    release: (path) => activeWatcher.release(path),
+    restore: (path) => activeWatcher.restore(path)
+  }
 
   app.on('browser-window-created', (_event, window) => {
     optimizer.watchWindowShortcuts(window)

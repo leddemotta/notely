@@ -2,6 +2,15 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.1.4] — 2026-11-29 — Delete fixes
+
+### Fixed
+- Deleting a project failed on Windows with `EPERM` while the app was running: the note file watcher kept the project's folders open, so moving them to the trash was refused. The watcher now releases a directory before it is moved (projects, folders, folder renames) and restores it if the move fails; transient lock errors (antivirus, search indexer) are retried briefly.
+- Confirmation dialogs (delete project, folder, note, bookmark, vault entry, clear completed tasks, empty trash) now close when the action is confirmed.
+
+### Tests
+- Regression test with the real file watcher (fails with `EPERM` without the fix) and an e2e test that deletes a project with notes and checks the dialog closes.
+
 ## [1.1.3] — 2026-11-29 — Close to tray by default
 
 ### Changed

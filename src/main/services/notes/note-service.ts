@@ -19,6 +19,7 @@ import { isInsideDirectory } from '@main/services/storage/data-paths'
 import { writeFileAtomic } from '@main/utils/atomic-file'
 import { sha256 } from '@main/utils/hash'
 import { exists, joinPosix, toPosix, toSafeName, uniqueFileName } from '@main/utils/fs-names'
+import { movePath } from '@main/utils/move-path'
 import { logger } from '@main/utils/logger'
 
 export class NoteError extends Error {
@@ -241,7 +242,7 @@ export class NoteService {
     await fs.mkdir(trash, { recursive: true })
     if (await exists(absolute)) {
       this.recentWrites.mark(absolute)
-      await fs.rename(absolute, join(trash, `${row.id}${NOTE_FILE_EXTENSION}`))
+      await movePath(absolute, join(trash, `${row.id}${NOTE_FILE_EXTENSION}`))
     }
     this.notes.update(id, { deletedAt: new Date() })
     this.notes.removeSearchIndex(id)
@@ -259,7 +260,7 @@ export class NoteService {
     const fileName = await uniqueFileName(directory, basename(row.filePath))
     const absolute = join(directory, fileName)
     this.recentWrites.mark(absolute)
-    if (await exists(trashed)) await fs.rename(trashed, absolute)
+    if (await exists(trashed)) await movePath(trashed, absolute)
     else await this.writeContent(absolute, '')
     const filePath = joinPosix(this.paths.folderRelativePath(folderId, allFolders), fileName)
     const updated = this.notes.update(id, { deletedAt: null, folderId, filePath })!

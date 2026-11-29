@@ -51,6 +51,19 @@ export class NoteWatcher {
     this.watcher = null
   }
 
+  /** Stops watching a directory (and everything inside) so it can be renamed or moved. */
+  async release(path: string): Promise<void> {
+    if (!this.watcher) return
+    await this.watcher.unwatch(path)
+    // Windows closes the native handles asynchronously.
+    await new Promise((resolveWait) => setTimeout(resolveWait, 50))
+  }
+
+  /** Watches a directory again (after a rename, or when a move failed). */
+  restore(path: string): void {
+    this.watcher?.add(path)
+  }
+
   subscribe(listener: ExternalChangeListener): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)

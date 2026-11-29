@@ -266,6 +266,22 @@ test('closing the window keeps Notely running in the tray, off the taskbar', asy
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
 })
 
+test('deletes a project with notes while the file watcher is running', async () => {
+  const projectsDir = join(userData, 'projects')
+  const [projectId] = await fs.readdir(projectsDir)
+  await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
+  const card = page.locator('[data-slot="card"]').filter({ hasText: 'E2E Project' }).first()
+  await card.getByRole('button', { name: 'Actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete project' }).click()
+  // The confirmation dialog closes as soon as the user confirms.
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(page.getByText('Project "E2E Project" deleted')).toBeVisible()
+  await expect.poll(() => fs.readdir(projectsDir)).not.toContain(projectId)
+  const trashed = await fs.readdir(join(userData, 'trash', 'projects'))
+  expect(trashed.some((name) => name.startsWith(projectId))).toBe(true)
+})
+
 test('switches to dark mode and persists it across restarts', async () => {
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
   await page.getByRole('link', { name: 'Appearance' }).click()

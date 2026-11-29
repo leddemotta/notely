@@ -8,6 +8,7 @@ import { ProjectRepository, type ProjectRecord } from '@main/repositories/projec
 import { NoteRepository } from '@main/repositories/note-repository'
 import { NotePaths } from '@main/services/notes/note-paths'
 import { exists, timestampSlug } from '@main/utils/fs-names'
+import { movePath } from '@main/utils/move-path'
 import { logger } from '@main/utils/logger'
 
 export class ProjectNotFoundError extends Error {
@@ -79,7 +80,7 @@ export class ProjectService {
     const trashDir = this.paths.trashDir('projects')
     await fs.mkdir(trashDir, { recursive: true })
     if (await exists(source)) {
-      await fs.rename(source, join(trashDir, `${id}-${timestampSlug()}`))
+      await movePath(source, join(trashDir, `${id}-${timestampSlug()}`), this.paths.handleReleaser)
     }
     for (const noteId of noteIds) {
       this.notes.removeSearchIndex(noteId)

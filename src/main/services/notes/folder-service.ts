@@ -6,6 +6,7 @@ import type { Folder as FolderRow } from '@main/database/schemas'
 import { FolderRepository } from '@main/repositories/folder-repository'
 import { NotePaths } from '@main/services/notes/note-paths'
 import { exists, timestampSlug, toSafeName } from '@main/utils/fs-names'
+import { movePath } from '@main/utils/move-path'
 
 export class FolderError extends Error {
   constructor(
@@ -83,7 +84,8 @@ export class FolderService {
         this.folders.rename(id, row.name)
         throw new FolderError('DUPLICATE', 'A directory with that name already exists')
       }
-      await fs.rename(oldDir, newDir)
+      await movePath(oldDir, newDir, this.paths.handleReleaser)
+      this.paths.handleReleaser.restore(newDir)
     }
     return { folder: this.toDto(updated, after), oldPrefix, newPrefix }
   }
@@ -101,7 +103,7 @@ export class FolderService {
     const trash = this.paths.trashDir('folders')
     await fs.mkdir(trash, { recursive: true })
     if (await exists(dir)) {
-      await fs.rename(dir, join(trash, `${id}-${timestampSlug()}`))
+      await movePath(dir, join(trash, `${id}-${timestampSlug()}`), this.paths.handleReleaser)
     }
     this.folders.delete(id)
     return subtree

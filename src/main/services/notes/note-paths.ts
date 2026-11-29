@@ -3,12 +3,19 @@ import { ASSET_PROTOCOL, PROJECT_SUBDIRECTORIES } from '@shared/constants/storag
 import type { Folder as FolderRow } from '@main/database/schemas'
 import { isInsideDirectory, type DataPaths } from '@main/services/storage/data-paths'
 import { joinPosix, toPosix, toSafeName } from '@main/utils/fs-names'
+import { noopReleaser, type HandleReleaser } from '@main/utils/move-path'
 
 /**
  * Resolves filesystem locations for projects, folders and notes.
  * Everything is derived from stable ids; user-facing names only influence file names.
  */
 export class NotePaths {
+  /**
+   * Set by the main process once the file watcher runs, so services can release its handles on a
+   * directory before moving it (Windows refuses to rename watched directories).
+   */
+  handleReleaser: HandleReleaser = noopReleaser
+
   constructor(private readonly paths: DataPaths) {}
 
   projectDir(projectId: string): string {
