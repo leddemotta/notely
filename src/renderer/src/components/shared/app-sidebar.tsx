@@ -11,10 +11,9 @@ import {
   ShieldIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { NAVIGATION_ITEMS, TITLE_BAR_HEIGHT, type NavigationItemId } from '@shared/constants/app'
+import { NAVIGATION_ITEMS, type NavigationItemId } from '@shared/constants/app'
 import logoDark from '@/assets/logo-dark.webp'
-import logoLight from '@/assets/logo-light.webp'
-import notelyIcon from '@/assets/notely-icon.webp'
+import notelyIconDark from '@/assets/notely-icon-dark.webp'
 import {
   Sidebar,
   SidebarContent,
@@ -32,7 +31,7 @@ import {
 import { ThemeSwitcher } from '@/components/shared/theme-switcher'
 import { useAppInfo } from '@/hooks/use-app-info'
 import { useT } from '@/i18n'
-import { NAV_LABEL_KEYS } from '@/lib/navigation'
+import { NAV_ICON_CLASS, NAV_LABEL_KEYS } from '@/lib/navigation'
 import { useTasksStore } from '@/stores/tasks-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useSettingsStore } from '@/stores/settings-store'
@@ -74,29 +73,26 @@ export function AppSidebar(): React.JSX.Element {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader
-        className="app-region-drag flex-row items-center gap-2 px-3"
-        style={{ height: TITLE_BAR_HEIGHT }}
-      >
-        {/* Full logo (light/dark variants) when expanded, icon only when the sidebar is collapsed. */}
-        <img
-          src={logoLight}
-          alt="Notely"
-          draggable={false}
-          className="h-6 w-auto select-none group-data-[collapsible=icon]:hidden dark:hidden"
-        />
-        <img
-          src={logoDark}
-          alt="Notely"
-          draggable={false}
-          className="hidden h-6 w-auto select-none dark:block dark:group-data-[collapsible=icon]:hidden"
-        />
-        <img
-          src={notelyIcon}
-          alt="Notely"
-          draggable={false}
-          className="hidden size-6 shrink-0 select-none group-data-[collapsible=icon]:block"
-        />
+      <SidebarHeader className="app-region-drag bg-primary h-16 shrink-0 flex-row items-center gap-2 px-3">
+        {/* Primary band edge to edge: always the dark-mode logo and icon (the icon when collapsed).
+            Clicking it goes back to the start route (the index redirect). */}
+        <NavLink
+          to="/"
+          className="app-region-no-drag focus-visible:ring-primary-foreground/60 flex items-center rounded-md outline-none focus-visible:ring-2"
+        >
+          <img
+            src={logoDark}
+            alt="Notely"
+            draggable={false}
+            className="h-8 w-auto select-none group-data-[collapsible=icon]:hidden"
+          />
+          <img
+            src={notelyIconDark}
+            alt="Notely"
+            draggable={false}
+            className="hidden size-6 shrink-0 select-none group-data-[collapsible=icon]:block"
+          />
+        </NavLink>
       </SidebarHeader>
 
       <SidebarContent>
@@ -113,7 +109,7 @@ export function AppSidebar(): React.JSX.Element {
                       isActive={isActive(item.path)}
                       tooltip={label}
                     >
-                      <Icon className="size-4" />
+                      <Icon className={NAV_ICON_CLASS} />
                       <span>{label}</span>
                     </SidebarMenuButton>
                     {item.id === 'tasks' && pendingToday > 0 && (
@@ -170,7 +166,7 @@ export function AppSidebar(): React.JSX.Element {
               isActive={isActive(settingsItem.path)}
               tooltip={t('nav.settings')}
             >
-              <SettingsIcon className="size-4" />
+              <SettingsIcon className={NAV_ICON_CLASS} />
               <span>{t('nav.settings')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -189,9 +185,9 @@ export function AppSidebar(): React.JSX.Element {
               }}
             >
               {vaultLocked ? (
-                <LockIcon className="text-muted-foreground size-4" />
+                <LockIcon className={NAV_ICON_CLASS} />
               ) : (
-                <LockOpenIcon className="text-primary size-4" />
+                <LockOpenIcon className={NAV_ICON_CLASS} />
               )}
               <span className="flex-1">
                 {vaultLocked ? t('nav.vaultLocked') : t('nav.vaultUnlocked')}

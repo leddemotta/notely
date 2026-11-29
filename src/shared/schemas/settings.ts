@@ -93,16 +93,34 @@ export const settingsSchema = z.object({
 
 export type AppSettings = z.infer<typeof settingsSchema>
 
+type PatchShape<S extends z.ZodRawShape> = {
+  [K in keyof S]: z.ZodOptional<S[K] extends z.ZodDefault<infer Inner> ? Inner : S[K]>
+}
+
+/**
+ * Like `.partial()`, but without the field defaults. Zod 4 applies a field's `.default()` even when
+ * it is wrapped in `.optional()`, so `.partial()` would turn `{ sidebarCollapsed: true }` into a
+ * patch that also resets every other field of the section (theme included) to its default.
+ */
+function patchOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>): z.ZodObject<PatchShape<S>> {
+  const shape: Record<string, z.ZodType> = {}
+  for (const [key, field] of Object.entries(schema.shape)) {
+    const inner = (field instanceof z.ZodDefault ? field.unwrap() : field) as z.ZodType
+    shape[key] = inner.optional()
+  }
+  return z.object(shape) as unknown as z.ZodObject<PatchShape<S>>
+}
+
 /** A partial update: each section may be omitted, and each field inside a section may be omitted. */
 export const settingsPatchSchema = z.object({
-  general: generalSettingsSchema.partial().optional(),
-  appearance: appearanceSettingsSchema.partial().optional(),
-  editor: editorSettingsSchema.partial().optional(),
-  security: securitySettingsSchema.partial().optional(),
-  backup: backupSettingsSchema.partial().optional(),
-  shortcuts: shortcutSettingsSchema.partial().optional(),
-  updates: updateSettingsSchema.partial().optional(),
-  window: windowSettingsSchema.partial().optional()
+  general: patchOf(generalSettingsSchema).optional(),
+  appearance: patchOf(appearanceSettingsSchema).optional(),
+  editor: patchOf(editorSettingsSchema).optional(),
+  security: patchOf(securitySettingsSchema).optional(),
+  backup: patchOf(backupSettingsSchema).optional(),
+  shortcuts: patchOf(shortcutSettingsSchema).optional(),
+  updates: patchOf(updateSettingsSchema).optional(),
+  window: patchOf(windowSettingsSchema).optional()
 })
 
 /**
@@ -110,7 +128,7 @@ export const settingsPatchSchema = z.object({
  * only set by the main process after the user picks a folder in a native dialog.
  */
 export const rendererSettingsPatchSchema = settingsPatchSchema.extend({
-  backup: backupSettingsSchema.omit({ location: true }).partial().optional()
+  backup: patchOf(backupSettingsSchema.omit({ location: true })).optional()
 })
 
 /** Input shape (fields with defaults may be omitted). */

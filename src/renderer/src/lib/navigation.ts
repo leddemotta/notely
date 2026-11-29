@@ -9,3 +9,6 @@ export const NAV_LABEL_KEYS: Record<NavigationItemId, MessageKey> = {
   passwords: 'nav.passwords',
   settings: 'nav.settings'
 }
+
+/** Sidebar navigation icons use the brand color (the lighter sidebar primary in dark mode, for contrast). */
+export const NAV_ICON_CLASS = 'text-primary dark:text-sidebar-primary size-4'

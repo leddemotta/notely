@@ -9,6 +9,7 @@ import {
 import { SidebarMenuButton } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import { useResolvedTheme, useThemeMode } from '@/hooks/use-theme'
+import { NAV_ICON_CLASS } from '@/lib/navigation'
 import { useT } from '@/i18n'
 import type { MessageKey } from '@/i18n/en'
 
@@ -41,7 +42,7 @@ export function ThemeSwitcher({ variant = 'sidebar' }: ThemeSwitcherProps): Reac
           )
         }
       >
-        <Icon className="size-4" />
+        <Icon className={variant === 'sidebar' ? NAV_ICON_CLASS : 'size-4'} />
         {variant === 'sidebar' && (
           <>
             <span className="flex-1">{t('nav.theme')}</span>

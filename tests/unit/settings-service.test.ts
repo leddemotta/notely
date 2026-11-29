@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SettingsService } from '@main/services/settings/settings-service'
-import { DEFAULT_SETTINGS } from '@shared/schemas/settings'
+import { DEFAULT_SETTINGS, rendererSettingsPatchSchema } from '@shared/schemas/settings'
 
 let directory: string
 let filePath: string
@@ -75,6 +75,23 @@ describe('SettingsService', () => {
     const settings = await service.load()
     expect(settings.appearance.theme).toBe('dark')
     expect(settings.editor.fontSize).toBe(DEFAULT_SETTINGS.editor.fontSize)
+  })
+
+  it('a patch parsed at the IPC boundary changes only the fields it names', async () => {
+    // Regression: Zod 4 keeps `.default()` inside `.partial()`, so collapsing the sidebar used to
+    // reset the theme to "system".
+    const patch = rendererSettingsPatchSchema.parse({ appearance: { sidebarCollapsed: true } })
+    expect(patch).toEqual({ appearance: { sidebarCollapsed: true } })
+
+    const service = new SettingsService(filePath)
+    await service.load()
+    await service.update({ appearance: { theme: 'light', density: 'compact' } })
+    const settings = await service.update(patch)
+    expect(settings.appearance).toMatchObject({
+      theme: 'light',
+      density: 'compact',
+      sidebarCollapsed: true
+    })
   })
 
   it('rejects invalid patches', async () => {

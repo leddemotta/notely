@@ -2,6 +2,18 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.1.5] — 2026-11-29 — Sidebar brand band and settings fix
+
+### Changed
+- Sidebar header is now a full-width primary band, 64 px tall in both states, with the dark-mode logo (larger) and, when collapsed, the new dark-mode icon in every theme; clicking it goes back to the start page. Sidebar assets regenerated from the updated `docs/logo-*-mode.webp` and new `docs/notely-icon-dark.webp`.
+- Sidebar navigation icons use the primary color (the lighter sidebar primary in dark mode, for contrast).
+
+### Fixed
+- Changing any setting reset the other fields of its section to their defaults: collapsing the sidebar, for example, switched the theme back to "system" (dark on a dark Windows). Zod 4 keeps `.default()` inside `.partial()`, so settings patches are now validated by a schema without field defaults.
+
+### Tests
+- Regression test: a patch parsed at the IPC boundary only changes the fields it names.
+
 ## [1.1.4] — 2026-11-29 — Delete fixes
 
 ### Fixed
