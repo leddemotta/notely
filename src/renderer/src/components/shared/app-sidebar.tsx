@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router'
 import {
-  BookmarkIcon,
+  LinkIcon,
   FolderKanbanIcon,
   KeyRoundIcon,
   ListChecksIcon,
@@ -45,7 +45,7 @@ import type { Project } from '@shared/schemas/projects'
 const ICONS: Record<NavigationItemId, React.ComponentType<{ className?: string }>> = {
   tasks: ListChecksIcon,
   projects: FolderKanbanIcon,
-  bookmarks: BookmarkIcon,
+  bookmarks: LinkIcon,
   'api-keys': KeyRoundIcon,
   passwords: ShieldIcon,
   settings: SettingsIcon

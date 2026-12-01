@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
-  BookmarkIcon,
+  LinkIcon,
   CopyIcon,
   ExternalLinkIcon,
   LayoutGridIcon,
@@ -267,7 +267,7 @@ export function BookmarksPage(): React.JSX.Element {
           </div>
         ) : visible.length === 0 ? (
           <EmptyState
-            icon={BookmarkIcon}
+            icon={LinkIcon}
             title={bookmarks.length === 0 ? t('bookmarks.noneTitle') : t('bookmarks.emptyTitle')}
             description={t('bookmarks.emptyDescription')}
             action={

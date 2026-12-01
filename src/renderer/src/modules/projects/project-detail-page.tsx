@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
-  BookmarkIcon,
+  LinkIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
   GitBranchIcon,
@@ -308,7 +308,7 @@ export function ProjectDetailPage(): React.JSX.Element {
             </Button>
           </div>
           {projectBookmarks.length === 0 ? (
-            <EmptyState icon={BookmarkIcon} title={t('detail.noBookmarks')} />
+            <EmptyState icon={LinkIcon} title={t('detail.noBookmarks')} />
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {projectBookmarks.map((bookmark) => (

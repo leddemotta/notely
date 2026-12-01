@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
   ArchiveIcon,
-  BookmarkIcon,
-  BookmarkPlusIcon,
+  Link2Icon,
+  LinkIcon,
   DownloadIcon,
   FilePlusIcon,
   FileTextIcon,
@@ -166,7 +166,7 @@ export function CommandPalette(): React.JSX.Element {
     {
       id: 'add-bookmark',
       label: t('palette.addBookmark'),
-      icon: BookmarkPlusIcon,
+      icon: Link2Icon,
       run: go('/bookmarks?new=1')
     },
     {
@@ -199,7 +199,7 @@ export function CommandPalette(): React.JSX.Element {
     {
       id: 'nav-bookmarks',
       label: t('palette.goBookmarks'),
-      icon: BookmarkIcon,
+      icon: LinkIcon,
       run: go('/bookmarks')
     },
     { id: 'nav-api-keys', label: t('palette.goApiKeys'), icon: KeyRoundIcon, run: go('/api-keys') },
