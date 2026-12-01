@@ -58,6 +58,7 @@ import { useVaultStore } from '@/stores/vault-store'
 import { ApiKeyDialog } from '@/modules/vault/credential-dialog'
 import { DeleteEntryDialog } from '@/modules/vault/delete-entry-dialog'
 import { useVaultEntries } from '@/modules/vault/use-vault-entries'
+import { VaultSectionTabs } from '@/modules/vault/vault-section-tabs'
 
 export function ApiKeysPage(): React.JSX.Element {
   const t = useT()
@@ -129,52 +130,55 @@ export function ApiKeysPage(): React.JSX.Element {
         </>
       }
       toolbar={
-        locked ? undefined : (
-          <>
-            <InputGroup className="h-8 w-64">
-              <InputGroupAddon>
-                <SearchIcon />
-              </InputGroupAddon>
-              <InputGroupInput
-                placeholder={t('apiKeys.searchPlaceholder')}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </InputGroup>
-            <Select
-              items={environmentItems}
-              value={environment}
-              onValueChange={(value) => setEnvironment(String(value))}
-            >
-              <SelectTrigger size="sm" className="w-48" aria-label={t('apiKeys.colEnvironment')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {environmentItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              items={projectItems}
-              value={projectFilter}
-              onValueChange={(value) => setProjectFilter(String(value))}
-            >
-              <SelectTrigger size="sm" className="w-44" aria-label={t('apiKeys.colProject')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projectItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </>
-        )
+        <>
+          <VaultSectionTabs value="api-keys" />
+          {!locked && (
+            <>
+              <InputGroup className="h-8 w-64">
+                <InputGroupAddon>
+                  <SearchIcon />
+                </InputGroupAddon>
+                <InputGroupInput
+                  placeholder={t('apiKeys.searchPlaceholder')}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </InputGroup>
+              <Select
+                items={environmentItems}
+                value={environment}
+                onValueChange={(value) => setEnvironment(String(value))}
+              >
+                <SelectTrigger size="sm" className="w-48" aria-label={t('apiKeys.colEnvironment')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {environmentItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                items={projectItems}
+                value={projectFilter}
+                onValueChange={(value) => setProjectFilter(String(value))}
+              >
+                <SelectTrigger size="sm" className="w-44" aria-label={t('apiKeys.colProject')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {projectItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
+          )}
+        </>
       }
     >
       {locked ? (

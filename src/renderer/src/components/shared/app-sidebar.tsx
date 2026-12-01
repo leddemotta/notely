@@ -1,16 +1,13 @@
 import { useEffect } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router'
+import { NavLink, useLocation } from 'react-router'
 import {
   LinkIcon,
   FolderKanbanIcon,
-  KeyRoundIcon,
   ListChecksIcon,
   LockIcon,
-  LockOpenIcon,
   SettingsIcon,
   ShieldIcon
 } from 'lucide-react'
-import { toast } from 'sonner'
 import { NAVIGATION_ITEMS, type NavigationItemId } from '@shared/constants/app'
 import logoDark from '@/assets/logo-dark.webp'
 import notelyIconDark from '@/assets/notely-icon-dark.webp'
@@ -20,33 +17,27 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator,
   SidebarTrigger
 } from '@/components/ui/sidebar'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ThemeSwitcher } from '@/components/shared/theme-switcher'
-import { useAppInfo } from '@/hooks/use-app-info'
 import { useT } from '@/i18n'
 import { NAV_ICON_CLASS, NAV_LABEL_KEYS } from '@/lib/navigation'
 import { useTasksStore } from '@/stores/tasks-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useVaultStore } from '@/stores/vault-store'
-import { readableTextColor } from '@/lib/color'
-import { initials } from '@/lib/format'
-import type { Project } from '@shared/schemas/projects'
+import { CountBadge } from '@/components/shared/count-badge'
+import { FavoriteProjects } from '@/components/shared/favorite-projects'
 
 const ICONS: Record<NavigationItemId, React.ComponentType<{ className?: string }>> = {
   tasks: ListChecksIcon,
   projects: FolderKanbanIcon,
   bookmarks: LinkIcon,
-  'api-keys': KeyRoundIcon,
   passwords: ShieldIcon,
   settings: SettingsIcon
 }
@@ -54,14 +45,11 @@ const ICONS: Record<NavigationItemId, React.ComponentType<{ className?: string }
 export function AppSidebar(): React.JSX.Element {
   const t = useT()
   const location = useLocation()
-  const navigate = useNavigate()
   const projects = useProjectsStore((state) => state.projects)
   const summary = useTasksStore((state) => state.summary)
   const loadSummary = useTasksStore((state) => state.loadSummary)
   const showFavorites = useSettingsStore((state) => state.settings.appearance.showFavoriteProjects)
   const vaultLocked = useVaultStore((state) => state.locked)
-  const lockVault = useVaultStore((state) => state.lock)
-  const { info } = useAppInfo()
 
   const favorites = projects.filter(
     (project) => project.isFavorite && project.status !== 'archived'
@@ -130,9 +118,14 @@ export function AppSidebar(): React.JSX.Element {
                       <span className="font-semibold">{label}</span>
                     </SidebarMenuButton>
                     {item.id === 'tasks' && pendingToday > 0 && (
-                      <SidebarMenuBadge>{pendingToday}</SidebarMenuBadge>
+                      <SidebarMenuBadge>
+                        <CountBadge
+                          value={pendingToday}
+                          className="text-sidebar dark:text-sidebar bg-white"
+                        />
+                      </SidebarMenuBadge>
                     )}
-                    {(item.id === 'api-keys' || item.id === 'passwords') && vaultLocked && (
+                    {item.id === 'passwords' && vaultLocked && (
                       <SidebarMenuBadge>
                         <LockIcon className="text-sidebar-foreground/90 size-3" />
                       </SidebarMenuBadge>
@@ -144,30 +137,7 @@ export function AppSidebar(): React.JSX.Element {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {showFavorites && favorites.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-sidebar-foreground/90">
-              {t('nav.favoriteProjects')}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {favorites.map((project) => (
-                  <SidebarMenuItem key={project.id}>
-                    <SidebarMenuButton
-                      render={<NavLink to={`/projects/${project.id}`} />}
-                      isActive={location.pathname.startsWith(`/projects/${project.id}`)}
-                      tooltip={project.name}
-                      className="group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-1.5!"
-                    >
-                      <FavoriteProjectMark project={project} />
-                      <span className="font-semibold">{project.name}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {showFavorites && favorites.length > 0 && <FavoriteProjects projects={favorites} />}
       </SidebarContent>
 
       <SidebarFooter>
@@ -182,68 +152,8 @@ export function AppSidebar(): React.JSX.Element {
               <span className="font-semibold">{t('nav.settings')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem>
-            <ThemeSwitcher />
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={vaultLocked ? t('nav.vaultLocked') : t('nav.vaultUnlocked')}
-              onClick={() => {
-                if (vaultLocked) navigate('/api-keys')
-                else {
-                  void lockVault()
-                  toast.success(t('vault.locked'))
-                }
-              }}
-            >
-              {vaultLocked ? (
-                <LockIcon className={NAV_ICON_CLASS} />
-              ) : (
-                <LockOpenIcon className={NAV_ICON_CLASS} />
-              )}
-              <span className="flex-1 font-semibold">
-                {vaultLocked ? t('nav.vaultLocked') : t('nav.vaultUnlocked')}
-              </span>
-              {!vaultLocked && (
-                <span className="text-sidebar-foreground/90 text-xs group-data-[collapsible=icon]:hidden">
-                  {t('nav.lock')}
-                </span>
-              )}
-            </SidebarMenuButton>
-          </SidebarMenuItem>
         </SidebarMenu>
-        <SidebarSeparator className="mx-0" />
-        <div className="text-sidebar-foreground/90 truncate px-2 py-1 text-[11px] group-data-[collapsible=icon]:hidden">
-          Notely {info?.version ?? '…'}
-        </div>
       </SidebarFooter>
     </Sidebar>
-  )
-}
-
-/** Fallback color for projects without one (same as the project avatar). */
-const DEFAULT_PROJECT_COLOR = '#475569'
-
-/** Small mark for a favorite project: its logo on a rounded white chip, or its initial on the project color. */
-function FavoriteProjectMark({ project }: { project: Project }): React.JSX.Element {
-  if (project.logoUrl) {
-    return (
-      <span
-        aria-hidden
-        className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-0.5 shadow-2xs"
-      >
-        <img src={project.logoUrl} alt="" draggable={false} className="size-full object-contain" />
-      </span>
-    )
-  }
-  const color = project.color ?? DEFAULT_PROJECT_COLOR
-  return (
-    <span
-      aria-hidden
-      className="ring-sidebar-foreground/20 flex size-5 shrink-0 items-center justify-center rounded-md text-[10px] leading-none font-semibold ring-1"
-      style={{ backgroundColor: color, color: readableTextColor(color) }}
-    >
-      {initials(project.name).slice(0, 1)}
-    </span>
   )
 }

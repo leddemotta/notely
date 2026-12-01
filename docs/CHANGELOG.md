@@ -2,6 +2,22 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [Unreleased]
+
+## [1.4.0] — 2026-12-01 — To-do tasks, favourite project layouts, Passwords and API keys together
+
+### Added
+
+- Task status **To do** (`todo`) besides Doing (`pending`, still the default) and Done. The task actions (⋯ and right-click) gain a Status submenu. To-do tasks are hidden from Daily Tasks (day list, history, progress, sidebar count, carry-over) and only show inside their project's Tasks tab, which is now split into Doing, To do and Done sections and has the same task actions and edit dialog as Daily Tasks. A to-do task needs a project: the option is disabled without one, and a to-do task that loses its project (project removed or deleted) becomes Doing again. Moving a to-do task back to Doing schedules it for today; moving it to a day also makes it Doing; checking it completes it. Global search opens to-do tasks in their project. No migration (the status column is plain text).
+- Two layouts for **favourite projects** in the sidebar, switched with the button next to the section title or in Settings › Appearance › Sidebar (`appearance.favoriteProjectsView`, `list` by default). **List with summary**: a larger mark with the project name and a second line with open tasks (Doing + To do) and notes. **Grid**: four tiles per row with the logo or initials, the name and summary in the tooltip, and the open project named under the grid. Collapsed to icons, both show one mark per row. `tasks:summary` now also returns `openByProject` (unfinished tasks per project id). Component in `components/shared/favorite-projects.tsx`.
+
+### Changed
+
+- Project tab counters (Notes, Tasks, Links, Media, Credentials) are small red counter badges (white number, black in dark mode); the Daily Tasks counter in the sidebar menu uses the same badge in white with the number in the sidebar colour. Shared `components/shared/count-badge.tsx`; hidden when zero. The Tasks count includes Doing and To do.
+- Passwords and API keys share one route: the sidebar has a single **Passwords** item and the page switches between Passwords and API Keys with tabs (`/passwords` and `/passwords/api-keys`; the old `/api-keys` link redirects). The command palette, project Credentials tab links and the vault lock icon on the menu item follow. The "Vault locked / unlocked" item, the theme switcher and the version line at the bottom of the sidebar are gone for a cleaner look (theme stays in Settings › Appearance, version in Settings › About; `theme-switcher.tsx` removed); the vault is still locked from the Lock button on both pages, from the command palette and its shortcut, or by auto-lock.
+- Sidebar menu items (primary navigation, favourite projects, Settings) have a tighter 8 px corner radius on hover and selection (`rounded-md` in `sidebarMenuButtonVariants`), instead of 14 px.
+- Daily Tasks add bar: the project picker shows each project's logo (colour dot when it has none), and the button shows the selected project's logo.
+
 ## [1.3.0] — 2026-12-01 — Project Media tab, full-window focus mode, Links
 
 ### Fixed

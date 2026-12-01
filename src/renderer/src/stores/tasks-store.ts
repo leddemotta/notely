@@ -1,5 +1,11 @@
 import { create } from 'zustand'
-import type { CreateTaskInput, Task, TaskSummary, UpdateTaskInput } from '@shared/schemas/tasks'
+import type {
+  CreateTaskInput,
+  Task,
+  TaskStatus,
+  TaskSummary,
+  UpdateTaskInput
+} from '@shared/schemas/tasks'
 import { notely } from '@/lib/notely-api'
 import { todayIso } from '@/lib/format'
 
@@ -25,7 +31,10 @@ interface TasksState {
   remove: (id: string) => Promise<void>
   duplicate: (id: string) => Promise<void>
   reorder: (orderedIds: string[]) => Promise<void>
+  /** Moves a task to another day; a "To do" task scheduled on a day becomes "Doing". */
   moveToDay: (id: string, day: string) => Promise<void>
+  /** "Doing" from "To do" lands on today; "To do" hides the task from Daily Tasks. */
+  setStatus: (id: string, status: TaskStatus) => Promise<Task>
   movePending: (to: string) => Promise<number>
   clearCompleted: () => Promise<number>
 }
@@ -41,6 +50,13 @@ export const useTasksStore = create<TasksState>((set, get) => {
       // not fatal: the tasks stay on their original day
     }
   }
+
+  /** Finds a task in the loaded day or in any loaded project list. */
+  const findTask = (id: string): Task | undefined =>
+    get().tasks.find((task) => task.id === id) ??
+    Object.values(get().projectTasks)
+      .flat()
+      .find((task) => task.id === id)
 
   /** Refreshes the current day, the summary and any loaded project lists after a mutation. */
   const refreshAll = async (projectIds: Array<string | null | undefined> = []) => {
@@ -58,7 +74,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
     tasks: [],
     loading: false,
     error: null,
-    summary: { pendingToday: 0, completedToday: 0, overdue: 0 },
+    summary: { pendingToday: 0, completedToday: 0, overdue: 0, openByProject: {} },
     days: { past: [], upcoming: [] },
     projectTasks: {},
 
@@ -113,7 +129,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
     },
 
     update: async (input) => {
-      const before = get().tasks.find((task) => task.id === input.id)
+      const before = findTask(input.id)
       const task = await notely.tasks.update(input)
       await refreshAll([before?.projectId, task.projectId])
       return task
@@ -124,7 +140,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
       set((state) => ({
         tasks: state.tasks.map((task) =>
           task.id === id
-            ? { ...task, status: task.status === 'pending' ? 'completed' : 'pending' }
+            ? { ...task, status: task.status === 'completed' ? 'pending' : 'completed' }
             : task
         )
       }))
@@ -139,7 +155,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
     },
 
     remove: async (id) => {
-      const before = get().tasks.find((task) => task.id === id)
+      const before = findTask(id)
       await notely.tasks.delete({ id })
       await refreshAll([before?.projectId])
     },
@@ -160,9 +176,19 @@ export const useTasksStore = create<TasksState>((set, get) => {
     },
 
     moveToDay: async (id, day) => {
-      const task = await notely.tasks.update({ id, patch: { scheduledDate: day } })
+      const status = findTask(id)?.status === 'todo' ? 'pending' : undefined
+      const task = await notely.tasks.update({ id, patch: { scheduledDate: day, status } })
       await refreshAll([task.projectId])
       void get().loadDays()
+    },
+
+    setStatus: async (id, status) => {
+      const current = findTask(id)
+      const scheduledDate = current?.status === 'todo' && status !== 'todo' ? todayIso() : undefined
+      const task = await notely.tasks.update({ id, patch: { status, scheduledDate } })
+      await refreshAll([current?.projectId, task.projectId])
+      void get().loadDays()
+      return task
     },
 
     movePending: async (to) => {

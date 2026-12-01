@@ -6,8 +6,7 @@ import { DailyTasksPage } from '@/modules/daily-tasks/daily-tasks-page'
 import { ProjectsPage } from '@/modules/projects/projects-page'
 import { ProjectDetailPage } from '@/modules/projects/project-detail-page'
 import { BookmarksPage } from '@/modules/bookmarks/bookmarks-page'
-import { ApiKeysPage } from '@/modules/api-keys/api-keys-page'
-import { PasswordsPage } from '@/modules/passwords/passwords-page'
+import { VaultPage } from '@/modules/vault/vault-page'
 import { SettingsPage } from '@/modules/settings/settings-page'
 
 /**
@@ -25,8 +24,9 @@ export const router = createHashRouter([
       { path: 'projects', element: <ProjectsPage /> },
       { path: 'projects/:projectId/:section?', element: <ProjectDetailPage /> },
       { path: 'bookmarks', element: <BookmarksPage /> },
-      { path: 'api-keys', element: <ApiKeysPage /> },
-      { path: 'passwords', element: <PasswordsPage /> },
+      // API keys moved under Passwords; the old route keeps working.
+      { path: 'api-keys', element: <Navigate to="/passwords/api-keys" replace /> },
+      { path: 'passwords/:section?', element: <VaultPage /> },
       { path: 'settings/:section?', element: <SettingsPage /> },
       { path: '*', element: <RouteError notFound /> }
     ]

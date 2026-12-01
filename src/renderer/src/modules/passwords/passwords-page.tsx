@@ -56,6 +56,7 @@ import { PasswordDialog } from '@/modules/vault/credential-dialog'
 import { DeleteEntryDialog } from '@/modules/vault/delete-entry-dialog'
 import { PasswordGeneratorDialog } from '@/modules/vault/password-generator-dialog'
 import { useVaultEntries } from '@/modules/vault/use-vault-entries'
+import { VaultSectionTabs } from '@/modules/vault/vault-section-tabs'
 
 export function PasswordsPage(): React.JSX.Element {
   const t = useT()
@@ -137,36 +138,39 @@ export function PasswordsPage(): React.JSX.Element {
         </>
       }
       toolbar={
-        locked ? undefined : (
-          <>
-            <InputGroup className="h-8 w-64">
-              <InputGroupAddon>
-                <SearchIcon />
-              </InputGroupAddon>
-              <InputGroupInput
-                placeholder={t('passwords.searchPlaceholder')}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </InputGroup>
-            <Select
-              items={categoryItems}
-              value={category}
-              onValueChange={(value) => setCategory(String(value))}
-            >
-              <SelectTrigger size="sm" className="w-48" aria-label={t('passwords.colCategory')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {categoryItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </>
-        )
+        <>
+          <VaultSectionTabs value="passwords" />
+          {!locked && (
+            <>
+              <InputGroup className="h-8 w-64">
+                <InputGroupAddon>
+                  <SearchIcon />
+                </InputGroupAddon>
+                <InputGroupInput
+                  placeholder={t('passwords.searchPlaceholder')}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </InputGroup>
+              <Select
+                items={categoryItems}
+                value={category}
+                onValueChange={(value) => setCategory(String(value))}
+              >
+                <SelectTrigger size="sm" className="w-48" aria-label={t('passwords.colCategory')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {categoryItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </>
+          )}
+        </>
       }
     >
       {locked ? (

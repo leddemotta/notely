@@ -147,9 +147,51 @@ describe('task service', () => {
     const done = tasks.create({ title: 'Done', scheduledDate: TODAY })
     tasks.toggle(done.id)
     tasks.create({ title: 'Later', scheduledDate: TOMORROW })
-    expect(tasks.summary(TODAY)).toEqual({ pendingToday: 1, completedToday: 1, overdue: 1 })
+    expect(tasks.summary(TODAY)).toEqual({
+      pendingToday: 1,
+      completedToday: 1,
+      overdue: 1,
+      openByProject: {}
+    })
     expect(tasks.history(TODAY)).toEqual(['2026-11-20'])
     expect(tasks.upcoming(TODAY)).toEqual([TODAY, TOMORROW])
+  })
+
+  it('keeps "to do" tasks out of the day views and inside their project', async () => {
+    const project = await projects.create({ name: 'Backlog' })
+    const doing = tasks.create({ title: 'Doing', projectId: project.id, scheduledDate: TODAY })
+    const later = tasks.create({ title: 'Later', projectId: project.id, scheduledDate: TODAY })
+    const todo = tasks.update({ id: later.id, patch: { status: 'todo' } })
+    expect(todo.status).toBe('todo')
+    expect(todo.completedAt).toBeNull()
+    expect(tasks.list({ date: TODAY, limit: 100 }).map((task) => task.id)).toEqual([doing.id])
+    expect(tasks.list({ projectId: project.id, limit: 100 })).toHaveLength(2)
+    expect(tasks.summary(TODAY)).toEqual({
+      pendingToday: 1,
+      completedToday: 0,
+      overdue: 0,
+      openByProject: { [project.id]: 2 }
+    })
+    // To-do tasks from past days are not carried over and do not count as history.
+    const old = tasks.create({ title: 'Old', projectId: project.id, scheduledDate: '2026-11-20' })
+    tasks.update({ id: old.id, patch: { status: 'todo' } })
+    expect(tasks.carryOver(TODAY)).toBe(0)
+    expect(tasks.history(TODAY)).toEqual([])
+    // Duplicating keeps it in "To do"; checking it completes it.
+    expect(tasks.duplicate(todo.id).status).toBe('todo')
+    expect(tasks.toggle(todo.id).status).toBe('completed')
+    // Back to "Doing" lands at the end of the chosen day.
+    const back = tasks.update({ id: old.id, patch: { status: 'pending', scheduledDate: TODAY } })
+    expect(tasks.list({ date: TODAY, limit: 100 }).at(-1)?.id).toBe(back.id)
+  })
+
+  it('never leaves a "to do" task without a project', async () => {
+    const loose = tasks.create({ title: 'Loose', scheduledDate: TODAY })
+    expect(() => tasks.update({ id: loose.id, patch: { status: 'todo' } })).toThrow(/project/)
+    const project = await projects.create({ name: 'P' })
+    const todo = tasks.create({ title: 'Todo', projectId: project.id, scheduledDate: TODAY })
+    tasks.update({ id: todo.id, patch: { status: 'todo' } })
+    expect(tasks.update({ id: todo.id, patch: { projectId: null } }).status).toBe('pending')
   })
 
   it('formats the local day', () => {

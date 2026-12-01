@@ -4,7 +4,8 @@ import { projects } from './projects'
 import { notes } from './notes'
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const
-export const TASK_STATUSES = ['pending', 'completed'] as const
+/** `pending` is "doing" (shown on Daily Tasks); `todo` is a project backlog item, hidden there. */
+export const TASK_STATUSES = ['pending', 'completed', 'todo'] as const
 
 export const tasks = sqliteTable(
   'tasks',

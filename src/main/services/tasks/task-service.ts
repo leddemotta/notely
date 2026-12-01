@@ -65,11 +65,21 @@ export class TaskService {
     if (!current) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
     this.assertRelations(patch.projectId ?? null, null)
     const changes: Parameters<TaskRepository['update']>[1] = { ...patch }
-    if (patch.status && patch.status !== current.status) {
-      changes.completedAt = patch.status === 'completed' ? new Date() : null
+    const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId
+    const status = patch.status ?? current.status
+    // "To do" lives only in the project's Tasks tab, so it needs a project.
+    if (status === 'todo' && !projectId) {
+      if (patch.status === 'todo') throw new TaskError('INVALID', 'A to-do task needs a project')
+      changes.status = 'pending'
     }
-    if (patch.scheduledDate && patch.scheduledDate !== current.scheduledDate) {
-      changes.sortOrder = this.tasks.nextSortOrder(patch.scheduledDate)
+    const nextStatus = changes.status ?? current.status
+    if (nextStatus !== current.status) {
+      changes.completedAt = nextStatus === 'completed' ? new Date() : null
+    }
+    const day = patch.scheduledDate ?? current.scheduledDate
+    // A task that changes day, or comes back from "To do", goes to the end of that day's list.
+    if (day !== current.scheduledDate || (current.status === 'todo' && nextStatus !== 'todo')) {
+      changes.sortOrder = this.tasks.nextSortOrder(day)
     }
     return toDto(this.tasks.update(id, changes)!)
   }
@@ -77,7 +87,8 @@ export class TaskService {
   toggle(id: string): Task {
     const current = this.tasks.get(id)
     if (!current) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
-    const completed = current.status === 'pending'
+    // Checking a doing or to-do task completes it; unchecking brings it back as doing.
+    const completed = current.status !== 'completed'
     return toDto(
       this.tasks.update(id, {
         status: completed ? 'completed' : 'pending',
@@ -103,7 +114,8 @@ export class TaskService {
       noteId: source.noteId,
       priority: source.priority,
       scheduledDate: source.scheduledDate,
-      sortOrder: source.sortOrder + 1
+      sortOrder: source.sortOrder + 1,
+      status: source.status === 'todo' ? 'todo' : 'pending'
     })
     return toDto(row)
   }
@@ -120,6 +132,7 @@ export class TaskService {
 
   /** Unfinished tasks from past days follow the user to today until they are completed. */
   carryOver(today: string): number {
+    this.tasks.releaseOrphanTodos()
     return this.tasks.carryOverPending(today)
   }
 

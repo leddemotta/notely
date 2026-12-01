@@ -289,6 +289,22 @@ export function AppearanceSection() {
             }
           />
         </SettingsRow>
+        <SettingsRow
+          label={t('appearance.favoritesView')}
+          description={t('appearance.favoritesViewHint')}
+        >
+          <SelectSetting
+            label={t('appearance.favoritesView')}
+            value={appearance.favoriteProjectsView}
+            items={[
+              { value: 'list', label: t('favoritesView.list') },
+              { value: 'grid', label: t('favoritesView.grid') }
+            ]}
+            onChange={(favoriteProjectsView) =>
+              void update({ appearance: { favoriteProjectsView } })
+            }
+          />
+        </SettingsRow>
       </SettingsGroup>
     </>
   )

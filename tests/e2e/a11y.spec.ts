@@ -80,7 +80,10 @@ test('main screens have no serious accessibility violations', async () => {
     ['bookmarks', () => page.getByRole('link', { name: 'Bookmarks', exact: true }).first().click()],
     [
       'vault-setup',
-      () => page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
+      async () => {
+        await page.getByRole('link', { name: 'Passwords', exact: true }).first().click()
+        await page.getByRole('tab', { name: 'API Keys' }).click()
+      }
     ],
     ['settings', () => page.getByRole('link', { name: 'Settings', exact: true }).first().click()],
     ['settings-security', () => page.getByText('Security', { exact: true }).first().click()],

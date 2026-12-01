@@ -4,11 +4,12 @@ import {
   CopyIcon,
   FlagIcon,
   FolderIcon,
+  ListTodoIcon,
   PencilIcon,
   Trash2Icon
 } from 'lucide-react'
 import type { Project } from '@shared/schemas/projects'
-import type { Task, TaskPriority } from '@shared/schemas/tasks'
+import type { Task, TaskPriority, TaskStatus } from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenuItem,
@@ -31,6 +32,7 @@ import {
 import type { Translate } from '@/i18n'
 import { shiftDay, todayIso } from '@/lib/format'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
+import { TASK_STATUS_KEYS, TASK_STATUS_OPTIONS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
 
 /** The menu primitives the actions are rendered with: the right-click menu or the ⋯ dropdown. */
@@ -66,6 +68,7 @@ export interface TaskActionsProps {
   onMove: (day: string) => void
   onSetPriority: (priority: TaskPriority | null) => void
   onSetProject: (projectId: string | null) => void
+  onSetStatus: (status: TaskStatus) => void
 }
 
 /** Task actions shared by the row's right-click menu and its ⋯ button (one list, two menus). */
@@ -80,7 +83,8 @@ export function TaskActionItems({
   onDelete,
   onMove,
   onSetPriority,
-  onSetProject
+  onSetProject,
+  onSetStatus
 }: TaskActionsProps & { kind: keyof typeof PARTS }): React.JSX.Element {
   const M = PARTS[kind]
   const [customDate, setCustomDate] = useState(day)
@@ -90,6 +94,35 @@ export function TaskActionItems({
         <PencilIcon />
         {t('common.edit')}
       </M.Item>
+      <M.Sub>
+        <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+          <ListTodoIcon />
+          {t('tasks.status')}
+        </M.SubTrigger>
+        <M.SubContent className="w-48">
+          <M.RadioGroup
+            value={task.status}
+            onValueChange={(value) => {
+              if (value !== task.status) onSetStatus(value as TaskStatus)
+            }}
+          >
+            {TASK_STATUS_OPTIONS.map((option) => (
+              <M.RadioItem
+                key={option}
+                value={option}
+                closeOnClick
+                // "To do" only shows inside a project, so a task without one cannot go there.
+                disabled={option === 'todo' && !task.projectId}
+                title={
+                  option === 'todo' && !task.projectId ? t('tasks.todoNeedsProject') : undefined
+                }
+              >
+                {t(TASK_STATUS_KEYS[option])}
+              </M.RadioItem>
+            ))}
+          </M.RadioGroup>
+        </M.SubContent>
+      </M.Sub>
       <M.Sub>
         <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
           <FlagIcon />

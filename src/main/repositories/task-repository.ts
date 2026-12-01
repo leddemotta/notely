@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, gte, lt, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { NotelyDatabase } from '@main/database/client'
 import { tasks, type Task as TaskRow } from '@main/database/schemas'
 
@@ -11,6 +11,7 @@ export interface TaskInsert {
   priority: TaskRow['priority']
   scheduledDate: string
   sortOrder: number
+  status?: TaskRow['status']
 }
 
 export type TaskPatch = Partial<
@@ -31,11 +32,12 @@ export type TaskPatch = Partial<
 export class TaskRepository {
   constructor(private readonly db: NotelyDatabase) {}
 
+  /** Tasks of a day for Daily Tasks; `todo` backlog items only show inside their project. */
   listByDate(date: string): TaskRow[] {
     return this.db
       .select()
       .from(tasks)
-      .where(eq(tasks.scheduledDate, date))
+      .where(and(eq(tasks.scheduledDate, date), ne(tasks.status, 'todo')))
       .orderBy(asc(tasks.sortOrder), asc(tasks.createdAt))
       .all()
   }
@@ -125,6 +127,19 @@ export class TaskRepository {
   }
 
   /**
+   * A `todo` task only shows inside its project; when it loses the project (the project was
+   * deleted) it becomes a doing task again so it is never hidden. Returns how many changed.
+   */
+  releaseOrphanTodos(): number {
+    const result = this.db
+      .update(tasks)
+      .set({ status: 'pending', updatedAt: new Date() })
+      .where(and(eq(tasks.status, 'todo'), isNull(tasks.projectId)))
+      .run()
+    return result.changes
+  }
+
+  /**
    * Moves every pending task scheduled before `today` to `today`, appended after today's tasks in
    * their original order (oldest day first). Returns how many moved.
    */
@@ -162,10 +177,24 @@ export class TaskRepository {
     return completed?.value ?? 0
   }
 
-  summary(today: string): { pendingToday: number; completedToday: number; overdue: number } {
+  summary(today: string): {
+    pendingToday: number
+    completedToday: number
+    overdue: number
+    openByProject: Record<string, number>
+  } {
     const countWhere = (condition: ReturnType<typeof and>) =>
       this.db.select({ value: count() }).from(tasks).where(condition).get()?.value ?? 0
+    const openRows = this.db
+      .select({ projectId: tasks.projectId, value: count() })
+      .from(tasks)
+      .where(and(isNotNull(tasks.projectId), ne(tasks.status, 'completed')))
+      .groupBy(tasks.projectId)
+      .all()
+    const openByProject: Record<string, number> = {}
+    for (const row of openRows) if (row.projectId) openByProject[row.projectId] = row.value
     return {
+      openByProject,
       pendingToday: countWhere(and(eq(tasks.scheduledDate, today), eq(tasks.status, 'pending'))),
       completedToday: countWhere(
         and(eq(tasks.scheduledDate, today), eq(tasks.status, 'completed'))
@@ -179,7 +208,7 @@ export class TaskRepository {
     return this.db
       .selectDistinct({ day: tasks.scheduledDate })
       .from(tasks)
-      .where(lt(tasks.scheduledDate, before))
+      .where(and(lt(tasks.scheduledDate, before), ne(tasks.status, 'todo')))
       .orderBy(desc(tasks.scheduledDate))
       .limit(limit)
       .all()
@@ -191,7 +220,7 @@ export class TaskRepository {
     return this.db
       .selectDistinct({ day: tasks.scheduledDate })
       .from(tasks)
-      .where(gte(tasks.scheduledDate, from))
+      .where(and(gte(tasks.scheduledDate, from), ne(tasks.status, 'todo')))
       .orderBy(asc(tasks.scheduledDate))
       .limit(limit)
       .all()

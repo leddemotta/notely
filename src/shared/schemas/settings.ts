@@ -12,6 +12,9 @@ export type MediaTileSize = (typeof MEDIA_TILE_SIZES)[number]
 /** Grid of previews or a table with one row per file. */
 export const MEDIA_VIEWS = ['grid', 'list'] as const
 export type MediaView = (typeof MEDIA_VIEWS)[number]
+/** Favorite projects in the sidebar: a grid of tiles or rows with a summary line. */
+export const FAVORITE_PROJECTS_VIEWS = ['grid', 'list'] as const
+export type FavoriteProjectsView = (typeof FAVORITE_PROJECTS_VIEWS)[number]
 export const EDITOR_MODES = ['visual', 'source', 'split'] as const
 export type EditorMode = (typeof EDITOR_MODES)[number]
 export const STARTUP_PAGES = ['tasks', 'projects', 'bookmarks'] as const
@@ -33,6 +36,7 @@ export const appearanceSettingsSchema = z.object({
   density: z.enum(DENSITIES).default('comfortable'),
   sidebarCollapsed: z.boolean().default(false),
   showFavoriteProjects: z.boolean().default(true),
+  favoriteProjectsView: z.enum(FAVORITE_PROJECTS_VIEWS).default('list'),
   mediaTileSize: z.enum(MEDIA_TILE_SIZES).default('medium'),
   mediaView: z.enum(MEDIA_VIEWS).default('grid')
 })

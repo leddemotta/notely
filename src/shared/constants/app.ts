@@ -12,7 +12,6 @@ export const NAVIGATION_ITEMS = [
   { id: 'tasks', label: 'Daily Tasks', path: '/tasks' },
   { id: 'projects', label: 'Projects', path: '/projects' },
   { id: 'bookmarks', label: 'Bookmarks', path: '/bookmarks' },
-  { id: 'api-keys', label: 'API Keys', path: '/api-keys' },
   { id: 'passwords', label: 'Passwords', path: '/passwords' },
   { id: 'settings', label: 'Settings', path: '/settings' }
 ] as const

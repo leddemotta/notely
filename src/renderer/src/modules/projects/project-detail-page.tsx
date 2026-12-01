@@ -6,7 +6,6 @@ import {
   FolderOpenIcon,
   GitBranchIcon,
   GlobeIcon,
-  ListChecksIcon,
   LockIcon,
   PencilIcon,
   PlusIcon,
@@ -18,16 +17,15 @@ import { displayHost } from '@shared/utils/url'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CountBadge } from '@/components/shared/count-badge'
 import { EmptyState } from '@/components/shared/empty-state'
 import { Favicon } from '@/components/shared/favicon'
 import { PageShell } from '@/components/shared/page-shell'
 import { RouteError } from '@/components/shared/route-error'
 import { useLocale, useT } from '@/i18n'
-import { formatRelativeDate, formatShortDate, todayIso } from '@/lib/format'
+import { formatRelativeDate } from '@/lib/format'
 import { notely } from '@/lib/notely-api'
 import { STATUS_KEYS } from '@/lib/project-status'
 import { cn } from '@/lib/utils'
@@ -41,6 +39,7 @@ import { useVaultStore } from '@/stores/vault-store'
 import { ProjectCredentials } from './project-credentials'
 import { ProjectEditDialog } from './project-edit-dialog'
 import { ProjectMedia } from './project-media'
+import { ProjectTasks } from './project-tasks'
 import { ProjectAvatar } from './projects-page'
 
 // The notes workspace pulls in the Markdown editors (Milkdown, CodeMirror); load it on demand so
@@ -72,9 +71,6 @@ export function ProjectDetailPage(): React.JSX.Element {
     projectId ? (state.projectTasks[projectId] ?? NO_TASKS) : NO_TASKS
   )
   const loadProjectTasks = useTasksStore((state) => state.loadProject)
-  const createTask = useTasksStore((state) => state.create)
-  const toggleTask = useTasksStore((state) => state.toggle)
-  const [quickTitle, setQuickTitle] = useState('')
 
   useEffect(() => {
     if (projectId) void loadProjectTasks(projectId)
@@ -96,7 +92,7 @@ export function ProjectDetailPage(): React.JSX.Element {
   const credentialCount =
     apiKeys.entries.filter((entry) => entry.projectId === projectId).length +
     passwords.entries.filter((entry) => entry.projectId === projectId).length
-  const openTasks = projectTasks.filter((task) => task.status === 'pending').length
+  const openTasks = projectTasks.filter((task) => task.status !== 'completed').length
   const mediaFileCount = useMediaStore((state) =>
     projectId ? state.byProject[projectId]?.result?.files.length : undefined
   )
@@ -195,27 +191,28 @@ export function ProjectDetailPage(): React.JSX.Element {
       >
         <TabsList variant="line">
           <TabsTrigger value="notes">
-            {t('detail.notes')}{' '}
-            <span className="text-muted-foreground">{project.counts.notes}</span>
+            {t('detail.notes')}
+            <CountBadge value={project.counts.notes} />
           </TabsTrigger>
           <TabsTrigger value="tasks">
-            {t('detail.tasks')} <span className="text-muted-foreground">{openTasks}</span>
+            {t('detail.tasks')}
+            <CountBadge value={openTasks} />
           </TabsTrigger>
           <TabsTrigger value="bookmarks">
-            {t('detail.bookmarks')}{' '}
-            <span className="text-muted-foreground">{projectBookmarks.length}</span>
+            {t('detail.bookmarks')}
+            <CountBadge value={projectBookmarks.length} />
           </TabsTrigger>
           <TabsTrigger value="media">
-            {t('detail.media')}{' '}
-            {mediaFileCount !== undefined && (
-              <span className="text-muted-foreground">{mediaFileCount}</span>
-            )}
+            {t('detail.media')}
+            {mediaFileCount !== undefined && <CountBadge value={mediaFileCount} />}
           </TabsTrigger>
           <TabsTrigger value="credentials">
-            {t('detail.credentials')}{' '}
-            <span className="text-muted-foreground">
-              {vaultLocked ? <LockIcon className="inline size-3" /> : credentialCount}
-            </span>
+            {t('detail.credentials')}
+            {vaultLocked ? (
+              <LockIcon className="text-muted-foreground size-3" />
+            ) : (
+              <CountBadge value={credentialCount} />
+            )}
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -235,68 +232,7 @@ export function ProjectDetailPage(): React.JSX.Element {
       )}
 
       {section === 'tasks' && (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex max-w-3xl flex-col gap-4 px-6 py-5">
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                const value = quickTitle.trim()
-                if (!value) return
-                setQuickTitle('')
-                void createTask({
-                  title: value,
-                  projectId: project.id,
-                  scheduledDate: todayIso()
-                }).catch((error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
-                )
-              }}
-            >
-              <InputGroup>
-                <InputGroupAddon>
-                  <PlusIcon />
-                </InputGroupAddon>
-                <InputGroupInput
-                  placeholder={t('tasks.projectQuickAdd')}
-                  value={quickTitle}
-                  onChange={(event) => setQuickTitle(event.target.value)}
-                />
-              </InputGroup>
-            </form>
-            {projectTasks.length === 0 ? (
-              <EmptyState
-                icon={ListChecksIcon}
-                title={t('tasks.noProjectTasks')}
-                description={t('tasks.noProjectTasksDescription')}
-              />
-            ) : (
-              <ul className="flex flex-col gap-1.5">
-                {projectTasks.map((task) => (
-                  <li
-                    key={task.id}
-                    className="bg-card flex items-center gap-3 rounded-lg border px-3 py-2"
-                  >
-                    <Checkbox
-                      checked={task.status === 'completed'}
-                      onCheckedChange={() => void toggleTask(task.id)}
-                    />
-                    <span
-                      className={cn(
-                        'flex-1 truncate text-sm',
-                        task.status === 'completed' && 'text-muted-foreground line-through'
-                      )}
-                    >
-                      {task.title}
-                    </span>
-                    <span className="text-muted-foreground text-xs">
-                      {formatShortDate(task.scheduledDate, locale)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
+        <ProjectTasks project={project} projects={projects} tasks={projectTasks} />
       )}
 
       {section === 'bookmarks' && (

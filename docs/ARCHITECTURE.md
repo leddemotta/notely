@@ -20,6 +20,7 @@
 ```
 
 ### Main process (`src/main`)
+
 - `index.ts` — lifecycle: single-instance lock, data root resolution, settings load, database open + migrations, IPC registration, window creation, clean shutdown.
 - `database/` — `client.ts` (open, pragmas, seed defaults), `migrator.ts` (bundled SQL migrations), `schemas/` (Drizzle tables), `migrations/` (generated SQL + journal).
 - `services/settings` — `SettingsService`: validated load, atomic writes, corrupt-file quarantine, subscriptions.
@@ -45,9 +46,11 @@
 - `utils/` — atomic file helpers, hashing, safe file names, file logger.
 
 ### Preload (`src/preload`)
+
 Runs with `sandbox: true`. Exposes `window.notely` with namespaced methods (`app`, `window`, `settings`, `shell`, `storage`, `system`). Every method maps to exactly one channel from `ipcContracts`; inputs are validated with Zod before being sent; results arrive as `IpcResult<T>` and are unwrapped into a `NotelyIpcError` on failure. Event subscriptions are limited to `ipcEvents`.
 
 ### Renderer (`src/renderer/src`)
+
 - `main.tsx` loads settings through the bridge before the first paint (no theme flash), then renders `App`.
 - `routes/router.tsx` — `createHashRouter`, works from `file://` in the packaged app.
 - `layouts/app-layout.tsx` — `SidebarProvider` + `AppSidebar` + `TitleBar` + `Outlet`, command palette and global dialogs.
@@ -57,38 +60,39 @@ Runs with `sandbox: true`. Exposes `window.notely` with namespaced methods (`app
 - `i18n/` — flat message dictionaries (`en.ts` is the key source of truth, `pt-BR.ts` must cover every key), pure `translate()` and the `useT()` / `useLocale()` hooks bound to `settings.general.language`. Dates use `Intl` with the active locale.
 
 ### Shared (`src/shared`)
+
 Pure TypeScript used by all three processes: constants, Zod schemas (settings), IPC contracts, URL/password/theme utilities. No Electron, no DOM, no Node APIs.
 
 ## IPC contract
 
 Defined once in `src/shared/ipc/contracts.ts`:
 
-| Channel | Input | Output |
-|---|---|---|
-| `app:get-info` | — | app/version/runtime/paths/database info |
-| `window:minimize` / `window:close` | — | void |
-| `window:toggle-maximize` / `window:get-state` | — | `{ isMaximized, isFullScreen, isFocused }` |
-| `settings:get` / `settings:reset` | — | `AppSettings` |
-| `settings:update` | `SettingsPatch` (deep partial) | `AppSettings` |
-| `shell:open-external` | URL (http/https/mailto only) | void |
-| `shell:open-location` | `'dataRoot' \| 'logs' \| 'backups'` | void |
-| `storage:get-usage` | — | bytes/files per data directory |
-| `shell:open-project-folder` | `{ projectId }` | void |
-| `projects:*` (list/get/create/update/delete/pick-logo/remove-logo) | Zod inputs in `shared/schemas/projects.ts` | `Project` with note/folder counts |
-| `notes:tree`, `notes:list-deleted` | `{ projectId }` | folders + notes |
-| `folders:*` (create/rename/delete) | `shared/schemas/notes.ts` | `Folder` / void |
-| `notes:*` (create/update/duplicate/delete/restore/purge/reorder) | `shared/schemas/notes.ts` | `Note` / void |
-| `notes:read` / `notes:save` | id / content + base hash + reason + force | content + hash, or `saved` / `conflict` |
-| `notes:search`, `notes:versions`, `notes:version-read`, `notes:version-restore` | project + query / `{ id }` | FTS hits / versions / content / save result |
-| `tasks:list/create/update/toggle/delete/duplicate/reorder/move-pending/carry-over/clear-completed/summary/days` | Zod inputs in `shared/schemas/tasks.ts` | `Task` rows, counts, summary, days with tasks |
-| `search:global` | `shared/schemas/search.ts` | notes (FTS5 snippets), projects, tasks, bookmarks |
-| `backup:overview/create/restore/cancel-restore/choose-location/reset-location/open-folder`, `storage:change-data-directory`, `app:relaunch` + event `app:command` | `shared/schemas/backup.ts` | backup list, staged restore manifest, new data root |
-| `templates:list/save/delete/apply` | `shared/schemas/templates.ts` | templates, created `Note` |
-| `vault:status/unlock/unlock-pin/lock/activity/change-password/pin-enable/pin-disable/list/create/update/delete/reveal/copy/copy-text/export-backup/pick-backup/import-backup` + event `vault:state-changed` | Zod inputs in `shared/schemas/vault.ts` | status, typed attempt results, summaries without secrets, one secret per `reveal` |
-| `bookmarks:list/check-duplicate/create/update/refresh/delete/reorder`, `categories:list/create/update/delete` | Zod inputs in `shared/schemas/bookmarks.ts` | `Bookmark` (with `faviconUrl`), metadata result, `Category` with counts |
-| `media:list-sources/add-source/update-source/remove-source/scan/open-file/reveal-file/open-source` | Zod inputs in `shared/schemas/media.ts` (`add-source` opens a native folder/file dialog) | `MediaSource` rows with `exists`, scan result (files with group, size, mtime, thumbnail flag, `truncated`) |
-| `assets:save`, `assets:resolve` | image bytes (base64) / Markdown src | note-relative path + display URL |
-| `documents:status/import/export` | — / project + folder / note + format | Pandoc status / imported notes + warnings / output path |
+| Channel                                                                                                                                                                                                     | Input                                                                                    | Output                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `app:get-info`                                                                                                                                                                                              | —                                                                                        | app/version/runtime/paths/database info                                                                    |
+| `window:minimize` / `window:close`                                                                                                                                                                          | —                                                                                        | void                                                                                                       |
+| `window:toggle-maximize` / `window:get-state`                                                                                                                                                               | —                                                                                        | `{ isMaximized, isFullScreen, isFocused }`                                                                 |
+| `settings:get` / `settings:reset`                                                                                                                                                                           | —                                                                                        | `AppSettings`                                                                                              |
+| `settings:update`                                                                                                                                                                                           | `SettingsPatch` (deep partial)                                                           | `AppSettings`                                                                                              |
+| `shell:open-external`                                                                                                                                                                                       | URL (http/https/mailto only)                                                             | void                                                                                                       |
+| `shell:open-location`                                                                                                                                                                                       | `'dataRoot' \| 'logs' \| 'backups'`                                                      | void                                                                                                       |
+| `storage:get-usage`                                                                                                                                                                                         | —                                                                                        | bytes/files per data directory                                                                             |
+| `shell:open-project-folder`                                                                                                                                                                                 | `{ projectId }`                                                                          | void                                                                                                       |
+| `projects:*` (list/get/create/update/delete/pick-logo/remove-logo)                                                                                                                                          | Zod inputs in `shared/schemas/projects.ts`                                               | `Project` with note/folder counts                                                                          |
+| `notes:tree`, `notes:list-deleted`                                                                                                                                                                          | `{ projectId }`                                                                          | folders + notes                                                                                            |
+| `folders:*` (create/rename/delete)                                                                                                                                                                          | `shared/schemas/notes.ts`                                                                | `Folder` / void                                                                                            |
+| `notes:*` (create/update/duplicate/delete/restore/purge/reorder)                                                                                                                                            | `shared/schemas/notes.ts`                                                                | `Note` / void                                                                                              |
+| `notes:read` / `notes:save`                                                                                                                                                                                 | id / content + base hash + reason + force                                                | content + hash, or `saved` / `conflict`                                                                    |
+| `notes:search`, `notes:versions`, `notes:version-read`, `notes:version-restore`                                                                                                                             | project + query / `{ id }`                                                               | FTS hits / versions / content / save result                                                                |
+| `tasks:list/create/update/toggle/delete/duplicate/reorder/move-pending/carry-over/clear-completed/summary/days`                                                                                             | Zod inputs in `shared/schemas/tasks.ts`                                                  | `Task` rows, counts, summary, days with tasks                                                              |
+| `search:global`                                                                                                                                                                                             | `shared/schemas/search.ts`                                                               | notes (FTS5 snippets), projects, tasks, bookmarks                                                          |
+| `backup:overview/create/restore/cancel-restore/choose-location/reset-location/open-folder`, `storage:change-data-directory`, `app:relaunch` + event `app:command`                                           | `shared/schemas/backup.ts`                                                               | backup list, staged restore manifest, new data root                                                        |
+| `templates:list/save/delete/apply`                                                                                                                                                                          | `shared/schemas/templates.ts`                                                            | templates, created `Note`                                                                                  |
+| `vault:status/unlock/unlock-pin/lock/activity/change-password/pin-enable/pin-disable/list/create/update/delete/reveal/copy/copy-text/export-backup/pick-backup/import-backup` + event `vault:state-changed` | Zod inputs in `shared/schemas/vault.ts`                                                  | status, typed attempt results, summaries without secrets, one secret per `reveal`                          |
+| `bookmarks:list/check-duplicate/create/update/refresh/delete/reorder`, `categories:list/create/update/delete`                                                                                               | Zod inputs in `shared/schemas/bookmarks.ts`                                              | `Bookmark` (with `faviconUrl`), metadata result, `Category` with counts                                    |
+| `media:list-sources/add-source/update-source/remove-source/scan/open-file/reveal-file/open-source`                                                                                                          | Zod inputs in `shared/schemas/media.ts` (`add-source` opens a native folder/file dialog) | `MediaSource` rows with `exists`, scan result (files with group, size, mtime, thumbnail flag, `truncated`) |
+| `assets:save`, `assets:resolve`                                                                                                                                                                             | image bytes (base64) / Markdown src                                                      | note-relative path + display URL                                                                           |
+| `documents:status/import/export`                                                                                                                                                                            | — / project + folder / note + format                                                     | Pandoc status / imported notes + warnings / output path                                                    |
 
 Events (main → renderer): `window:state-changed`, `system:theme-changed`, `notes:external-change`.
 

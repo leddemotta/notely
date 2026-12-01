@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { idSchema } from './projects'
 
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const
-export const TASK_STATUSES = ['pending', 'completed'] as const
+/** `pending` is "doing" (shown on Daily Tasks); `todo` is a project backlog item, hidden there. */
+export const TASK_STATUSES = ['pending', 'completed', 'todo'] as const
 export const taskPrioritySchema = z.enum(TASK_PRIORITIES)
 export const taskStatusSchema = z.enum(TASK_STATUSES)
 export type TaskPriority = z.infer<typeof taskPrioritySchema>
@@ -77,7 +78,9 @@ export const movePendingInputSchema = z.object({ from: isoDaySchema, to: isoDayS
 export const taskSummarySchema = z.object({
   pendingToday: z.number().int().nonnegative(),
   completedToday: z.number().int().nonnegative(),
-  overdue: z.number().int().nonnegative()
+  overdue: z.number().int().nonnegative(),
+  /** Unfinished tasks (doing or to do) per project id; projects without any are left out. */
+  openByProject: z.record(idSchema, z.number().int().nonnegative())
 })
 export type TaskSummary = z.infer<typeof taskSummarySchema>
 

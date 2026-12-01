@@ -30,6 +30,12 @@ async function launch(): Promise<void> {
   await page.getByRole('heading', { name: 'Today' }).waitFor()
 }
 
+/** API keys live under Passwords, in their own tab. */
+async function openApiKeys(): Promise<void> {
+  await page.getByRole('link', { name: 'Passwords', exact: true }).first().click()
+  await page.getByRole('tab', { name: 'API Keys' }).click()
+}
+
 test.beforeAll(async () => {
   userData = await fs.mkdtemp(join(tmpdir(), 'notely-e2e-'))
   await launch()
@@ -81,14 +87,14 @@ test('navigates through every main section', async () => {
   for (const [label, heading] of [
     ['Projects', 'Projects'],
     ['Bookmarks', 'Bookmarks'],
-    ['API Keys', 'API Keys'],
     ['Passwords', 'Passwords'],
     ['Settings', 'Settings']
   ] as const) {
     await page.getByRole('link', { name: label, exact: true }).first().click()
     await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible()
   }
-  await page.getByRole('link', { name: 'API Keys', exact: true }).click()
+  await openApiKeys()
+  await expect(page.getByRole('heading', { name: 'API Keys', level: 1 })).toBeVisible()
   await expect(page.getByText('Create your vault')).toBeVisible()
 })
 
@@ -277,7 +283,7 @@ test('adds a bookmark without fetching metadata and keeps it after a restart', a
 test('creates the vault, stores an encrypted API key and unlocks it after a restart', async () => {
   const master = 'e2e master password 42'
   const secret = 'sk_test_e2e_fictional_000'
-  await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
+  await openApiKeys()
   const masterField = page.getByLabel('Master password', { exact: true })
   await masterField.fill(master)
   // Every password field has an eye toggle to see what was typed.
@@ -327,7 +333,7 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await expect(page.getByText('Staging admin')).toBeVisible()
   await expect(page.getByText('Example sandbox')).toHaveCount(0)
   await expect(page.getByRole('tab', { name: /Credentials/ })).toContainText('1')
-  await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
+  await openApiKeys()
 
   const vaultDir = join(userData, 'vault')
   for (const file of ['keyring.enc', 'credentials.enc']) {
@@ -339,7 +345,7 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
 
   await app.close()
   await launch()
-  await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
+  await openApiKeys()
   await expect(page.getByText('Vault is locked')).toBeVisible()
   await page.getByLabel('Master password').fill('not the password')
   await page.getByRole('button', { name: 'Unlock' }).click()
@@ -481,8 +487,62 @@ test('creates a project with a custom color shown on its tasks', async () => {
   await expect(tag).toHaveCSS('background-color', 'rgb(18, 171, 52)')
 })
 
+test('switches the sidebar favorites between the list and the grid', async () => {
+  await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New project' }).first().click()
+  await page.getByLabel('Name').fill('Starred Project')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('heading', { name: 'Starred Project', level: 1 })).toBeVisible()
+  await page.getByRole('button', { name: 'Add to favorites' }).click()
+
+  const sidebar = page.locator('[data-sidebar="sidebar"]')
+  const favorite = sidebar.getByRole('link', { name: /Starred Project/ })
+  await expect(favorite).toContainText('No open tasks · 0 notes')
+
+  await sidebar.getByRole('button', { name: 'Show favorites as a grid' }).click()
+  await expect(favorite).toHaveAccessibleName('Starred Project')
+  await expect(favorite).not.toContainText('No open tasks')
+  await expect(sidebar.getByText('Open:')).toBeVisible()
+
+  await sidebar.getByRole('button', { name: 'Show favorites as a list' }).click()
+  await expect(favorite).toContainText('No open tasks · 0 notes')
+})
+
+test('moves a project task to "To do", out of Daily Tasks, and back to "Doing"', async () => {
+  await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New project' }).first().click()
+  await page.getByLabel('Name').fill('Backlog Project')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('heading', { name: 'Backlog Project', level: 1 })).toBeVisible()
+  await page.getByRole('tab', { name: /Tasks/ }).click()
+  const quickAdd = page.getByPlaceholder(/Add a task for this project/)
+  await quickAdd.fill('Someday task')
+  await quickAdd.press('Enter')
+  await expect(page.getByRole('tab', { name: /Tasks/ })).toContainText('1')
+
+  const row = page.getByRole('listitem').filter({ hasText: 'Someday task' })
+  await row.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitem', { name: 'Status' }).click()
+  await page.getByRole('menuitemradio', { name: 'To do' }).click()
+  const todoSection = page.getByRole('region', { name: /To do/ })
+  await expect(todoSection.getByText('Someday task')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  await expect(page.getByText('Someday task')).toHaveCount(0)
+
+  await page.goBack()
+  await expect(page.getByRole('tab', { name: /Tasks/ })).toHaveAttribute('aria-selected', 'true')
+  await row.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitem', { name: 'Status' }).click()
+  await page.getByRole('menuitemradio', { name: 'Doing' }).click()
+  await expect(page.getByRole('region', { name: /Doing/ }).getByText('Someday task')).toBeVisible()
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Someday task' })).toHaveCount(1)
+})
+
 test('erases a vault whose master password is forgotten and starts over', async () => {
-  await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
+  await openApiKeys()
   await expect(page.getByText('Vault is locked')).toBeVisible({ timeout: 15000 })
   await page.getByRole('button', { name: 'Forgot your master password?' }).click()
   await page.getByRole('button', { name: "I don't have the recovery key" }).click()

@@ -40,12 +40,12 @@ All directories are created at startup (`ensureDataDirectories`). Chromium also 
 
 ## What goes where
 
-| Store | Content |
-|---|---|
-| SQLite | projects, note metadata, folders, tasks, bookmarks, categories, tags, relationships, search indexes, vault entry pointers, internal state, activity log |
-| File system | Markdown documents, logos, images, attachments, imported originals, favicons, note history, backups, logs |
-| Encrypted vault | API keys, tokens, private keys, passwords, login identifiers, sensitive credential metadata |
-| JSON (`settings.json`) | application, theme, window, editor, security and backup preferences |
+| Store                  | Content                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SQLite                 | projects, note metadata, folders, tasks, bookmarks, categories, tags, relationships, search indexes, vault entry pointers, internal state, activity log |
+| File system            | Markdown documents, logos, images, attachments, imported originals, favicons, note history, backups, logs                                               |
+| Encrypted vault        | API keys, tokens, private keys, passwords, login identifiers, sensitive credential metadata                                                             |
+| JSON (`settings.json`) | application, theme, window, editor, security and backup preferences                                                                                     |
 
 ## File rules
 

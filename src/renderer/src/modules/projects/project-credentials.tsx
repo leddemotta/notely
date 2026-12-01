@@ -84,7 +84,7 @@ export function ProjectCredentials({
               icon={KeyRoundIcon}
               title={t('detail.apiKeys')}
               count={projectKeys.length}
-              to="/api-keys"
+              to="/passwords/api-keys"
               moduleName={t('apiKeys.title')}
             >
               {projectKeys.map((entry) => (

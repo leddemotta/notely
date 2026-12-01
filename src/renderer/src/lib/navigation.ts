@@ -5,7 +5,6 @@ export const NAV_LABEL_KEYS: Record<NavigationItemId, MessageKey> = {
   tasks: 'nav.tasks',
   projects: 'nav.projects',
   bookmarks: 'nav.bookmarks',
-  'api-keys': 'nav.apiKeys',
   passwords: 'nav.passwords',
   settings: 'nav.settings'
 }

@@ -38,7 +38,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project } from '@shared/schemas/projects'
-import type { Task, TaskPriority } from '@shared/schemas/tasks'
+import type { Task, TaskPriority, TaskStatus } from '@shared/schemas/tasks'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -93,6 +93,7 @@ import {
   priorityLabel
 } from '@/lib/task-priority'
 import { readableTextColor } from '@/lib/color'
+import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { TaskActionItems } from './task-actions-menu'
 import { TaskEditDialog } from './task-edit-dialog'
 
@@ -125,7 +126,8 @@ export function DailyTasksPage(): React.JSX.Element {
     moveToDay,
     movePending,
     clearCompleted,
-    update
+    update,
+    setStatus: setTaskStatus
   } = useTasksStore()
 
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -189,6 +191,7 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const activeProjects = projects.filter((project) => project.status !== 'archived')
   const projectName = (id: string | null) => projects.find((project) => project.id === id)?.name
+  const selectedNewProject = projects.find((project) => project.id === newProject)
 
   const renderRow = (task: Task) => (
     <TaskRow
@@ -227,6 +230,17 @@ export function DailyTasksPage(): React.JSX.Element {
       }
       onSetProject={(projectId) =>
         void update({ id: task.id, patch: { projectId } }).catch(errorToast(t))
+      }
+      onSetStatus={(next) =>
+        void setTaskStatus(task.id, next)
+          .then(() =>
+            toast.success(
+              next === 'todo'
+                ? t('tasks.movedToTodo')
+                : t('tasks.statusChanged', { status: t(TASK_STATUS_KEYS[next]) })
+            )
+          )
+          .catch(errorToast(t))
       }
     />
   )
@@ -475,7 +489,15 @@ export function DailyTasksPage(): React.JSX.Element {
                 <DropdownMenuTrigger
                   render={<InputGroupButton variant="ghost" title={t('tasks.project')} />}
                 >
-                  <FolderIcon />
+                  {selectedNewProject?.logoUrl ? (
+                    <img
+                      src={selectedNewProject.logoUrl}
+                      alt=""
+                      className="size-4 shrink-0 rounded-sm border object-cover"
+                    />
+                  ) : (
+                    <FolderIcon />
+                  )}
                   <span className="max-w-28 truncate">
                     {projectName(newProject) ?? t('tasks.noProject')}
                   </span>
@@ -487,10 +509,20 @@ export function DailyTasksPage(): React.JSX.Element {
                   </DropdownMenuItem>
                   {activeProjects.map((project) => (
                     <DropdownMenuItem key={project.id} onClick={() => setNewProject(project.id)}>
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: project.color ?? undefined }}
-                      />
+                      {project.logoUrl ? (
+                        <img
+                          src={project.logoUrl}
+                          alt=""
+                          className="size-4 shrink-0 rounded-sm border object-cover"
+                        />
+                      ) : (
+                        <span className="flex size-4 shrink-0 items-center justify-center">
+                          <span
+                            className="size-2.5 rounded-full"
+                            style={{ backgroundColor: project.color ?? undefined }}
+                          />
+                        </span>
+                      )}
                       <span className="flex-1 truncate">{project.name}</span>
                       {newProject === project.id && <CheckIcon />}
                     </DropdownMenuItem>
@@ -649,6 +681,7 @@ interface TaskRowProps {
   onMove: (day: string) => void
   onSetPriority: (priority: TaskPriority | null) => void
   onSetProject: (projectId: string | null) => void
+  onSetStatus: (status: TaskStatus) => void
 }
 
 function TaskRow({
@@ -667,7 +700,8 @@ function TaskRow({
   onDuplicate,
   onMove,
   onSetPriority,
-  onSetProject
+  onSetProject,
+  onSetStatus
 }: TaskRowProps) {
   const done = task.status === 'completed'
   const [draft, setDraft] = useState(task.title)
@@ -704,7 +738,8 @@ function TaskRow({
     onDelete,
     onMove,
     onSetPriority,
-    onSetProject
+    onSetProject,
+    onSetStatus
   }
 
   return (

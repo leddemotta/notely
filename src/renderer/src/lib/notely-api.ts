@@ -76,7 +76,7 @@ function createFallbackApi(): NotelyApi {
     tasks: {
       ...unavailable<NotelyApi['tasks']>('tasks'),
       list: async () => [],
-      summary: async () => ({ pendingToday: 0, completedToday: 0, overdue: 0 }),
+      summary: async () => ({ pendingToday: 0, completedToday: 0, overdue: 0, openByProject: {} }),
       days: async () => ({ past: [], upcoming: [] })
     },
     search: {

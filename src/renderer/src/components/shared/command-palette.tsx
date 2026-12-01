@@ -173,7 +173,7 @@ export function CommandPalette(): React.JSX.Element {
       id: 'add-api-key',
       label: t('palette.addApiKey'),
       icon: KeyRoundIcon,
-      run: go('/api-keys?new=1')
+      run: go('/passwords/api-keys?new=1')
     },
     {
       id: 'add-password',
@@ -202,7 +202,12 @@ export function CommandPalette(): React.JSX.Element {
       icon: LinkIcon,
       run: go('/bookmarks')
     },
-    { id: 'nav-api-keys', label: t('palette.goApiKeys'), icon: KeyRoundIcon, run: go('/api-keys') },
+    {
+      id: 'nav-api-keys',
+      label: t('palette.goApiKeys'),
+      icon: KeyRoundIcon,
+      run: go('/passwords/api-keys')
+    },
     {
       id: 'nav-passwords',
       label: t('palette.goPasswords'),
@@ -382,6 +387,11 @@ export function CommandPalette(): React.JSX.Element {
                       value={`task-${task.id}`}
                       forceMount
                       onSelect={select(() => {
+                        // "To do" tasks only show inside their project's Tasks tab.
+                        if (task.status === 'todo' && task.projectId) {
+                          navigate(`/projects/${task.projectId}/tasks`)
+                          return
+                        }
                         void setTaskDay(task.scheduledDate)
                         navigate('/tasks')
                       })}
