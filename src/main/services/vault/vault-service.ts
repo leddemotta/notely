@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -22,10 +22,13 @@ import { logger } from '@main/utils/logger'
 import {
   MASTER_KDF_COST,
   PIN_KDF_COST,
+  RECOVERY_KDF_COST,
   VaultCryptoError,
   deriveKey,
   kdfParamsSchema,
   newKdfParams,
+  newRecoveryKey,
+  normalizeRecoveryKey,
   open,
   openText,
   randomKey,
@@ -45,6 +48,11 @@ import { ClipboardGuard, type ClipboardAccess } from './clipboard-guard'
  *   credentials.enc  one entry per record: { kind, meta: Sealed, secret: Sealed }
  *   pin.enc          optional: DEK wrapped by a PIN-derived key, then by Windows DPAPI (safeStorage)
  *
+ * The keyring may also hold a recovery slot: the same DEK wrapped by a key derived from a random
+ * recovery key shown to the user once. It lets a user who forgot the master password set a new one
+ * without losing anything. Without it, the only way back in is `reset` (credentials are lost, an
+ * encrypted copy is kept as `reset-<timestamp>.notelyvault`).
+ *
  * The DEK only lives in this process while unlocked and is zeroed on lock. Record metadata and
  * secrets are sealed separately (AAD = `<id>:meta` / `<id>:secret`) so listing never decrypts a
  * secret; secrets are decrypted one at a time on reveal/copy.
@@ -62,6 +70,7 @@ const throttleSchema = z.object({
 
 const DEK_AAD = 'notely-dek-v1'
 const PIN_AAD = 'notely-pin-dek-v1'
+const RECOVERY_AAD = 'notely-recovery-dek-v1'
 export const MAX_PIN_FAILURES = 5
 
 const keyringSchema = z.object({
@@ -69,6 +78,10 @@ const keyringSchema = z.object({
   version: z.literal(1),
   kdf: kdfParamsSchema,
   wrappedKey: sealedSchema,
+  /** Optional recovery slot (added in 1.1.6; older keyrings simply do not have it). */
+  recovery: z
+    .object({ kdf: kdfParamsSchema, wrappedKey: sealedSchema, createdAt: z.number() })
+    .optional(),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -133,6 +146,7 @@ export type VaultErrorCode =
   | 'LOCKED'
   | 'INVALID_PASSWORD'
   | 'INVALID_PIN'
+  | 'INVALID_RECOVERY_KEY'
   | 'PIN_UNAVAILABLE'
   | 'PIN_DISABLED'
   | 'THROTTLED'
@@ -159,6 +173,7 @@ export interface VaultServiceOptions {
   security: () => VaultSecurityOptions
   masterKdf?: KdfCost
   pinKdf?: KdfCost
+  recoveryKdf?: KdfCost
   now?: () => number
 }
 
@@ -252,7 +267,8 @@ export class VaultService {
       locked: this.dek === null,
       pinEnabled: this.pinEnabled && this.deviceAvailable,
       pinAvailable: this.deviceAvailable,
-      retryAfterMs: Math.max(0, this.nextAttemptAt - this.now())
+      retryAfterMs: Math.max(0, this.nextAttemptAt - this.now()),
+      recoveryKeyEnabled: this.keyring?.recovery !== undefined
     }
   }
 
@@ -479,6 +495,130 @@ export class VaultService {
       wipe(kek)
       wipe(dek)
     }
+  }
+
+  // ---- Recovery ----
+
+  /**
+   * Creates a recovery key for the unlocked vault (replacing any previous one, which stops
+   * working). The key is returned once, to be shown to the user; only its wrapped DEK is stored.
+   */
+  createRecoveryKey(): Promise<string> {
+    return this.exclusive(async () => {
+      const dek = this.requireDek()
+      const keyring = this.requireKeyring()
+      const recoveryKey = newRecoveryKey()
+      const kdf = newKdfParams(this.options.recoveryKdf ?? RECOVERY_KDF_COST)
+      const key = await deriveKey(normalizeRecoveryKey(recoveryKey)!, kdf)
+      try {
+        const now = this.now()
+        const updated: Keyring = {
+          ...keyring,
+          recovery: { kdf, wrappedKey: seal(key, dek, RECOVERY_AAD), createdAt: now },
+          updatedAt: now
+        }
+        await this.persist(() => writeJsonFileAtomic(this.file(KEYRING_FILE), updated))
+        this.keyring = updated
+      } finally {
+        wipe(key)
+      }
+      this.touch()
+      logger.info('Vault recovery key created')
+      this.emit('recovery')
+      return recoveryKey
+    })
+  }
+
+  /** Forgotten master password: the recovery key unlocks the vault and sets a new password. */
+  recover(recoveryKey: string, newPassword: string): Promise<VaultStatus> {
+    return this.exclusive(() => this.doRecover(recoveryKey, newPassword))
+  }
+
+  private async doRecover(recoveryKey: string, newPassword: string): Promise<VaultStatus> {
+    const keyring = this.requireKeyring()
+    if (!keyring.recovery) throw new VaultError('INVALID', 'This vault has no recovery key')
+    const password = masterPasswordSchema.parse(newPassword)
+    this.assertCanAttempt()
+    const canonical = normalizeRecoveryKey(recoveryKey)
+    let dek: Buffer | null = null
+    if (canonical) {
+      const key = await deriveKey(canonical, keyring.recovery.kdf)
+      try {
+        dek = open(key, keyring.recovery.wrappedKey, RECOVERY_AAD)
+      } catch (error) {
+        if (!(error instanceof VaultCryptoError)) throw error
+      } finally {
+        wipe(key)
+      }
+    }
+    if (!dek) {
+      const wait = this.registerFailure()
+      logger.warn('Vault recovery failed', { failures: this.failures })
+      throw new VaultError('INVALID_RECOVERY_KEY', 'Wrong recovery key', wait)
+    }
+    const kdf = newKdfParams(this.options.masterKdf ?? MASTER_KDF_COST)
+    const kek = await deriveKey(password, kdf)
+    try {
+      const updated: Keyring = {
+        ...keyring,
+        kdf,
+        wrappedKey: seal(kek, dek, DEK_AAD),
+        updatedAt: this.now()
+      }
+      await this.persist(() => writeJsonFileAtomic(this.file(KEYRING_FILE), updated))
+      this.keyring = updated
+    } catch (error) {
+      wipe(dek)
+      throw error
+    } finally {
+      wipe(kek)
+    }
+    logger.info('Vault recovered with the recovery key; master password replaced')
+    return this.registerSuccess(dek, 'recovery')
+  }
+
+  /**
+   * Last resort when the master password is forgotten and there is no recovery key: deletes the
+   * vault so a new one can be created. The current encrypted files are first saved as
+   * `reset-<timestamp>.notelyvault` (restorable with the old master password if it is remembered).
+   */
+  reset(): Promise<{ status: VaultStatus; backupFile: string }> {
+    return this.exclusive(async () => {
+      const keyring = this.requireKeyring()
+      const snapshot: VaultBackup = {
+        format: 'notely-vault-backup',
+        version: 1,
+        createdAt: this.now(),
+        keyring,
+        credentials: this.credentials,
+        entries: this.options.repository
+          .list()
+          .filter((row) => this.credentials.records[row.id] !== undefined)
+          .map((row) => ({ id: row.id, kind: row.kind, projectId: row.projectId }))
+      }
+      const backupPath = this.file(`reset-${this.now()}.notelyvault`)
+      const records = Object.keys(this.credentials.records).length
+      await this.persist(async () => {
+        await writeJsonFileAtomic(backupPath, snapshot)
+        // Keyring first: without it the vault reads as "not created", whatever else remains.
+        await fs.rm(this.file(KEYRING_FILE), { force: true })
+        await fs.rm(this.file(CREDENTIALS_FILE), { force: true })
+        await fs.rm(this.file(PIN_FILE), { force: true })
+        await fs.rm(this.file(THROTTLE_FILE), { force: true })
+      })
+      this.options.repository.replaceAll([])
+      wipe(this.dek)
+      this.dek = null
+      void this.clipboard.clearNow()
+      this.keyring = null
+      this.credentials = emptyCredentials()
+      this.pinEnabled = false
+      this.failures = 0
+      this.nextAttemptAt = 0
+      logger.warn('Vault reset', { records })
+      this.emit('reset')
+      return { status: this.status(), backupFile: basename(backupPath) }
+    })
   }
 
   // ---- PIN ----

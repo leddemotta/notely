@@ -2,60 +2,116 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [Unreleased]
+
+### Added
+
+- Project **Media** tab: link folders or single files from anywhere on this computer to a project (Notely only stores the paths; nothing is copied or moved). Only media is listed (Images, Videos, Audio, PDFs, Documents such as Office files and e-books, and Design files such as SVG, PSD, AI or Figma); source code, text, data and package files are left out. Files are listed on demand in sections per type, newest first inside each section, with a name filter, image thumbnails, double-click to open with the default app, and a right-click menu with Open, Show in folder and Copy path. Each linked folder can get a label, include or exclude sub-folders, be opened in Explorer or unlinked; folders that are not available (moved, drive unplugged) are marked. New table `media_sources` (migration `0002_media_sources`), new IPC channels `media:list-sources/add-source/update-source/remove-source/scan/open-file/reveal-file/open-source`, new asset protocol host `notely-asset://media/<sourceId>/…` (images only). Scans stop at 5 000 files and 12 levels; hidden folders, `node_modules`, `.git` and similar are skipped and symbolic links are not followed. A preview-size switch (small, medium, large, extra large) changes the tile width and therefore the number of columns; the choice is saved in `settings.json` (`appearance.mediaTileSize`). A grid/list switch (`appearance.mediaView`) shows the same files as a table with one row per file (preview, name and sub-folder, type, size, modified, linked folder, actions); its column headers sort each section (click again to flip the direction, newest first by default).
+- Sidebar menu items (primary navigation, favourite projects, Settings, Theme, Vault) are bold.
+- Unfinished daily tasks follow you: pending tasks from past days are carried over to today (appended in their original order) when Today opens, at startup and when the calendar day changes while Notely runs in the tray, until they are completed. Completed tasks stay on their day in the history. New IPC channel `tasks:carry-over`.
+- Task rows have a delete button (trash icon, shown on hover or keyboard focus) and a ⋯ button that opens the same actions as the right-click menu (edit, priority, project, move to, duplicate, delete). Both menus render one shared list (`task-actions-menu.tsx`); picking a priority or project now closes the menu.
+- Task rows show the project's logo when it has one (name in a tooltip), otherwise the project tag in the project's color.
+- Projects can use a custom color besides the presets: a native color picker swatch plus a hex field (validated as `#rrggbb`).
+- Vault recovery key: a new vault shows a one-time recovery key (copy button, must confirm it was saved); existing vaults can create one in Settings › Security. "Forgot your master password?" on the unlock screen sets a new master password with the recovery key, keeping every credential. Without a key, the vault can be erased and recreated (type ERASE); an encrypted copy is kept as `vault/reset-<timestamp>.notelyvault`. New IPC channels `vault:recovery-create`, `vault:recover`, `vault:reset`; the keyring gains an optional `recovery` slot (older keyrings keep working).
+- Every password and PIN field (vault setup and unlock, change master password, PIN, backup restore) has an eye button to show or hide what was typed (`components/shared/password-input.tsx`).
+- Daily Tasks: checked tasks move to a collapsible "Completed" section below the pending ones (unchecking moves them back; drag reorders within each section). When everything is done, a short "All tasks for this day are done." line is shown.
+
+### Changed
+
+- Project page: the About band (logo, description, status) uses the same corner radius and light shadow as the tab content frames below it.
+- Tabs (line variant): the active tab's label and underline use the primary color instead of the foreground color (the lighter `--sidebar-primary` blue in the dark theme, which keeps WCAG AA contrast on the dark background).
+- Dashboard shell redesigned with a uniform 12 px `primary`-colored outer border (top, right, bottom) and `variant="inset"` expandable/collapsible sidebar surrounding a rounded `bg-background` content panel (`SidebarInset`), with discreet integrated window controls in the panel's drag bar, WCAG AA contrast on `--primary` in both themes, and rounded white chips behind favorite project logos.
+- Note editor: the left block handle ("+" and drag grip) is hidden; the "/" slash menu keeps working.
+- Project Notes workspace reorganized inside a framed rounded card aligned with the page margins (`px-6 py-4`), with a clean neutral sidebar surface (`bg-muted/30`), clear top creation actions (`New note` + `New folder`), hover quick-add on folders, and a dedicated footer for templates, import, and trash.
+- Projects and Bookmarks always use the list view; the grid/list toggle is hidden. The grid view is kept in the code behind `GRID_VIEW_ENABLED` (`lib/view-mode.ts`) to bring it back later. Project rows expose list semantics to screen readers.
+- The Production environment badge on API keys is green (was red), in the API Keys table and the project Credentials tab.
+- Project page: the Overview tab is gone. A project opens straight on its Notes, with a compact About band (logo, description, status, last update, open folder) above the tabs. Website and repository appear in the band as links only when set (the header buttons were removed). A new Credentials tab lists the API keys and passwords assigned to the project in the vault, with timed reveal and copy, and adds new ones with the project preselected. Old `/projects/:id/overview` links open the Notes tab.
+- The title bar holds the search box (Ctrl+K) on the left and the Windows caption buttons on the right, with a bottom border separating it from the page header. The sidebar expand/collapse button moved next to the logo in the sidebar's brand band (below the icon when collapsed), and the breadcrumb was removed because it repeated the page title.
+- API Keys and Passwords tables have a Description column (the password's notes), clamped to two lines with the full text on hover.
+- Projects and Bookmarks list views show the description between the name and the other details (full text on hover).
+- Favorite projects in the sidebar show the project logo, or its initial on the project color (previously a small color dot, invisible without a color).
+- Selected text in notes (rich and source editors) is highlighted with the primary color.
+- Horizontal rules (separators) in notes use the primary color.
+- Note editor colors follow the theme with WCAG AA contrast: text colors adjust lightness per theme, background colors become deep tints in dark mode, the highlight, links and inline code were retuned, and code blocks use theme-aware syntax colors (also in the Markdown source editor) instead of a dark-only theme.
+
+### Fixed
+
+- Daily Tasks › History did not list days whose tasks were added after the page opened (for example a task created on a past day); the list now refreshes every time the menu opens.
+- Editor toolbar: the Checklist button did nothing (it crashed), and Clear formatting stopped before turning headings back into paragraphs. The list buttons are now toggles: they wrap, unwrap, and convert between bulleted, numbered and checklist.
+- The floating toolbar shown on text selection, list bullets and block handles were nearly invisible (painted with the border color), especially in dark mode.
+- Editor accessibility: the document and code blocks have accessible names, the table "+" buttons are labelled, and lists expose valid list semantics to screen readers.
+
+### Tests
+
+- Completed section e2e test; axe audit of a note using every editor element (headings, marks, colors, lists, checklist, quote, code, table, rule, floating toolbar) in light and dark.
+- Unit test for the carry-over (order, completed and future tasks untouched, idempotent); e2e tests for the row delete button, the ⋯ actions menu, a custom project color shown on a task and a task carried over from the previous day.
+
 ## [1.1.5] — 2026-11-29 — Sidebar brand band and settings fix
 
 ### Changed
+
 - Sidebar header is now a full-width primary band, 64 px tall in both states, with the dark-mode logo (larger) and, when collapsed, the new dark-mode icon in every theme; clicking it goes back to the start page. Sidebar assets regenerated from the updated `docs/logo-*-mode.webp` and new `docs/notely-icon-dark.webp`.
 - Sidebar navigation icons use the primary color (the lighter sidebar primary in dark mode, for contrast).
 
 ### Fixed
+
 - Changing any setting reset the other fields of its section to their defaults: collapsing the sidebar, for example, switched the theme back to "system" (dark on a dark Windows). Zod 4 keeps `.default()` inside `.partial()`, so settings patches are now validated by a schema without field defaults.
 
 ### Tests
+
 - Regression test: a patch parsed at the IPC boundary only changes the fields it names.
 
 ## [1.1.4] — 2026-11-29 — Delete fixes
 
 ### Fixed
+
 - Deleting a project failed on Windows with `EPERM` while the app was running: the note file watcher kept the project's folders open, so moving them to the trash was refused. The watcher now releases a directory before it is moved (projects, folders, folder renames) and restores it if the move fails; transient lock errors (antivirus, search indexer) are retried briefly.
 - Confirmation dialogs (delete project, folder, note, bookmark, vault entry, clear completed tasks, empty trash) now close when the action is confirmed.
 
 ### Tests
+
 - Regression test with the real file watcher (fails with `EPERM` without the fix) and an e2e test that deletes a project with notes and checks the dialog closes.
 
 ## [1.1.3] — 2026-11-29 — Close to tray by default
 
 ### Changed
+
 - Closing the window now keeps Notely running in the system tray, off the taskbar, by default (Settings › General › Minimize to system tray). The first time per session a tray notice explains where the app went; click or double-click the tray icon to reopen it, and quit from the tray menu. Existing settings files keep the value they already have.
 
 ### Fixed
+
 - Release workflow created two GitHub releases per tag (electron-builder's parallel uploads each created one), which made `latest.yml` unreachable for 1.1.2. The workflow now creates a draft release with notes from this changelog first, uploads into it, checks the installer and `latest.yml` are present, then publishes it.
 
 ## [1.1.2] — 2026-11-29 — New logo and app icon
 
 ### Changed
+
 - New Notely icon for the executable, installer, shortcuts, window, taskbar and tray (replaces the Electron template icon). Generated from `docs/notely-icon.webp` into `build/icon.ico` (16–256 px), `build/icon.png` and `resources/icon.png`.
 - Sidebar shows the Notely logo: dark text in the light theme, white text in the dark theme, and only the icon when the sidebar is collapsed.
 
 ## [1.1.1] — 2026-11-29 — Release pipeline fix
 
 ### Fixed
+
 - Release workflow: clean installs failed with `ERR_PNPM_IGNORED_BUILDS` because pnpm 12 wanted a decision about better-sqlite3's build script; it is now explicitly skipped (the package ships N-API prebuilds). The 1.1.0 tag was never published as a release.
 - Workflow actions updated to `actions/checkout@v5` and `actions/setup-node@v5`.
 
 ## [1.1.0] — 2026-11-29 — Automatic updates
 
 ### Added
+
 - Updates from the public GitHub Releases of `leddemotta/notely` (electron-updater): automatic check at startup and every 6 hours (can be turned off in Settings › About), manual "Check for updates", download with progress, "Restart and update". Downloads and installs always need a user action.
 - Toasts when a new version is available and when it is ready to install.
 - Release workflow (`.github/workflows/release.yml`): pushing a `vX.Y.Z` tag that matches `package.json` runs typecheck, lint and unit tests on Windows, builds the installer and publishes it with `latest.yml`.
 
 ### Security
+
 - Only the main process contacts GitHub; nothing about the user or their data is sent. electron-updater checks the installer's SHA-512 against `latest.yml` over HTTPS. Release notes are shown as plain text, never as HTML. The installer is not code-signed, so Windows signature verification is not available.
 
 ## [1.0.0] — 2026-11-29 — Phase 7 (Finalization)
 
 ### Security (independent review)
+
 - Renderer can no longer set the backup location through `settings:update`; the folder is chosen in a native dialog and must be a local drive path (UNC, device and URI paths are refused everywhere a user folder is used, including before `shell.openPath`).
 - `backup:restore` accepts only the name of a backup listed in the backup folder (or opens a dialog); `vault:import-backup` uses the file picked in the main process. The renderer never supplies file paths.
 - Vault: restoring a backup over an existing vault requires it to be unlocked and saves the previous vault as `pre-import-<timestamp>.notelyvault`; removing the PIN requires an unlocked vault; Argon2 parameters read from files are capped (≤256 MiB, ≤10 passes, ≤4 lanes); unlock throttling is persisted across restarts and unlock attempts run one at a time.
@@ -66,13 +122,16 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - Electron fuses: RunAsNode, NODE_OPTIONS and inspector arguments disabled; cookie encryption, embedded asar integrity validation and load-from-asar-only enabled.
 
 ### Accessibility
+
 - axe-core audit (WCAG 2.1 A/AA) of all main screens in both themes added to the e2e suite: 0 serious/critical violations.
 - Light `--muted-foreground` darkened slightly (contrast 4.15 → 4.61 on muted surfaces); select triggers, switches and number inputs have accessible names; settings rows are labelled groups; visible text is part of button names; invalid listbox separators removed from the command palette; project avatar initials pick black or white for contrast.
 
 ### Performance
+
 - The notes workspace (Markdown editors) is loaded on demand: the initial renderer bundle drops from 6.3 MB to 2.5 MB; launch to the first screen takes about 1.2 s.
 
 ### Packaging
+
 - NSIS installer `notely-1.0.0-setup.exe` validated: silent install, smoke run of the packaged app (UI renders, database and migrations load), in-place upgrade from 0.6.0 keeping data, uninstall leaving user data untouched.
 - Smoke-check log line (`NOTELY_AUTOQUIT_MS`) reports how many elements the packaged UI rendered; renderer crashes and preload errors are logged.
 - Third-party licence list (`docs/THIRD-PARTY-LICENSES.md`, also shipped in `resources/`).
@@ -80,6 +139,7 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 ## [0.6.0] — 2026-11-29 — Phase 6 (Productivity and Settings)
 
 ### Added
+
 - Global search (`search:global`, `SearchService`): FTS5 full-text over notes (prefix matching, highlighted snippets, deleted notes excluded) plus projects, tasks and bookmarks. The vault is never searched or indexed.
 - Command palette: live search results (notes, projects, tasks, bookmarks) above the commands; new commands for API keys, passwords, templates, shortcuts, backup now and the data folder; shortcut labels follow custom bindings.
 - Keyboard shortcut customization in Settings › Keyboard Shortcuts: click and press the new keys; conflicts and reserved editor/OS keys are refused; per-shortcut and global reset. New global shortcut: global search (Ctrl+Shift+F).
@@ -92,6 +152,7 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - Unit tests for search, backup/restore/relocation and templates; e2e tests for global search, template notes and backups.
 
 ### Changed
+
 - API Keys / Passwords palette commands open the add dialog directly (`?new=1`).
 - Settings descriptions wrap on word boundaries.
 - All "arrives in Phase N" placeholders removed.
@@ -99,6 +160,7 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 ## [0.5.0] — 2026-11-29 — Phase 5 (Security Vault)
 
 ### Added
+
 - Encrypted vault in the main process (`VaultService`, `vault-crypto.ts`): Argon2id (64 MiB, 3 passes) derives the key-encryption key from the master password; a random 256-bit data key encrypts every record with AES-256-GCM (unique 12-byte nonces, AAD bound to record id and field).
 - Each record is sealed in two parts (metadata and secret): listing decrypts metadata only; secrets are decrypted one at a time on reveal or copy.
 - Files `vault/keyring.enc`, `vault/credentials.enc` and optional `vault/pin.enc`; SQLite only keeps non-sensitive pointers (`vault_entries`: kind + project).
@@ -113,12 +175,14 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - 13 unit tests (crypto, tampering, throttling, PIN, auto-lock, clipboard, backup, no plaintext on disk) and an e2e test of the whole vault flow.
 
 ### Changed
+
 - All demonstration data removed (`demo-data.ts` deleted). Every module now uses real, persisted data.
 - Uses the Electron 45 async clipboard and `safeStorage` APIs (`encryptStringAsync` / `decryptStringAsync`).
 
 ## [0.4.0] — 2026-11-29 — Phase 4 (Bookmarks)
 
 ### Added
+
 - Bookmarks persisted in SQLite (`bookmarks:*`, `categories:*` IPC channels, `BookmarkService`, `BookmarkRepository`): add by URL, edit, delete with confirmation, favorite, copy address, open in the default browser, refresh metadata.
 - Automatic metadata retrieval in the main process with fetch + Cheerio (no JavaScript executed): title, description and favicon. Guards: http/https only, no credentials in URLs, DNS-resolved addresses must be public (loopback, private, link-local, CGNAT, multicast and metadata ranges refused), every redirect re-validated (max 5), 10 s timeout, 2 MB HTML and 512 KB favicon limits.
 - Favicons cached under `favicons/` and served through `notely-asset://favicons/` with a strict file-name check.
@@ -130,14 +194,17 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - Unit tests for SSRF protection, URL normalisation and the bookmark service; e2e test that adds a bookmark and finds it after a restart.
 
 ### Changed
+
 - Demo bookmark data, the demo store and the fake loading hook removed. Only the vault still uses demo data.
 
 ### Dependencies
+
 - `cheerio` (HTML parsing), `hash-wasm` (Argon2id for Phase 5), `adm-zip` (backups in Phase 7).
 
 ## [0.3.0] — 2026-11-29 — Phase 3 (Daily Tasks)
 
 ### Added
+
 - Tasks persisted in SQLite through IPC (`tasks:*` channels, `TaskService`, `TaskRepository`): create with title only, edit (title, description, project, priority, date) in a dialog or inline, complete/uncomplete with `completed_at`, duplicate, delete, reorder by drag and drop (order saved per day), move a task to today/tomorrow/next week/any date, move all pending tasks of a day to the next day, clear completed with confirmation.
 - Day navigation with a History menu listing past and upcoming days that have tasks; daily progress; overdue counter; sidebar badge with today's pending count.
 - Project page: Tasks tab lists the project's tasks (any day) with a quick-add field.
@@ -145,11 +212,13 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - Unit tests for the task service (ordering, toggling, relations, reorder/duplicate, move pending, clear completed, summary, day history) and an e2e test that adds and completes a task and checks it survives a restart.
 
 ### Changed
+
 - Demo task data removed; only bookmarks and the vault remain demo until their phases.
 
 ## [0.2.0] — 2026-11-29 — Phase 2 (Projects and Notes)
 
 ### Added
+
 - Real project management through IPC: create, edit (name, description, links, color, status, favourite), logo upload, archive, delete (project directory moved to `trash/`), project directory structure `projects/{id}/{logo,notes,assets,originals}`.
 - Folders as real directories and notes as real Markdown files (`notes/…/Title.md`): create, rename (file follows the title), move between folders (relative image links rewritten), duplicate, pin, favourite, reorder, soft delete to `trash/notes`, restore, permanent delete.
 - Markdown editor: Milkdown Crepe visual mode, CodeMirror 6 source mode and split view over the same document; fixed toolbar; Crepe slash menu with a Notely "Create task" entry; underline/highlight/superscript/subscript/text and background color extensions; LaTeX; images stored in `assets/` and served through the `notely-asset://` protocol.
@@ -161,9 +230,11 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - Unit tests for note/folder/project services, history, conflicts, FTS, file names, sanitizer, Pandoc round trips and Markdown round trips (Milkdown headless in jsdom); e2e test creating a project and a note on disk.
 
 ### Changed
+
 - Sidebar favourites, breadcrumbs and project pickers now use real projects. Tasks, bookmarks and the vault remain demo data until their phases.
 
 ### Known limitations
+
 - Text alignment, internal `[[links]]`, table of contents, Mermaid rendering and image resizing are not available yet (see docs/MARKDOWN-EDITOR.md).
 - Empty paragraphs are stored as `<br />` by Milkdown; reference-style links are rewritten as inline links.
 - DOCX export drops highlight, underline and colors (reported as a warning).
@@ -171,6 +242,7 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 ## [0.1.0] — 2026-11-29 — Phase 1 (Foundation)
 
 ### Added
+
 - Electron 45 + electron-vite 6 + React 19 + TypeScript 5.9 project with pnpm 12.
 - shadcn/ui preset `b2zAY8NLPO` (Base UI, mist, Inter/Outfit, radius 0.625rem) with Lucide icons; 36 UI components.
 - Application shell: collapsible sidebar with favourites and footer (Settings, theme switcher, vault status, version), frameless window with native Windows caption buttons and custom title bar, resizable panels.
@@ -188,9 +260,11 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 - Documentation set (`README.md`, `AGENTS.md`, `docs/*`).
 
 ### Fixed
+
 - Application could hang on quit: the window `closed` handler read `webContents` of a destroyed window, which raised Electron's uncaught-exception dialog and blocked shutdown.
 
 ### Known limitations
+
 - All module data is in-memory demo data; persistence arrives per module in Phases 2–5.
 - Vault unlock is a demonstration; no encryption yet.
 - Pandoc is not installed on the development machine; conversion features are Phase 2.

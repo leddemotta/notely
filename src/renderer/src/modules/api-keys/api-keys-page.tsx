@@ -47,7 +47,12 @@ import { VaultLockedState } from '@/components/shared/vault-locked-state'
 import { useLocale, useT } from '@/i18n'
 import { formatShortDate, todayIso } from '@/lib/format'
 import { notely } from '@/lib/notely-api'
-import { CREDENTIAL_TYPE_KEYS, ENVIRONMENT_KEYS, ENVIRONMENT_VARIANT } from '@/lib/vault-labels'
+import {
+  CREDENTIAL_TYPE_KEYS,
+  ENVIRONMENT_KEYS,
+  ENVIRONMENT_CLASS,
+  ENVIRONMENT_VARIANT
+} from '@/lib/vault-labels'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useVaultStore } from '@/stores/vault-store'
 import { ApiKeyDialog } from '@/modules/vault/credential-dialog'
@@ -218,6 +223,7 @@ export function ApiKeysPage(): React.JSX.Element {
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('apiKeys.colName')}</TableHead>
+                  <TableHead>{t('apiKeys.colDescription')}</TableHead>
                   <TableHead>{t('apiKeys.colType')}</TableHead>
                   <TableHead>{t('apiKeys.colEnvironment')}</TableHead>
                   <TableHead>{t('apiKeys.colProject')}</TableHead>
@@ -240,11 +246,26 @@ export function ApiKeysPage(): React.JSX.Element {
                             .join(' · ')}
                         </div>
                       </TableCell>
+                      <TableCell className="text-muted-foreground max-w-72">
+                        {key.description ? (
+                          <div
+                            className="line-clamp-2 text-xs whitespace-normal"
+                            title={key.description}
+                          >
+                            {key.description}
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </TableCell>
                       <TableCell className="text-muted-foreground">
                         {t(CREDENTIAL_TYPE_KEYS[key.credentialType])}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={ENVIRONMENT_VARIANT[key.environment]}>
+                        <Badge
+                          variant={ENVIRONMENT_VARIANT[key.environment]}
+                          className={ENVIRONMENT_CLASS[key.environment]}
+                        >
                           {t(ENVIRONMENT_KEYS[key.environment])}
                         </Badge>
                       </TableCell>

@@ -213,6 +213,7 @@ export function PasswordsPage(): React.JSX.Element {
               <TableHeader>
                 <TableRow>
                   <TableHead>{t('passwords.colName')}</TableHead>
+                  <TableHead>{t('passwords.colDescription')}</TableHead>
                   <TableHead>{t('passwords.colLogin')}</TableHead>
                   <TableHead className="w-[260px]">{t('passwords.colPassword')}</TableHead>
                   <TableHead>{t('passwords.colCategory')}</TableHead>
@@ -229,6 +230,15 @@ export function PasswordsPage(): React.JSX.Element {
                         <div className="text-muted-foreground truncate text-xs">
                           {displayHost(entry.websiteUrl)}
                         </div>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground max-w-72">
+                      {entry.notes ? (
+                        <div className="line-clamp-2 text-xs whitespace-normal" title={entry.notes}>
+                          {entry.notes}
+                        </div>
+                      ) : (
+                        '—'
                       )}
                     </TableCell>
                     <TableCell className="max-w-64">

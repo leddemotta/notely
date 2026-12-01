@@ -1,126 +1,64 @@
-import { Fragment } from 'react'
-import { Link, useLocation, useParams } from 'react-router'
-import { SearchIcon } from 'lucide-react'
-import { NAVIGATION_ITEMS, TITLE_BAR_HEIGHT } from '@shared/constants/app'
-import { Button } from '@/components/ui/button'
-import { Kbd, KbdGroup } from '@/components/ui/kbd'
-import { SidebarTrigger } from '@/components/ui/sidebar'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator
-} from '@/components/ui/breadcrumb'
-import { useT, type Translate } from '@/i18n'
-import type { MessageKey } from '@/i18n/en'
-import { NAV_LABEL_KEYS } from '@/lib/navigation'
-import { isElectron } from '@/lib/notely-api'
-import { useProjectsStore } from '@/stores/projects-store'
-import { useUiStore } from '@/stores/ui-store'
+import { useEffect, useState } from 'react'
+import { CopyIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react'
+import { TITLE_BAR_HEIGHT } from '@shared/constants/app'
+import { SearchButton } from '@/components/shared/search-button'
+import { useT } from '@/i18n'
+import { notely } from '@/lib/notely-api'
 
-/** Width reserved for the native Windows caption buttons rendered by the title bar overlay. */
-const WINDOW_CONTROLS_WIDTH = 138
-
-const PROJECT_SECTION_KEYS: Record<string, MessageKey> = {
-  overview: 'detail.overview',
-  notes: 'detail.notes',
-  tasks: 'detail.tasks',
-  bookmarks: 'detail.bookmarks'
-}
-
-const SETTINGS_SECTION_KEYS: Record<string, MessageKey> = {
-  general: 'settings.general',
-  appearance: 'settings.appearance',
-  editor: 'settings.editor',
-  security: 'settings.security',
-  storage: 'settings.storage',
-  backup: 'settings.backup',
-  shortcuts: 'settings.shortcuts',
-  about: 'settings.about'
-}
-
-interface Crumb {
-  label: string
-  path?: string
-}
-
-function useCrumbs(t: Translate): Crumb[] {
-  const location = useLocation()
-  const params = useParams()
-  const projects = useProjectsStore((state) => state.projects)
-  const segments = location.pathname.split('/').filter(Boolean)
-  const root = NAVIGATION_ITEMS.find((item) => item.path === `/${segments[0] ?? ''}`)
-  if (!root) return [{ label: t('nav.notFound') }]
-  const crumbs: Crumb[] = [
-    { label: t(NAV_LABEL_KEYS[root.id]), path: segments.length > 1 ? root.path : undefined }
-  ]
-  if (root.id === 'projects' && params.projectId) {
-    const project = projects.find((item) => item.id === params.projectId)
-    crumbs.push({
-      label: project?.name ?? t('nav.project'),
-      path: params.section ? `/projects/${params.projectId}` : undefined
-    })
-    if (params.section) {
-      const key = PROJECT_SECTION_KEYS[params.section]
-      crumbs.push({ label: key ? t(key) : params.section })
-    }
-  }
-  if (root.id === 'settings' && params.section) {
-    const key = SETTINGS_SECTION_KEYS[params.section]
-    crumbs.push({ label: key ? t(key) : params.section })
-  }
-  return crumbs
-}
-
+/**
+ * Integrated drag bar at the top of the inset content panel: the command palette trigger on the
+ * left, discreet window controls on the right and a bottom border separating it from the page.
+ */
 export function TitleBar(): React.JSX.Element {
   const t = useT()
-  const crumbs = useCrumbs(t)
-  const openPalette = useUiStore((state) => state.setCommandPaletteOpen)
+  const [isMaximized, setIsMaximized] = useState(false)
+
+  useEffect(() => {
+    void notely.window
+      .getState()
+      .then((state) => setIsMaximized(state.isMaximized))
+      .catch(() => undefined)
+    return notely.window.onStateChanged((state) => setIsMaximized(state.isMaximized))
+  }, [])
 
   return (
     <header
-      className="app-region-drag bg-background flex shrink-0 items-center gap-2 border-b pl-2"
-      style={{ height: TITLE_BAR_HEIGHT, paddingRight: isElectron ? WINDOW_CONTROLS_WIDTH : 8 }}
+      className="app-region-drag bg-background flex shrink-0 items-center justify-between gap-2 border-b px-2.5 py-2 select-none"
+      style={{ height: TITLE_BAR_HEIGHT }}
     >
-      <Tooltip>
-        <TooltipTrigger render={<SidebarTrigger className="app-region-no-drag" />} />
-        <TooltipContent>{t('titlebar.toggleSidebar')}</TooltipContent>
-      </Tooltip>
-      <Breadcrumb className="app-region-no-drag min-w-0">
-        <BreadcrumbList className="flex-nowrap">
-          {crumbs.map((crumb, index) => (
-            <Fragment key={`${crumb.label}-${index}`}>
-              {index > 0 && <BreadcrumbSeparator />}
-              <BreadcrumbItem className="min-w-0">
-                {crumb.path ? (
-                  <BreadcrumbLink render={<Link to={crumb.path} />} className="truncate">
-                    {crumb.label}
-                  </BreadcrumbLink>
-                ) : (
-                  <BreadcrumbPage className="truncate">{crumb.label}</BreadcrumbPage>
-                )}
-              </BreadcrumbItem>
-            </Fragment>
-          ))}
-        </BreadcrumbList>
-      </Breadcrumb>
-      <div className="flex-1" />
-      <Button
-        variant="outline"
-        size="sm"
-        className="app-region-no-drag bg-muted/40 text-muted-foreground h-7 w-64 justify-start gap-2 pr-1.5 font-normal"
-        onClick={() => openPalette(true)}
-      >
-        <SearchIcon className="size-3.5" />
-        <span className="flex-1 truncate text-left text-xs">{t('titlebar.search')}</span>
-        <KbdGroup>
-          <Kbd>Ctrl</Kbd>
-          <Kbd>K</Kbd>
-        </KbdGroup>
-      </Button>
+      <div className="app-region-no-drag flex min-w-0 items-center">
+        <SearchButton />
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          aria-label={t('titlebar.minimize')}
+          onClick={() => void notely.window.minimize()}
+          className="app-region-no-drag text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-7 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2"
+        >
+          <MinusIcon className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          aria-label={isMaximized ? t('titlebar.restore') : t('titlebar.maximize')}
+          onClick={() => void notely.window.toggleMaximize()}
+          className="app-region-no-drag text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex size-7 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-2"
+        >
+          {isMaximized ? (
+            <CopyIcon className="size-3 -scale-x-100" />
+          ) : (
+            <SquareIcon className="size-3" />
+          )}
+        </button>
+        <button
+          type="button"
+          aria-label={t('titlebar.close')}
+          onClick={() => void notely.window.close()}
+          className="app-region-no-drag text-muted-foreground hover:bg-destructive focus-visible:ring-ring flex size-7 items-center justify-center rounded-md transition-colors outline-none hover:text-white focus-visible:ring-2"
+        >
+          <XIcon className="size-3.5" />
+        </button>
+      </div>
     </header>
   )
 }

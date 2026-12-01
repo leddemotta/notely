@@ -116,40 +116,42 @@ export function NotesWorkspace({ projectId }: NotesWorkspaceProps) {
 
   return (
     <>
-      <ResizablePanelGroup orientation="horizontal" className="h-full">
-        <ResizablePanel
-          defaultSize="26%"
-          minSize="16%"
-          maxSize="45%"
-          className="bg-sidebar/40 flex flex-col border-r"
-        >
-          <NoteTree
-            onImport={() => void importDocuments()}
-            onOpenTrash={() => setTrashOpen(true)}
-            onNewFromTemplate={() => setTemplateOpen(true)}
-          />
-        </ResizablePanel>
-        <ResizableHandle />
-        <ResizablePanel defaultSize="74%" className="flex min-h-0 flex-col">
-          {selectedNote ? (
-            <NoteEditor key={selectedNote.id} note={selectedNote} />
-          ) : (
-            <div className="flex flex-1 items-center justify-center p-6">
-              <EmptyState
-                className="w-full max-w-md"
-                icon={FileTextIcon}
-                title={t('notes.emptyTitle')}
-                description={t('notes.selectNote')}
-                action={
-                  <Button size="sm" onClick={() => void createNote(null, t('notes.untitled'))}>
-                    {t('notes.newNote')}
-                  </Button>
-                }
-              />
-            </div>
-          )}
-        </ResizablePanel>
-      </ResizablePanelGroup>
+      <div className="bg-background flex min-h-0 flex-1 overflow-hidden rounded-xl border shadow-2xs">
+        <ResizablePanelGroup orientation="horizontal" className="h-full">
+          <ResizablePanel
+            defaultSize="26%"
+            minSize="18%"
+            maxSize="42%"
+            className="bg-muted/30 flex flex-col border-r"
+          >
+            <NoteTree
+              onImport={() => void importDocuments()}
+              onOpenTrash={() => setTrashOpen(true)}
+              onNewFromTemplate={() => setTemplateOpen(true)}
+            />
+          </ResizablePanel>
+          <ResizableHandle />
+          <ResizablePanel defaultSize="74%" className="bg-background flex min-h-0 flex-col">
+            {selectedNote ? (
+              <NoteEditor key={selectedNote.id} note={selectedNote} />
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <EmptyState
+                  className="w-full max-w-md"
+                  icon={FileTextIcon}
+                  title={t('notes.emptyTitle')}
+                  description={t('notes.selectNote')}
+                  action={
+                    <Button size="sm" onClick={() => void createNote(null, t('notes.untitled'))}>
+                      {t('notes.newNote')}
+                    </Button>
+                  }
+                />
+              </div>
+            )}
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
       <NoteHistoryDialog
         noteId={historyNoteId}
         onClose={() => setHistoryNoteId(null)}

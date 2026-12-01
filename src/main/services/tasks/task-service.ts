@@ -118,6 +118,11 @@ export class TaskService {
     return this.tasks.movePending(from, to)
   }
 
+  /** Unfinished tasks from past days follow the user to today until they are completed. */
+  carryOver(today: string): number {
+    return this.tasks.carryOverPending(today)
+  }
+
   clearCompleted(date: string): number {
     return this.tasks.deleteCompleted(date)
   }

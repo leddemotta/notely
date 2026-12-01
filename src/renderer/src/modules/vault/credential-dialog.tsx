@@ -36,6 +36,8 @@ type Props<E> = {
   open: boolean
   entry: E | null
   projects: Project[]
+  /** Project preselected for a new entry (e.g. when adding from a project's page). */
+  defaultProjectId?: string
   onClose: () => void
   onSaved: () => void
 }
@@ -53,7 +55,7 @@ export function ApiKeyDialog(props: Props<ApiKeySummary>): React.JSX.Element {
   )
 }
 
-function ApiKeyForm({ entry, projects, onClose, onSaved }: Props<ApiKeySummary>) {
+function ApiKeyForm({ entry, projects, defaultProjectId, onClose, onSaved }: Props<ApiKeySummary>) {
   const t = useT()
   const [name, setName] = useState(entry?.name ?? '')
   const [secret, setSecret] = useState('')
@@ -63,7 +65,9 @@ function ApiKeyForm({ entry, projects, onClose, onSaved }: Props<ApiKeySummary>)
   const [environment, setEnvironment] = useState<Environment>(entry?.environment ?? 'development')
   const [websiteUrl, setWebsiteUrl] = useState(entry?.websiteUrl ?? '')
   const [category, setCategory] = useState(entry?.category ?? '')
-  const [projectId, setProjectId] = useState(entry?.projectId ?? NONE)
+  const [projectId, setProjectId] = useState(
+    entry ? (entry.projectId ?? NONE) : (defaultProjectId ?? NONE)
+  )
   const [expirationDate, setExpirationDate] = useState(entry?.expirationDate ?? '')
   const [description, setDescription] = useState(entry?.description ?? '')
   const [saving, setSaving] = useState(false)
@@ -215,7 +219,13 @@ export function PasswordDialog(props: Props<PasswordSummary>): React.JSX.Element
   )
 }
 
-function PasswordForm({ entry, projects, onClose, onSaved }: Props<PasswordSummary>) {
+function PasswordForm({
+  entry,
+  projects,
+  defaultProjectId,
+  onClose,
+  onSaved
+}: Props<PasswordSummary>) {
   const t = useT()
   const [name, setName] = useState(entry?.name ?? '')
   const [loginIdentifier, setLoginIdentifier] = useState(entry?.loginIdentifier ?? '')
@@ -225,7 +235,9 @@ function PasswordForm({ entry, projects, onClose, onSaved }: Props<PasswordSumma
   const [secret, setSecret] = useState('')
   const [websiteUrl, setWebsiteUrl] = useState(entry?.websiteUrl ?? '')
   const [category, setCategory] = useState(entry?.category ?? '')
-  const [projectId, setProjectId] = useState(entry?.projectId ?? NONE)
+  const [projectId, setProjectId] = useState(
+    entry ? (entry.projectId ?? NONE) : (defaultProjectId ?? NONE)
+  )
   const [notes, setNotes] = useState(entry?.notes ?? '')
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const [saving, setSaving] = useState(false)

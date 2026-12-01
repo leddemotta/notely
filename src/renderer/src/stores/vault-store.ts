@@ -8,11 +8,19 @@ interface VaultState {
   ready: boolean
   /** Mirror of `status.locked` kept for convenience. */
   locked: boolean
+  /** The "save your recovery key" dialog (the key itself never enters the store). */
+  recoveryDialogOpen: boolean
+  openRecoveryDialog: () => void
+  closeRecoveryDialog: () => void
   refresh: () => Promise<VaultStatus>
   apply: (status: VaultStatus) => void
   setup: (password: string) => Promise<void>
   unlock: (password: string) => Promise<VaultAttemptResult>
   unlockWithPin: (pin: string) => Promise<VaultAttemptResult>
+  /** Forgotten master password: recovery key + new password. */
+  recover: (recoveryKey: string, newPassword: string) => Promise<VaultAttemptResult>
+  /** Deletes the vault (an encrypted copy is kept); returns the copy's file name. */
+  reset: () => Promise<string>
   lock: () => Promise<void>
 }
 
@@ -21,7 +29,8 @@ const INITIAL: VaultStatus = {
   locked: true,
   pinEnabled: false,
   pinAvailable: false,
-  retryAfterMs: 0
+  retryAfterMs: 0,
+  recoveryKeyEnabled: false
 }
 
 /**
@@ -32,6 +41,9 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   status: INITIAL,
   ready: false,
   locked: true,
+  recoveryDialogOpen: false,
+  openRecoveryDialog: () => set({ recoveryDialogOpen: true }),
+  closeRecoveryDialog: () => set({ recoveryDialogOpen: false }),
 
   apply: (status) => set({ status, locked: status.locked, ready: true }),
 
@@ -43,6 +55,8 @@ export const useVaultStore = create<VaultState>((set, get) => ({
 
   setup: async (password) => {
     get().apply(await notely.vault.setup({ password }))
+    // A new vault gets its recovery key straight away.
+    set({ recoveryDialogOpen: true })
   },
 
   unlock: async (password) => {
@@ -55,6 +69,18 @@ export const useVaultStore = create<VaultState>((set, get) => ({
     const result = await notely.vault.unlockWithPin({ pin })
     get().apply(result.status)
     return result
+  },
+
+  recover: async (recoveryKey, newPassword) => {
+    const result = await notely.vault.recover({ recoveryKey, newPassword })
+    get().apply(result.status)
+    return result
+  },
+
+  reset: async () => {
+    const result = await notely.vault.reset({ confirm: true })
+    get().apply(result.status)
+    return result.backupFile
   },
 
   lock: async () => {

@@ -124,6 +124,31 @@ export class TaskRepository {
     return pending.length
   }
 
+  /**
+   * Moves every pending task scheduled before `today` to `today`, appended after today's tasks in
+   * their original order (oldest day first). Returns how many moved.
+   */
+  carryOverPending(today: string): number {
+    const pending = this.db
+      .select({ id: tasks.id })
+      .from(tasks)
+      .where(and(lt(tasks.scheduledDate, today), eq(tasks.status, 'pending')))
+      .orderBy(asc(tasks.scheduledDate), asc(tasks.sortOrder))
+      .all()
+    if (pending.length === 0) return 0
+    let next = this.nextSortOrder(today)
+    this.db.transaction((tx) => {
+      for (const { id } of pending) {
+        tx.update(tasks)
+          .set({ scheduledDate: today, sortOrder: next, updatedAt: new Date() })
+          .where(eq(tasks.id, id))
+          .run()
+        next += 1
+      }
+    })
+    return pending.length
+  }
+
   deleteCompleted(date: string): number {
     const completed = this.db
       .select({ value: count() })

@@ -71,6 +71,13 @@ import {
   updateTaskInputSchema
 } from '../schemas/tasks'
 import {
+  addMediaSourceInputSchema,
+  mediaFileRefSchema,
+  mediaScanResultSchema,
+  mediaSourceSchema,
+  updateMediaSourceInputSchema
+} from '../schemas/media'
+import {
   conversionStatusSchema,
   exportDocumentInputSchema,
   exportDocumentResultSchema,
@@ -202,6 +209,7 @@ export const ipcContracts = {
   'tasks:duplicate': { input: idInput, output: taskSchema },
   'tasks:reorder': { input: reorderTasksInputSchema, output: z.void() },
   'tasks:move-pending': { input: movePendingInputSchema, output: countResultSchema },
+  'tasks:carry-over': { input: z.object({ today: isoDaySchema }), output: countResultSchema },
   'tasks:clear-completed': { input: z.object({ date: isoDaySchema }), output: countResultSchema },
   'tasks:summary': { input: z.object({ today: isoDaySchema }), output: taskSummarySchema },
   'tasks:days': {
@@ -230,6 +238,20 @@ export const ipcContracts = {
   'categories:create': { input: createCategoryInputSchema, output: categorySchema },
   'categories:update': { input: updateCategoryInputSchema, output: categorySchema },
   'categories:delete': { input: idInput, output: z.void() },
+
+  // Project media (folders and files anywhere on disk; paths are referenced, never copied)
+  'media:list-sources': { input: projectIdInput, output: z.array(mediaSourceSchema) },
+  /** Opens a folder/file dialog; returns the newly linked sources or null when cancelled. */
+  'media:add-source': {
+    input: addMediaSourceInputSchema,
+    output: z.array(mediaSourceSchema).nullable()
+  },
+  'media:update-source': { input: updateMediaSourceInputSchema, output: mediaSourceSchema },
+  'media:remove-source': { input: idInput, output: z.void() },
+  'media:scan': { input: projectIdInput, output: mediaScanResultSchema },
+  'media:open-file': { input: mediaFileRefSchema, output: z.void() },
+  'media:reveal-file': { input: mediaFileRefSchema, output: z.void() },
+  'media:open-source': { input: idInput, output: z.void() },
 
   // Backup, data directory, templates
   'backup:overview': { input: noInput, output: backupOverviewSchema },
@@ -280,6 +302,15 @@ export const ipcContracts = {
   'vault:change-password': {
     input: z.object({ current: z.string().min(1).max(1024), next: masterPasswordSchema }),
     output: vaultAttemptResultSchema
+  },
+  'vault:recovery-create': { input: noInput, output: z.object({ recoveryKey: z.string() }) },
+  'vault:recover': {
+    input: z.object({ recoveryKey: z.string().min(1).max(200), newPassword: masterPasswordSchema }),
+    output: vaultAttemptResultSchema
+  },
+  'vault:reset': {
+    input: z.object({ confirm: z.literal(true) }),
+    output: z.object({ status: vaultStatusSchema, backupFile: z.string() })
   },
   'vault:pin-enable': { input: z.object({ pin: pinSchema }), output: vaultStatusSchema },
   'vault:pin-disable': { input: noInput, output: vaultStatusSchema },

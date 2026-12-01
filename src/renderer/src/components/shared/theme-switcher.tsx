@@ -45,8 +45,8 @@ export function ThemeSwitcher({ variant = 'sidebar' }: ThemeSwitcherProps): Reac
         <Icon className={variant === 'sidebar' ? NAV_ICON_CLASS : 'size-4'} />
         {variant === 'sidebar' && (
           <>
-            <span className="flex-1">{t('nav.theme')}</span>
-            <span className="text-muted-foreground text-xs group-data-[collapsible=icon]:hidden">
+            <span className="flex-1 font-semibold">{t('nav.theme')}</span>
+            <span className="text-sidebar-foreground/90 text-xs group-data-[collapsible=icon]:hidden">
               {t(current.label)}
             </span>
           </>

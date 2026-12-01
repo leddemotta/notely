@@ -26,8 +26,10 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarSeparator
+  SidebarSeparator,
+  SidebarTrigger
 } from '@/components/ui/sidebar'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ThemeSwitcher } from '@/components/shared/theme-switcher'
 import { useAppInfo } from '@/hooks/use-app-info'
 import { useT } from '@/i18n'
@@ -36,6 +38,9 @@ import { useTasksStore } from '@/stores/tasks-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useVaultStore } from '@/stores/vault-store'
+import { readableTextColor } from '@/lib/color'
+import { initials } from '@/lib/format'
+import type { Project } from '@shared/schemas/projects'
 
 const ICONS: Record<NavigationItemId, React.ComponentType<{ className?: string }>> = {
   tasks: ListChecksIcon,
@@ -72,13 +77,17 @@ export function AppSidebar(): React.JSX.Element {
   const settingsItem = NAVIGATION_ITEMS.find((item) => item.id === 'settings')!
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="app-region-drag bg-primary h-16 shrink-0 flex-row items-center gap-2 px-3">
-        {/* Primary band edge to edge: always the dark-mode logo and icon (the icon when collapsed).
+    <Sidebar
+      variant="inset"
+      collapsible="icon"
+      className="app-shell-primary text-sidebar-foreground"
+    >
+      <SidebarHeader className="app-region-drag shrink-0 flex-row items-center gap-2 px-2 py-2.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-2">
+        {/* Always the dark-mode logo and icon on the primary shell (the icon when collapsed).
             Clicking it goes back to the start route (the index redirect). */}
         <NavLink
           to="/"
-          className="app-region-no-drag focus-visible:ring-primary-foreground/60 flex items-center rounded-md outline-none focus-visible:ring-2"
+          className="app-region-no-drag focus-visible:ring-sidebar-ring flex items-center justify-center rounded-xl outline-none group-data-[collapsible=icon]:size-8 focus-visible:ring-2"
         >
           <img
             src={logoDark}
@@ -90,9 +99,17 @@ export function AppSidebar(): React.JSX.Element {
             src={notelyIconDark}
             alt="Notely"
             draggable={false}
-            className="hidden size-6 shrink-0 select-none group-data-[collapsible=icon]:block"
+            className="hidden size-7 shrink-0 select-none group-data-[collapsible=icon]:block"
           />
         </NavLink>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <SidebarTrigger className="app-region-no-drag text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent ml-auto group-data-[collapsible=icon]:ml-0" />
+            }
+          />
+          <TooltipContent side="right">{t('titlebar.toggleSidebar')}</TooltipContent>
+        </Tooltip>
       </SidebarHeader>
 
       <SidebarContent>
@@ -110,14 +127,14 @@ export function AppSidebar(): React.JSX.Element {
                       tooltip={label}
                     >
                       <Icon className={NAV_ICON_CLASS} />
-                      <span>{label}</span>
+                      <span className="font-semibold">{label}</span>
                     </SidebarMenuButton>
                     {item.id === 'tasks' && pendingToday > 0 && (
                       <SidebarMenuBadge>{pendingToday}</SidebarMenuBadge>
                     )}
                     {(item.id === 'api-keys' || item.id === 'passwords') && vaultLocked && (
                       <SidebarMenuBadge>
-                        <LockIcon className="text-muted-foreground size-3" />
+                        <LockIcon className="text-sidebar-foreground/90 size-3" />
                       </SidebarMenuBadge>
                     )}
                   </SidebarMenuItem>
@@ -129,7 +146,9 @@ export function AppSidebar(): React.JSX.Element {
 
         {showFavorites && favorites.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel>{t('nav.favoriteProjects')}</SidebarGroupLabel>
+            <SidebarGroupLabel className="text-sidebar-foreground/90">
+              {t('nav.favoriteProjects')}
+            </SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {favorites.map((project) => (
@@ -138,17 +157,10 @@ export function AppSidebar(): React.JSX.Element {
                       render={<NavLink to={`/projects/${project.id}`} />}
                       isActive={location.pathname.startsWith(`/projects/${project.id}`)}
                       tooltip={project.name}
+                      className="group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-1.5!"
                     >
-                      <span
-                        className="flex size-4 shrink-0 items-center justify-center"
-                        aria-hidden
-                      >
-                        <span
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: project.color ?? undefined }}
-                        />
-                      </span>
-                      <span>{project.name}</span>
+                      <FavoriteProjectMark project={project} />
+                      <span className="font-semibold">{project.name}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
@@ -167,7 +179,7 @@ export function AppSidebar(): React.JSX.Element {
               tooltip={t('nav.settings')}
             >
               <SettingsIcon className={NAV_ICON_CLASS} />
-              <span>{t('nav.settings')}</span>
+              <span className="font-semibold">{t('nav.settings')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
@@ -189,11 +201,11 @@ export function AppSidebar(): React.JSX.Element {
               ) : (
                 <LockOpenIcon className={NAV_ICON_CLASS} />
               )}
-              <span className="flex-1">
+              <span className="flex-1 font-semibold">
                 {vaultLocked ? t('nav.vaultLocked') : t('nav.vaultUnlocked')}
               </span>
               {!vaultLocked && (
-                <span className="text-muted-foreground text-xs group-data-[collapsible=icon]:hidden">
+                <span className="text-sidebar-foreground/90 text-xs group-data-[collapsible=icon]:hidden">
                   {t('nav.lock')}
                 </span>
               )}
@@ -201,10 +213,37 @@ export function AppSidebar(): React.JSX.Element {
           </SidebarMenuItem>
         </SidebarMenu>
         <SidebarSeparator className="mx-0" />
-        <div className="text-muted-foreground truncate px-2 py-1 text-[11px] group-data-[collapsible=icon]:hidden">
+        <div className="text-sidebar-foreground/90 truncate px-2 py-1 text-[11px] group-data-[collapsible=icon]:hidden">
           Notely {info?.version ?? '…'}
         </div>
       </SidebarFooter>
     </Sidebar>
+  )
+}
+
+/** Fallback color for projects without one (same as the project avatar). */
+const DEFAULT_PROJECT_COLOR = '#475569'
+
+/** Small mark for a favorite project: its logo on a rounded white chip, or its initial on the project color. */
+function FavoriteProjectMark({ project }: { project: Project }): React.JSX.Element {
+  if (project.logoUrl) {
+    return (
+      <span
+        aria-hidden
+        className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md bg-white p-0.5 shadow-2xs"
+      >
+        <img src={project.logoUrl} alt="" draggable={false} className="size-full object-contain" />
+      </span>
+    )
+  }
+  const color = project.color ?? DEFAULT_PROJECT_COLOR
+  return (
+    <span
+      aria-hidden
+      className="ring-sidebar-foreground/20 flex size-5 shrink-0 items-center justify-center rounded-md text-[10px] leading-none font-semibold ring-1"
+      style={{ backgroundColor: color, color: readableTextColor(color) }}
+    >
+      {initials(project.name).slice(0, 1)}
+    </span>
   )
 }

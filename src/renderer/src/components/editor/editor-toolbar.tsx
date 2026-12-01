@@ -36,9 +36,7 @@ import {
   toggleStrongCommand,
   turnIntoTextCommand,
   wrapInBlockquoteCommand,
-  wrapInBulletListCommand,
-  wrapInHeadingCommand,
-  wrapInOrderedListCommand
+  wrapInHeadingCommand
 } from '@milkdown/kit/preset/commonmark'
 import { insertTableCommand, toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm'
 import { redoCommand, undoCommand } from '@milkdown/kit/plugin/history'
@@ -65,8 +63,10 @@ import {
   toggleHighlightCommand,
   toggleSubscriptCommand,
   toggleSuperscriptCommand,
-  toggleUnderlineCommand,
-  wrapInTaskListCommand
+  toggleBulletListCommand,
+  toggleOrderedListCommand,
+  toggleTaskListCommand,
+  toggleUnderlineCommand
 } from './milkdown-extensions'
 
 const TEXT_COLORS = [
@@ -201,9 +201,9 @@ export function EditorToolbar({
       />
       {button('editor.clearFormatting', <EraserIcon />, () => run(clearFormattingCommand))}
       <Divider />
-      {button('editor.bulletList', <ListIcon />, () => run(wrapInBulletListCommand))}
-      {button('editor.orderedList', <ListOrderedIcon />, () => run(wrapInOrderedListCommand))}
-      {button('editor.checklist', <ListChecksIcon />, () => run(wrapInTaskListCommand))}
+      {button('editor.bulletList', <ListIcon />, () => run(toggleBulletListCommand))}
+      {button('editor.orderedList', <ListOrderedIcon />, () => run(toggleOrderedListCommand))}
+      {button('editor.checklist', <ListChecksIcon />, () => run(toggleTaskListCommand))}
       {button('editor.indent', <IndentIncreaseIcon />, () => run(sinkListItemCommand), {
         shortcut: 'Tab'
       })}

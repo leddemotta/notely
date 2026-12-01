@@ -37,15 +37,44 @@ export function registerAssetScheme(): void {
   ])
 }
 
+export interface AssetProtocolResolvers {
+  /**
+   * Absolute path of an image inside a linked media source, or null when the source is unknown,
+   * the path escapes it or the file is not an image. Used by `notely-asset://media/<sourceId>/...`.
+   */
+  resolveMediaThumbnail?: (sourceId: string, relativePath: string) => string | null
+}
+
 /**
  * Serves `notely-asset://<projectId>/<relative path>` from the project directory.
  * Only files inside the project's own sub-directories can be read; traversal is rejected.
+ * `notely-asset://media/<sourceId>/<relative path>` serves image thumbnails from linked media
+ * folders through the resolver, which re-validates the path against the source.
  */
-export function registerAssetProtocolHandler(projectsDir: string, faviconsDir: string): void {
+export function registerAssetProtocolHandler(
+  projectsDir: string,
+  faviconsDir: string,
+  resolvers: AssetProtocolResolvers = {}
+): void {
   protocol.handle(ASSET_PROTOCOL, (request) => {
     try {
       const url = new URL(request.url)
       const projectId = url.hostname
+      if (projectId === 'media') {
+        const [sourceId, ...rest] = url.pathname
+          .split('/')
+          .filter((segment) => segment.length > 0)
+          .map((segment) => decodeURIComponent(segment))
+        if (!sourceId || !/^[0-9a-f-]{36}$/i.test(sourceId) || !resolvers.resolveMediaThumbnail) {
+          return new Response('Forbidden', { status: 403 })
+        }
+        if (rest.some((segment) => segment === '..' || segment.includes('\\'))) {
+          return new Response('Forbidden', { status: 403 })
+        }
+        const file = resolvers.resolveMediaThumbnail(sourceId, rest.join('/'))
+        if (!file) return new Response('Forbidden', { status: 403 })
+        return serveFile(file)
+      }
       if (projectId === 'favicons') {
         const name = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
         if (!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/i.test(name))

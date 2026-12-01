@@ -392,6 +392,7 @@ export function SecuritySection() {
   const update = useUpdate(t)
   const vault = useVaultStore((state) => state.status)
   const applyVault = useVaultStore((state) => state.apply)
+  const openRecoveryDialog = useVaultStore((state) => state.openRecoveryDialog)
   const [changingMaster, setChangingMaster] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
   return (
@@ -452,6 +453,26 @@ export function SecuritySection() {
               {t('common.configure')}
             </Button>
           )}
+        </SettingsRow>
+        <SettingsRow
+          label={t('recovery.settingsTitle')}
+          description={
+            vault.locked
+              ? t('security.unlockFirst')
+              : vault.recoveryKeyEnabled
+                ? t('recovery.settingsOn')
+                : t('recovery.settingsOff')
+          }
+          disabled={!vault.initialized || vault.locked}
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!vault.initialized || vault.locked}
+            onClick={openRecoveryDialog}
+          >
+            {vault.recoveryKeyEnabled ? t('recovery.recreate') : t('recovery.create')}
+          </Button>
         </SettingsRow>
         <SettingsRow label={t('security.backup')} description={t('security.backupHint')}>
           <VaultBackupButtons disabled={!vault.initialized || vault.locked} />

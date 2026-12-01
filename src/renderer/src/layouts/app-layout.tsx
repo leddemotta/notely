@@ -5,9 +5,11 @@ import { AppSidebar } from '@/components/shared/app-sidebar'
 import { TitleBar } from '@/components/shared/title-bar'
 import { CommandPalette } from '@/components/shared/command-palette'
 import { NewProjectDialog } from '@/components/shared/new-project-dialog'
+import { RecoveryKeyDialog } from '@/components/shared/recovery-key-dialog'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useProjectsStore } from '@/stores/projects-store'
+import { connectDayRollover } from '@/stores/tasks-store'
 import { connectVault } from '@/stores/vault-store'
 import { connectUpdates, useUpdatesStore } from '@/stores/updates-store'
 import { toast } from 'sonner'
@@ -25,6 +27,7 @@ export function AppLayout(): React.JSX.Element {
   }, [loadProjects])
 
   useEffect(() => connectVault(), [])
+  useEffect(() => connectDayRollover(), [])
 
   const t = useT()
   useEffect(
@@ -66,17 +69,20 @@ export function AppLayout(): React.JSX.Element {
     <SidebarProvider
       open={!collapsed}
       onOpenChange={(open) => void update({ appearance: { sidebarCollapsed: !open } })}
-      className="h-svh min-h-0 overflow-hidden"
+      className="bg-primary has-data-[variant=inset]:bg-primary h-svh min-h-0 overflow-hidden"
     >
       <AppSidebar />
-      <SidebarInset className="h-svh min-h-0 overflow-hidden">
-        <TitleBar />
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <Outlet />
-        </div>
-      </SidebarInset>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col py-3 pr-3 max-md:pl-3">
+        <SidebarInset className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl shadow-xs">
+          <TitleBar />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <Outlet />
+          </div>
+        </SidebarInset>
+      </div>
       <CommandPalette />
       <NewProjectDialog />
+      <RecoveryKeyDialog />
     </SidebarProvider>
   )
 }

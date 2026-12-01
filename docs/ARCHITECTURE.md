@@ -37,9 +37,10 @@
 - `window/tray.ts` — system tray (created only while close-to-tray is enabled).
 - `services/vault` — `vault-crypto.ts` (Argon2id via hash-wasm, AES-256-GCM seal/open, wipe), `VaultService` (keyring, records, PIN, throttling, auto-lock, backup) and `ClipboardGuard`; Electron `safeStorage`, `clipboard` and `powerMonitor` are injected from `index.ts` so the service is unit-testable.
 - `services/bookmarks` — `metadata-fetcher.ts` (SSRF-safe fetch with manual redirects, Cheerio parsing, favicon download) and `BookmarkService` (normalisation, duplicates, categories, favicon cache) over `BookmarkRepository`.
-- `services/tasks` — `TaskService` (CRUD, toggling with `completed_at`, per-day ordering, move pending, clear completed, summaries, day history) over `TaskRepository`.
+- `services/tasks` — `TaskService` (CRUD, toggling with `completed_at`, per-day ordering, move pending, carry-over of unfinished past tasks to today, clear completed, summaries, day history) over `TaskRepository`.
 - `services/conversion` — `Pandoc` (execFile wrapper + detection), `html-sanitizer`, `ConversionService` (import/export), `pdf-export` (hidden window `printToPDF`).
-- `services/assets` + `security/asset-protocol.ts` — image storage and the `notely-asset://` protocol that serves only files inside a project directory.
+- `services/assets` + `security/asset-protocol.ts` — image storage and the `notely-asset://` protocol that serves only files inside a project directory, plus `notely-asset://media/<sourceId>/…` image thumbnails from linked media folders (resolved and re-validated by `MediaService`).
+- `services/media` — `MediaService` over `MediaRepository`: folders/files anywhere on disk linked to a project (absolute path only), on-demand scan with limits, extension classification (`shared/utils/media.ts`), and `resolveFile` which turns `{ sourceId, relativePath }` back into an absolute path only when it stays inside the source.
 - `ipc/handlers/*` — channel implementations per domain; `ipc/register.ts` wires them.
 - `utils/` — atomic file helpers, hashing, safe file names, file logger.
 
@@ -79,12 +80,13 @@ Defined once in `src/shared/ipc/contracts.ts`:
 | `notes:*` (create/update/duplicate/delete/restore/purge/reorder) | `shared/schemas/notes.ts` | `Note` / void |
 | `notes:read` / `notes:save` | id / content + base hash + reason + force | content + hash, or `saved` / `conflict` |
 | `notes:search`, `notes:versions`, `notes:version-read`, `notes:version-restore` | project + query / `{ id }` | FTS hits / versions / content / save result |
-| `tasks:list/create/update/toggle/delete/duplicate/reorder/move-pending/clear-completed/summary/days` | Zod inputs in `shared/schemas/tasks.ts` | `Task` rows, counts, summary, days with tasks |
+| `tasks:list/create/update/toggle/delete/duplicate/reorder/move-pending/carry-over/clear-completed/summary/days` | Zod inputs in `shared/schemas/tasks.ts` | `Task` rows, counts, summary, days with tasks |
 | `search:global` | `shared/schemas/search.ts` | notes (FTS5 snippets), projects, tasks, bookmarks |
 | `backup:overview/create/restore/cancel-restore/choose-location/reset-location/open-folder`, `storage:change-data-directory`, `app:relaunch` + event `app:command` | `shared/schemas/backup.ts` | backup list, staged restore manifest, new data root |
 | `templates:list/save/delete/apply` | `shared/schemas/templates.ts` | templates, created `Note` |
 | `vault:status/unlock/unlock-pin/lock/activity/change-password/pin-enable/pin-disable/list/create/update/delete/reveal/copy/copy-text/export-backup/pick-backup/import-backup` + event `vault:state-changed` | Zod inputs in `shared/schemas/vault.ts` | status, typed attempt results, summaries without secrets, one secret per `reveal` |
 | `bookmarks:list/check-duplicate/create/update/refresh/delete/reorder`, `categories:list/create/update/delete` | Zod inputs in `shared/schemas/bookmarks.ts` | `Bookmark` (with `faviconUrl`), metadata result, `Category` with counts |
+| `media:list-sources/add-source/update-source/remove-source/scan/open-file/reveal-file/open-source` | Zod inputs in `shared/schemas/media.ts` (`add-source` opens a native folder/file dialog) | `MediaSource` rows with `exists`, scan result (files with group, size, mtime, thumbnail flag, `truncated`) |
 | `assets:save`, `assets:resolve` | image bytes (base64) / Markdown src | note-relative path + display URL |
 | `documents:status/import/export` | — / project + folder / note + format | Pandoc status / imported notes + warnings / output path |
 

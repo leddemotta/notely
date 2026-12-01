@@ -16,6 +16,7 @@ const EXPECTED_TABLES = [
   'tasks',
   'bookmarks',
   'categories',
+  'media_sources',
   'tags',
   'note_tags',
   'vault_entries',

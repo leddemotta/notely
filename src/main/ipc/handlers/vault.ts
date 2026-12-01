@@ -44,7 +44,8 @@ export function registerVaultHandlers(
     'INVALID_PIN',
     'PIN_DISABLED',
     'PIN_UNAVAILABLE',
-    'THROTTLED'
+    'THROTTLED',
+    'INVALID_RECOVERY_KEY'
   ])
   /** Expected unlock failures become data (translatable); anything else stays an error. */
   const attempt = (fn: () => Promise<unknown>): Promise<VaultAttemptResult> =>
@@ -69,6 +70,13 @@ export function registerVaultHandlers(
   register('vault:change-password', ({ current, next }) =>
     attempt(() => vault.changeMasterPassword(current, next))
   )
+  register('vault:recovery-create', () =>
+    guard(async () => ({ recoveryKey: await vault.createRecoveryKey() }))
+  )
+  register('vault:recover', ({ recoveryKey, newPassword }) =>
+    attempt(() => vault.recover(recoveryKey, newPassword))
+  )
+  register('vault:reset', () => guard(() => vault.reset()))
   register('vault:pin-enable', ({ pin }) => guard(() => vault.enablePin(pin)))
   register('vault:pin-disable', () => guard(() => vault.disablePin()))
   register('vault:list', () => guard(() => vault.list()))

@@ -56,6 +56,7 @@ import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
 import { useBookmarksStore } from '@/stores/bookmarks-store'
 import { useProjectsStore } from '@/stores/projects-store'
+import { GRID_VIEW_ENABLED } from '@/lib/view-mode'
 import { useUiStore } from '@/stores/ui-store'
 import { Favicon } from '@/components/shared/favicon'
 import { BookmarkDialog } from './bookmark-dialog'
@@ -69,7 +70,8 @@ export function BookmarksPage(): React.JSX.Element {
   const { bookmarks, categories, status, error, load, toggleFavorite, remove, refresh } =
     useBookmarksStore()
   const projects = useProjectsStore((state) => state.projects)
-  const view = useUiStore((state) => state.bookmarksView)
+  const savedView = useUiStore((state) => state.bookmarksView)
+  const view = GRID_VIEW_ENABLED ? savedView : 'list'
   const setView = useUiStore((state) => state.setBookmarksView)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
@@ -220,19 +222,21 @@ export function BookmarksPage(): React.JSX.Element {
           <span className="text-muted-foreground text-xs">
             {t('bookmarks.count', { count: visible.length })}
           </span>
-          <ToggleGroup
-            value={[view]}
-            onValueChange={(value) => value[0] && setView(value[0] as typeof view)}
-            variant="outline"
-            size="sm"
-          >
-            <ToggleGroupItem value="grid" aria-label={t('projects.gridView')}>
-              <LayoutGridIcon />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="list" aria-label={t('projects.listView')}>
-              <ListIcon />
-            </ToggleGroupItem>
-          </ToggleGroup>
+          {GRID_VIEW_ENABLED && (
+            <ToggleGroup
+              value={[view]}
+              onValueChange={(value) => value[0] && setView(value[0] as typeof view)}
+              variant="outline"
+              size="sm"
+            >
+              <ToggleGroupItem value="grid" aria-label={t('projects.gridView')}>
+                <LayoutGridIcon />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label={t('projects.listView')}>
+                <ListIcon />
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
         </>
       }
     >
@@ -326,13 +330,19 @@ export function BookmarksPage(): React.JSX.Element {
                   <Favicon bookmark={bookmark} size="sm" />
                   <button
                     type="button"
-                    className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
+                    className="w-48 shrink-0 truncate text-left text-sm font-medium hover:underline xl:w-60"
                     onClick={() => openUrl(bookmark.url)}
                     title={bookmark.url}
                   >
                     {bookmark.title}
                   </button>
-                  <span className="text-muted-foreground w-44 truncate text-xs">
+                  <span
+                    className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
+                    title={bookmark.description ?? undefined}
+                  >
+                    {bookmark.description || '—'}
+                  </span>
+                  <span className="text-muted-foreground w-44 shrink-0 truncate text-xs">
                     {displayHost(bookmark.url)}
                   </span>
                   {categoryName(bookmark.categoryId) && (

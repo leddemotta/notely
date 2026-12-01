@@ -22,6 +22,7 @@ Notely protects project credentials at rest and limits what a compromised render
 | Path-traversal guard helper for project/note paths | `isInsideDirectory` in `src/main/services/storage/data-paths.ts` |
 | Secure password generator (Web Crypto, rejection sampling, no `Math.random`) | `src/shared/utils/password-generator.ts` |
 | `notely-asset://` protocol serves only files inside `projects/{id}/{assets,logo,notes,originals}`; traversal segments rejected | `src/main/security/asset-protocol.ts` |
+| Media sources: only absolute local paths chosen in a native dialog are linked (`isSafeLocalPath`: no UNC/device paths); the renderer refers to files as `{ sourceId, relativePath }` and the main process re-resolves them inside the source (`isInsideDirectory`) before `shell.openPath`/`showItemInFolder`; `notely-asset://media/…` serves image extensions only; scans skip hidden folders and never follow symbolic links | `src/main/services/media/media-service.ts` |
 | Every note/folder path is resolved by `NotePaths` and checked with `isInsideDirectory`; titles become safe file names | `src/main/services/notes/note-paths.ts`, `src/main/utils/fs-names.ts` |
 | Pandoc runs through `execFile` with an argument array (never a shell); input is piped on stdin; 120 s timeout | `src/main/services/conversion/pandoc.ts` |
 | Imported HTML is sanitised (allowlist: no scripts, frames, handlers, `javascript:` URLs) before conversion; PDF rendering uses a hidden window with JavaScript disabled | `html-sanitizer.ts`, `pdf-export.ts` |
@@ -37,11 +38,14 @@ random DEK (32 bytes) ──AES-256-GCM(KEK, nonce)──► keyring.enc  { vers
 each record: meta JSON ──AES-256-GCM(DEK, nonce, AAD="<id>:meta")──► credentials.enc { kind, meta, secret }
              secret    ──AES-256-GCM(DEK, nonce, AAD="<id>:secret")─┘
 optional PIN: DEK ──AES-256-GCM(Argon2id(PIN), AAD="notely-pin-dek-v1")──► safeStorage (DPAPI) ──► pin.enc
+optional recovery key (160 random bits, Crockford Base32): DEK ──AES-256-GCM(Argon2id(key, m=19MiB, t=2), AAD="notely-recovery-dek-v1")──► keyring.enc { recovery }
 ```
 
 - One random data-encryption key (DEK) encrypts every record; the DEK is wrapped by the key derived from the master password (KEK). Changing the master password re-wraps the DEK only.
 - Random 16-byte salt, 12-byte nonces from `crypto.randomBytes`, authentication tags stored with the ciphertext, record id as additional authenticated data.
 - Device-bound PIN: a copy of the DEK is wrapped by a key derived from the PIN (Argon2id, 19 MiB) and then encrypted with Electron `safeStorage` (Windows DPAPI), so the PIN is useless outside this Windows account. After 5 wrong PINs the file is deleted and the master password is required. If `safeStorage` is unavailable, PIN unlock is not offered.
+- Recovery key (forgotten master password): a new vault immediately shows a random recovery key once (it can also be created or replaced later in Settings › Security while unlocked; a new key makes the old one stop working). A second copy of the DEK is wrapped by a key derived from it and stored in the keyring's `recovery` slot; the key itself is never stored, logged or kept in a renderer store, and is copied to the clipboard only through the auto-clearing clipboard guard. "Forgot your master password?" on the unlock screen takes the recovery key and a new master password: the DEK is unwrapped, re-wrapped by the new password, and every credential is kept. Attempts share the unlock throttling. Typing is forgiving (case, spaces, dashes, O→0, I/L→1).
+- Vault reset (last resort, no recovery key): after typing a confirmation word the vault is deleted so a new one can be created. The keyring and credentials are first written to `vault/reset-<timestamp>.notelyvault` (still encrypted), which can be restored later with the old master password. Anyone with access to the Windows account can reset the vault, but cannot read it.
 - Vault backups (`.notelyvault`) contain the keyring and credentials as stored plus the non-sensitive pointers; they open with the master password alone. Restoring verifies the password and every record before replacing anything, and removes the PIN.
 - Encryption/decryption only in the main process; records decrypted individually on demand; decrypted values are never cached in the renderer or in Zustand; lock clears all keys from memory (buffers zeroed).
 - Locking: manual (Ctrl+Shift+L), inactivity timeout, Windows session lock (`powerMonitor` `lock-screen`), suspend, optional minimize. Failed unlock attempts are throttled with exponential delay.

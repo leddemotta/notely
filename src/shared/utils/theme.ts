@@ -10,7 +10,7 @@ export function resolveTheme(mode: ThemeMode, systemPrefersDark: boolean): Resol
 
 /** Colors used by the native window frame (title bar overlay and window background). */
 export const THEME_FRAME_COLORS: Record<ResolvedTheme, { background: string; symbol: string }> = {
-  // Must match --background in src/renderer/src/styles/globals.css (converted to sRGB hex).
-  light: { background: '#ffffff', symbol: '#090b0c' },
-  dark: { background: '#090b0c', symbol: '#f9fbfb' }
+  // Must match --primary and --primary-foreground in src/renderer/src/styles/globals.css (sRGB hex).
+  light: { background: '#0069a8', symbol: '#f0f9ff' },
+  dark: { background: '#00598a', symbol: '#f0f9ff' }
 }

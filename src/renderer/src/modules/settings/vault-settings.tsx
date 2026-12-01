@@ -21,7 +21,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/shared/password-input'
 import { Spinner } from '@/components/ui/spinner'
 import { StrengthMeter } from '@/components/shared/strength-meter'
 import { useT } from '@/i18n'
@@ -91,9 +91,8 @@ function ChangeMasterForm({ onClose }: { onClose: () => void }) {
       </DialogHeader>
       <Field>
         <FieldLabel htmlFor="master-current">{t('security.currentPassword')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="master-current"
-          type="password"
           autoComplete="current-password"
           autoFocus
           value={current}
@@ -103,9 +102,8 @@ function ChangeMasterForm({ onClose }: { onClose: () => void }) {
       </Field>
       <Field>
         <FieldLabel htmlFor="master-next">{t('security.newPassword')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="master-next"
-          type="password"
           autoComplete="new-password"
           value={next}
           onChange={(event) => setNext(event.target.value)}
@@ -119,9 +117,8 @@ function ChangeMasterForm({ onClose }: { onClose: () => void }) {
       </Field>
       <Field>
         <FieldLabel htmlFor="master-confirm">{t('vault.confirmPassword')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="master-confirm"
-          type="password"
           autoComplete="new-password"
           value={confirm}
           onChange={(event) => setConfirm(event.target.value)}
@@ -194,9 +191,8 @@ function PinForm({ onClose }: { onClose: () => void }) {
       </DialogHeader>
       <Field>
         <FieldLabel htmlFor="pin-new">{t('vault.pin')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="pin-new"
-          type="password"
           inputMode="numeric"
           autoComplete="off"
           autoFocus
@@ -207,9 +203,8 @@ function PinForm({ onClose }: { onClose: () => void }) {
       </Field>
       <Field>
         <FieldLabel htmlFor="pin-confirm">{t('security.confirmPin')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="pin-confirm"
-          type="password"
           inputMode="numeric"
           autoComplete="off"
           value={confirm}
@@ -304,9 +299,8 @@ export function VaultBackupButtons({ disabled }: { disabled: boolean }): React.J
           </AlertDialogHeader>
           <Field>
             <FieldLabel htmlFor="restore-password">{t('security.backupPassword')}</FieldLabel>
-            <Input
+            <PasswordInput
               id="restore-password"
-              type="password"
               autoComplete="off"
               value={password}
               onChange={(event) => setPassword(event.target.value)}

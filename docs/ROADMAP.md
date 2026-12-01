@@ -101,3 +101,11 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate installation (silent install, packaged smoke check renders the UI, uninstall keeps user data).
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
+
+## Phase 8 — Project media ✅ (2026-12-01)
+
+- [x] Link folders and single files from anywhere on the local disk to a project (`media_sources` table, migration `0002_media_sources`; paths are referenced, never copied; backups carry the references only).
+- [x] Media tab on the project page: linked sources with label, sub-folder toggle, open/unlink; files listed on demand in sections per type (newest first) (images, videos, audio, PDFs, Office documents, design files; code, text, data and package files are not media and are skipped) with a name filter and a persisted preview-size switch (`appearance.mediaTileSize`) that changes the number of columns, plus a grid/list switch (`appearance.mediaView`) with a table view.
+- [x] Image thumbnails through `notely-asset://media/<sourceId>/…` (images only, path re-validated against the source); other types show an icon.
+- [x] Open with the default app, show in Explorer and copy path, all resolved in the main process from `{ sourceId, relativePath }`.
+- [x] Scan limits (5 000 files, depth 12, hidden and tooling folders skipped, symlinks not followed), missing-path state, English and Portuguese, unit tests (`tests/unit/media.test.ts`) and accessibility audit of the tab.

@@ -15,6 +15,8 @@ interface TasksState {
   setDay: (day: string) => Promise<void>
   load: () => Promise<void>
   loadSummary: () => Promise<void>
+  /** Brings unfinished tasks from past days to today; they stay there until completed. */
+  carryOver: () => Promise<void>
   loadDays: () => Promise<void>
   loadProject: (projectId: string) => Promise<void>
   create: (input: CreateTaskInput) => Promise<Task>
@@ -31,6 +33,15 @@ interface TasksState {
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export const useTasksStore = create<TasksState>((set, get) => {
+  /** Brings unfinished tasks from past days to today (they stay there until completed). */
+  const carryOver = async () => {
+    try {
+      await notely.tasks.carryOver({ today: todayIso() })
+    } catch {
+      // not fatal: the tasks stay on their original day
+    }
+  }
+
   /** Refreshes the current day, the summary and any loaded project lists after a mutation. */
   const refreshAll = async (projectIds: Array<string | null | undefined> = []) => {
     await Promise.all([
@@ -60,12 +71,15 @@ export const useTasksStore = create<TasksState>((set, get) => {
       const { day } = get()
       set({ loading: true, error: null })
       try {
+        if (day === todayIso()) await carryOver()
         const tasks = await notely.tasks.list({ date: day })
         if (get().day === day) set({ tasks, loading: false })
       } catch (error) {
         set({ loading: false, error: message(error) })
       }
     },
+
+    carryOver,
 
     loadSummary: async () => {
       try {
@@ -165,3 +179,34 @@ export const useTasksStore = create<TasksState>((set, get) => {
     }
   }
 })
+
+/**
+ * Notely lives in the tray for days, so watch for the calendar day changing: when it does, a view
+ * that was showing "today" follows to the new day, and unfinished tasks are carried over.
+ * Returns a disconnect function.
+ */
+export function connectDayRollover(intervalMs = 60_000): () => void {
+  let knownToday = todayIso()
+  void useTasksStore
+    .getState()
+    .carryOver()
+    .then(() => useTasksStore.getState().loadSummary())
+  const check = () => {
+    const today = todayIso()
+    if (today === knownToday) return
+    const previous = knownToday
+    knownToday = today
+    const state = useTasksStore.getState()
+    void state.carryOver().then(() => {
+      if (useTasksStore.getState().day === previous) void state.setDay(today)
+      void state.loadSummary()
+      void state.loadDays()
+    })
+  }
+  const timer = window.setInterval(check, intervalMs)
+  window.addEventListener('focus', check)
+  return () => {
+    window.clearInterval(timer)
+    window.removeEventListener('focus', check)
+  }
+}

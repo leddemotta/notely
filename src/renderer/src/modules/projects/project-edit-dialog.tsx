@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ImageIcon, Trash2Icon } from 'lucide-react'
+import { ImageIcon, PipetteIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project, ProjectStatus } from '@shared/schemas/projects'
 import { normalizeWebUrl } from '@shared/utils/url'
@@ -25,7 +25,13 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useT, type Translate } from '@/i18n'
-import { buildProjectSchema, PROJECT_COLORS, type ProjectFormValues } from '@/lib/project-form'
+import {
+  buildProjectSchema,
+  isHexColor,
+  PROJECT_COLORS,
+  type ProjectFormValues
+} from '@/lib/project-form'
+import { readableTextColor } from '@/lib/color'
 import { STATUS_KEYS } from '@/lib/project-status'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
@@ -44,6 +50,7 @@ export function ProjectFormFields({
   const color = useWatch({ control: form.control, name: 'color' })
   const status = useWatch({ control: form.control, name: 'status' })
   const { errors } = form.formState
+  const isCustom = isHexColor(color) && !PROJECT_COLORS.includes(color.toLowerCase())
   const statusItems = (Object.keys(STATUS_KEYS) as ProjectStatus[]).map((value) => ({
     value,
     label: t(STATUS_KEYS[value])
@@ -89,22 +96,64 @@ export function ProjectFormFields({
       <div className={cn('grid gap-4', showStatus && 'grid-cols-2')}>
         <Field>
           <FieldLabel>{t('project.color')}</FieldLabel>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {PROJECT_COLORS.map((option) => (
               <button
                 key={option}
                 type="button"
                 aria-label={option}
-                aria-pressed={color === option}
-                onClick={() => form.setValue('color', option, { shouldDirty: true })}
+                aria-pressed={color.toLowerCase() === option}
+                onClick={() =>
+                  form.setValue('color', option, { shouldDirty: true, shouldValidate: true })
+                }
                 className={cn(
                   'focus-visible:ring-ring size-6 rounded-full border-2 border-transparent transition-shadow outline-none focus-visible:ring-2',
-                  color === option && 'border-foreground'
+                  color.toLowerCase() === option && 'border-foreground'
                 )}
                 style={{ backgroundColor: option }}
               />
             ))}
+            {/* Custom colour: the native picker sits invisibly over the swatch. */}
+            <span
+              title={t('project.customColor')}
+              className={cn(
+                'has-[:focus-visible]:ring-ring relative flex size-6 items-center justify-center rounded-full border-2 border-transparent has-[:focus-visible]:ring-2',
+                isCustom ? 'border-foreground' : 'border-muted-foreground/60 border-dashed'
+              )}
+              style={
+                isCustom ? { backgroundColor: color, color: readableTextColor(color) } : undefined
+              }
+            >
+              <PipetteIcon className="size-3" aria-hidden />
+              <input
+                type="color"
+                aria-label={t('project.customColor')}
+                value={isHexColor(color) ? color.toLowerCase() : '#000000'}
+                onChange={(event) =>
+                  form.setValue('color', event.target.value, {
+                    shouldDirty: true,
+                    shouldValidate: true
+                  })
+                }
+                className="absolute inset-0 cursor-pointer opacity-0"
+              />
+            </span>
+            <Input
+              aria-label={t('project.colorHex')}
+              value={color}
+              maxLength={7}
+              spellCheck={false}
+              onChange={(event) =>
+                form.setValue('color', event.target.value.trim(), {
+                  shouldDirty: true,
+                  shouldValidate: true
+                })
+              }
+              aria-invalid={!!errors.color}
+              className="h-7 w-24 font-mono text-xs"
+            />
           </div>
+          <FieldError errors={[errors.color]} />
           <FieldDescription>{t('project.colorHint')}</FieldDescription>
         </Field>
         {showStatus && (

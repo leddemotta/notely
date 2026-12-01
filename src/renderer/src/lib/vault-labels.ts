@@ -40,11 +40,16 @@ export const ENVIRONMENT_VARIANT: Record<
   Environment,
   'default' | 'secondary' | 'outline' | 'destructive'
 > = {
-  production: 'destructive',
+  production: 'secondary',
   staging: 'default',
   development: 'secondary',
   testing: 'outline',
   other: 'outline'
+}
+
+/** Extra badge classes per environment: production is green (text keeps WCAG AA contrast). */
+export const ENVIRONMENT_CLASS: Partial<Record<Environment, string>> = {
+  production: 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400'
 }
 
 export function attemptErrorMessage(
@@ -65,5 +70,9 @@ export function attemptErrorMessage(
       return t('vault.pinUnavailable')
     case 'THROTTLED':
       return t('vault.throttled', { seconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) })
+    case 'INVALID_RECOVERY_KEY':
+      return retryAfterMs > 0
+        ? t('recovery.wrongKeyWait', { seconds: Math.ceil(retryAfterMs / 1000) })
+        : t('recovery.wrongKey')
   }
 }

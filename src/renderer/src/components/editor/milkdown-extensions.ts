@@ -8,16 +8,27 @@
  * compatibility notes.
  */
 import type { Ctx } from '@milkdown/kit/ctx'
+import { commandsCtx } from '@milkdown/kit/core'
 import { $command, $markSchema, $prose, $remark } from '@milkdown/kit/utils'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import { toggleMark } from '@milkdown/kit/prose/commands'
 import { InputRule, inputRules } from '@milkdown/kit/prose/inputrules'
 import { TextSelection, type Command, type EditorState } from '@milkdown/kit/prose/state'
-import type { Mark, MarkType, ParseRule } from '@milkdown/kit/prose/model'
+import type {
+  DOMOutputSpec,
+  Mark,
+  MarkType,
+  Node as ProseNode,
+  ParseRule
+} from '@milkdown/kit/prose/model'
 import {
+  bulletListSchema,
+  liftListItemCommand,
+  orderedListSchema,
   paragraphSchema,
   turnIntoTextCommand,
-  wrapInBulletListCommand
+  wrapInBulletListCommand,
+  wrapInOrderedListCommand
 } from '@milkdown/kit/preset/commonmark'
 import type { Node as MdastNode, Parent, PhrasingContent, Root, Text } from 'mdast'
 import type { Handle } from 'mdast-util-to-markdown'
@@ -218,7 +229,12 @@ export const highlightSchema = simpleMark('highlight', 'mark')
 export const superscriptSchema = simpleMark('superscript', 'sup')
 export const subscriptSchema = simpleMark('subscript', 'sub')
 
+/**
+ * Color marks keep the chosen color inline (so copied HTML keeps it) and also expose it as a CSS
+ * variable, which editor-theme.css uses to adjust lightness per theme for readable contrast.
+ */
 function colorMark(kind: 'textColor' | 'bgColor', styleProperty: 'color' | 'background-color') {
+  const variable = kind === 'textColor' ? '--notely-color' : '--notely-bg'
   return $markSchema(kind, () => ({
     attrs: { color: { default: '#000000' } },
     parseDOM: [
@@ -232,7 +248,10 @@ function colorMark(kind: 'textColor' | 'bgColor', styleProperty: 'color' | 'back
     ],
     toDOM: (mark) => [
       'span',
-      { style: `${styleProperty}:${mark.attrs.color}`, class: `notely-${kind}` },
+      {
+        style: `${styleProperty}:${mark.attrs.color};${variable}:${mark.attrs.color}`,
+        class: `notely-${kind}`
+      },
       0
     ],
     parseMarkdown: {
@@ -310,33 +329,128 @@ export const clearFormattingCommand = $command(
       tr = tr.setStoredMarks([])
     }
     dispatch?.(tr)
-    const turnIntoText = ctx.get(turnIntoTextCommand.key)
-    if (turnIntoText && view) turnIntoText()(view.state, view.dispatch, view)
+    if (view) ctx.get(commandsCtx).call(turnIntoTextCommand.key)
     return true
   }
 )
 
-/** Wraps the selection in a bullet list and marks every item as an unchecked task. */
-export const wrapInTaskListCommand = $command(
-  'WrapInTaskList',
-  (ctx) => () => (_state, dispatch, view) => {
-    const wrap = ctx.get(wrapInBulletListCommand.key)
-    if (!view) return false
-    wrap()(view.state, view.dispatch, view)
-    const next = view.state
-    const tr = next.tr
-    let changed = false
-    next.doc.nodesBetween(next.selection.from, next.selection.to, (node, pos) => {
-      if (node.type.name === 'list_item' && node.attrs.checked === null) {
-        tr.setNodeMarkup(pos, undefined, { ...node.attrs, checked: false })
-        changed = true
-      }
-      return true
+type ListKind = 'bullet' | 'ordered' | 'task'
+
+interface ListAtSelection {
+  node: ProseNode
+  pos: number
+  kind: ListKind
+}
+
+/** Innermost bullet/ordered list around the selection, and what kind of list it is. */
+function listAtSelection(state: EditorState): ListAtSelection | null {
+  const { $from } = state.selection
+  for (let depth = $from.depth; depth > 0; depth--) {
+    const node = $from.node(depth)
+    const name = node.type.name
+    if (name !== 'bullet_list' && name !== 'ordered_list') continue
+    let task = false
+    node.forEach((child) => {
+      if (child.attrs.checked !== null && child.attrs.checked !== undefined) task = true
     })
-    if (changed) dispatch?.(tr)
+    const kind: ListKind = name === 'ordered_list' ? 'ordered' : task ? 'task' : 'bullet'
+    return { node, pos: $from.before(depth), kind }
+  }
+  return null
+}
+
+/**
+ * Toolbar list buttons behave as toggles: outside a list they wrap the block in the requested
+ * list; in a list of the same kind they lift the item out of it; in a list of another kind they
+ * convert that list in place (bullet ↔ numbered ↔ checklist), keeping its items.
+ */
+function toggleList(ctx: Ctx, kind: ListKind): Command {
+  return (state, dispatch, view) => {
+    if (!view) return false
+    const commands = ctx.get(commandsCtx)
+    const list = listAtSelection(state)
+
+    if (!list) {
+      const wrapped = commands.call(
+        kind === 'ordered' ? wrapInOrderedListCommand.key : wrapInBulletListCommand.key
+      )
+      if (wrapped && kind === 'task') markTaskItems(view.state, view.dispatch)
+      return wrapped
+    }
+    if (list.kind === kind) return commands.call(liftListItemCommand.key)
+
+    const listType = state.schema.nodes[kind === 'ordered' ? 'ordered_list' : 'bullet_list']
+    if (!listType) return false
+    const tr = state.tr.setNodeMarkup(list.pos, listType, { spread: list.node.attrs.spread })
+    list.node.forEach((child, offset) => {
+      if (child.type.name !== 'list_item') return
+      tr.setNodeMarkup(list.pos + 1 + offset, undefined, {
+        ...child.attrs,
+        listType: kind === 'ordered' ? 'ordered' : 'bullet',
+        checked: kind === 'task' ? (child.attrs.checked ?? false) : null
+      })
+    })
+    dispatch?.(tr)
     return true
   }
+}
+
+/** Marks the items of the list around the selection as unchecked tasks. */
+function markTaskItems(state: EditorState, dispatch: (tr: EditorState['tr']) => void): void {
+  const list = listAtSelection(state)
+  if (!list) return
+  const tr = state.tr
+  list.node.forEach((child, offset) => {
+    if (child.type.name === 'list_item' && child.attrs.checked === null) {
+      tr.setNodeMarkup(list.pos + 1 + offset, undefined, { ...child.attrs, checked: false })
+    }
+  })
+  if (tr.docChanged) dispatch(tr)
+}
+
+export const toggleBulletListCommand = $command(
+  'ToggleBulletList',
+  (ctx) => () => toggleList(ctx, 'bullet')
 )
+export const toggleOrderedListCommand = $command(
+  'ToggleOrderedList',
+  (ctx) => () => toggleList(ctx, 'ordered')
+)
+export const toggleTaskListCommand = $command(
+  'ToggleTaskList',
+  (ctx) => () => toggleList(ctx, 'task')
+)
+
+/**
+ * Lists carry an explicit `role="list"`: Crepe wraps every item in a `div` (role none) inside the
+ * `ul`/`ol`, which screen readers and axe otherwise report as an invalid list.
+ */
+function withListRole(spec: DOMOutputSpec): DOMOutputSpec {
+  if (!Array.isArray(spec)) return spec
+  const [tag, maybeAttrs, ...rest] = spec as [string, ...unknown[]]
+  if (maybeAttrs && typeof maybeAttrs === 'object' && !Array.isArray(maybeAttrs)) {
+    return [
+      tag,
+      { ...(maybeAttrs as Record<string, unknown>), role: 'list' },
+      ...rest
+    ] as DOMOutputSpec
+  }
+  return [
+    tag,
+    { role: 'list' },
+    ...(maybeAttrs === undefined ? [] : [maybeAttrs]),
+    ...rest
+  ] as DOMOutputSpec
+}
+
+export const accessibleBulletListSchema = bulletListSchema.extendSchema((previous) => (ctx) => {
+  const base = previous(ctx)
+  return { ...base, toDOM: (node) => withListRole(base.toDOM!(node)) }
+})
+export const accessibleOrderedListSchema = orderedListSchema.extendSchema((previous) => (ctx) => {
+  const base = previous(ctx)
+  return { ...base, toDOM: (node) => withListRole(base.toDOM!(node)) }
+})
 
 /* ------------------------------------------------------------------ */
 /* Keymap and input rules                                              */
@@ -385,7 +499,11 @@ export const notelyExtensions = [
   setTextColorCommand,
   setBgColorCommand,
   clearFormattingCommand,
-  wrapInTaskListCommand,
+  toggleBulletListCommand,
+  toggleOrderedListCommand,
+  toggleTaskListCommand,
+  accessibleBulletListSchema,
+  accessibleOrderedListSchema,
   notelyKeymap,
   highlightInputRule
 ].flat()

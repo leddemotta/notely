@@ -10,16 +10,16 @@ pnpm dlx shadcn@latest init --preset b2zAY8NLPO --template react-router --monore
 
 The preset was resolved with `shadcn@4.23.1` (`init --preset b2zAY8NLPO --template vite --pointer --no-monorepo`) in a scratch project and ported to the Electron layout without a monorepo. What the preset defines:
 
-| Setting | Value |
-|---|---|
-| Style | `base-luma` (shadcn v4 "base" library → `@base-ui/react`, not Radix) |
-| Base color | `mist` |
-| CSS variables | yes, OKLCH tokens (see `src/renderer/src/styles/globals.css`) |
-| Radius | `0.625rem` with sm/md/lg/xl/2xl…4xl derived scale |
-| Fonts | `Inter Variable` (sans), `Outfit Variable` (headings) — bundled from `@fontsource-variable/*`, no network |
-| Menu style | `menuColor: default-translucent`, `menuAccent: subtle` |
-| Pointer | `cursor: pointer` on enabled buttons |
-| Extras | `tw-animate-css`, `shadcn/tailwind.css`, `cn` package for class merging |
+| Setting       | Value                                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| Style         | `base-luma` (shadcn v4 "base" library → `@base-ui/react`, not Radix)                                      |
+| Base color    | `mist`                                                                                                    |
+| CSS variables | yes, OKLCH tokens (see `src/renderer/src/styles/globals.css`)                                             |
+| Radius        | `0.625rem` with sm/md/lg/xl/2xl…4xl derived scale                                                         |
+| Fonts         | `Inter Variable` (sans), `Outfit Variable` (headings) — bundled from `@fontsource-variable/*`, no network |
+| Menu style    | `menuColor: default-translucent`, `menuAccent: subtle`                                                    |
+| Pointer       | `cursor: pointer` on enabled buttons                                                                      |
+| Extras        | `tw-animate-css`, `shadcn/tailwind.css`, `cn` package for class merging                                   |
 
 Token values in `globals.css` (`:root` and `.dark`) are copied verbatim from the preset output. Only the imports/aliases were adapted. **Do not retune colors manually**; re-run the preset and diff instead.
 
@@ -47,8 +47,8 @@ Add more with `pnpm dlx shadcn@4.23.1 add <name>`; the CLI reads `components.jso
 
 ## Layout rules
 
-- Window: frameless with native caption buttons (`titleBarOverlay`, 40 px). The top strip (sidebar header + title bar) is a drag region; interactive controls use `.app-region-no-drag`.
-- Sidebar: `collapsible="icon"`, width 16rem / 3rem collapsed. Order: main navigation → favourite projects → footer (Settings, Theme, Vault status, version).
+- Window: frameless (`titleBarStyle: 'hidden'`) with discreet integrated window controls (`TitleBar`, 36 px) inside the top of the rounded content panel so the outer `primary` frame stays a uniform 12 px border on top, right, and bottom. The top strip (sidebar header + title bar) is a drag region; interactive controls use `.app-region-no-drag`. The sidebar toggle sits next to the logo, and the search box (`SearchButton`) is in every `PageShell` header.
+- Shell & Sidebar: primary-colored outer frame (`bg-primary`) with `.app-shell-primary` scoped directly to the `variant="inset"` `collapsible="icon"` sidebar (preventing `--sidebar*` overrides from leaking into content pages), wrapping the rounded `bg-background` content panel (`SidebarInset`, `rounded-2xl`) with a uniform 12 px top/right/bottom primary border. Order: main navigation → favourite projects (logos on rounded white chips) → footer (Settings, Theme, Vault status, version).
 - Pages use `PageShell`: title (Outfit, `text-xl`), optional description, actions on the right, optional toolbar row; content area scrolls independently of the header.
 - Spacing scale: page padding `px-6 py-5`, card gap `gap-3`, row gap `gap-1.5/2`. No gradients, no decorative shadows beyond `shadow-xs`.
 - Density setting (`compact`) scales Tailwind's `--spacing`; font-size setting changes the root font size (15/16/17 px).
@@ -63,7 +63,7 @@ Add more with `pnpm dlx shadcn@4.23.1 add <name>`; the CLI reads `components.jso
 
 ## Theme
 
-`appearance.theme` ∈ light | dark | system. The renderer toggles the `dark` class on `<html>` and `color-scheme`; the main process mirrors it to `nativeTheme.themeSource` and to the window frame colors (`THEME_FRAME_COLORS`, sRGB conversions of the preset's `--background` / `--foreground`).
+`appearance.theme` ∈ light | dark | system. The renderer toggles the `dark` class on `<html>` and `color-scheme`; the main process mirrors it to `nativeTheme.themeSource` and to the window frame colors (`THEME_FRAME_COLORS`, sRGB conversions of the preset's `--primary` / `--primary-foreground` for the primary-framed shell).
 
 ## Accessibility adjustment (Phase 7)
 

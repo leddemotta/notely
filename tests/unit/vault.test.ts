@@ -7,6 +7,8 @@ import { VaultRepository } from '@main/repositories/vault-repository'
 import {
   deriveKey,
   newKdfParams,
+  newRecoveryKey,
+  normalizeRecoveryKey,
   open,
   randomKey,
   seal,
@@ -67,6 +69,22 @@ describe('vault crypto', () => {
     expect(seal(key, Buffer.from('hello'), 'aad-1').nonce).not.toBe(sealed.nonce)
   })
 
+  it('makes readable recovery keys and accepts them typed loosely', () => {
+    const key = newRecoveryKey()
+    expect(key).toHaveLength(39)
+    expect(newRecoveryKey()).not.toBe(key)
+    expect(normalizeRecoveryKey(key)).toBe(key.replace(/-/g, ''))
+    expect(normalizeRecoveryKey(` ${key.toLowerCase().replace(/-/g, ' ')} `)).toBe(
+      key.replace(/-/g, '')
+    )
+    // Look-alikes: O is read as 0, I and L as 1.
+    expect(normalizeRecoveryKey('OOOO-IIII-LLLL-0000-1111-2222-3333-4444')).toBe(
+      '00001111111100001111222233334444'
+    )
+    expect(normalizeRecoveryKey('too-short')).toBeNull()
+    expect(normalizeRecoveryKey('UUUU-UUUU-UUUU-UUUU-UUUU-UUUU-UUUU-UUUU')).toBeNull()
+  })
+
   it('throttles with an exponential delay after three failures', () => {
     expect([0, 1, 2, 3, 4, 5, 20].map(failureDelayMs)).toEqual([0, 0, 0, 1000, 2000, 4000, 60000])
   })
@@ -105,6 +123,7 @@ describe('vault service', () => {
       security: () => ({ autoLockTimeoutMinutes: 10, clipboardTimeoutSeconds: 30 }),
       masterKdf: FAST,
       pinKdf: FAST,
+      recoveryKdf: FAST,
       now: () => now
     })
 
@@ -368,6 +387,95 @@ describe('vault service', () => {
     await fs.writeFile(keyringFile, JSON.stringify(keyring))
     const tampered = build()
     await expect(tampered.init()).rejects.toMatchObject({ code: 'CORRUPTED' })
+  })
+
+  it('recovers a forgotten master password with the recovery key, keeping every credential', async () => {
+    await service.setup(PASSWORD)
+    const created = await createKey()
+    expect(service.status().recoveryKeyEnabled).toBe(false)
+    const recoveryKey = await service.createRecoveryKey()
+    expect(recoveryKey).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/)
+    expect(service.status().recoveryKeyEnabled).toBe(true)
+    const keyring = await fs.readFile(join(root, 'vault', KEYRING_FILE), 'utf8')
+    expect(keyring).not.toContain(recoveryKey)
+    expect(keyring).not.toContain(recoveryKey.replace(/-/g, ''))
+
+    service.lock()
+    const NEW_PASSWORD = 'a brand new master password'
+    await expect(service.recover('AAAA-BBBB', NEW_PASSWORD)).rejects.toMatchObject({
+      code: 'INVALID_RECOVERY_KEY'
+    })
+    await expect(
+      service.recover(
+        recoveryKey.replace(/.$/, (c) => (c === '0' ? '1' : '0')),
+        NEW_PASSWORD
+      )
+    ).rejects.toMatchObject({ code: 'INVALID_RECOVERY_KEY' })
+    await expect(service.recover(recoveryKey, 'short')).rejects.toThrow()
+
+    // Typed loosely: lower case, spaces instead of dashes.
+    await service.recover(recoveryKey.toLowerCase().replace(/-/g, ' '), NEW_PASSWORD)
+    expect(service.status()).toMatchObject({ locked: false, recoveryKeyEnabled: true })
+    expect(service.reveal(created.id)).toBe('sk_test_fictional_value')
+
+    // The old password no longer opens the vault; the new one and the recovery key do.
+    await service.flush()
+    const reopened = build()
+    await reopened.init()
+    await expect(reopened.unlock(PASSWORD)).rejects.toMatchObject({ code: 'INVALID_PASSWORD' })
+    await reopened.unlock(NEW_PASSWORD)
+    expect(reopened.reveal(created.id)).toBe('sk_test_fictional_value')
+    reopened.lock()
+    await reopened.recover(recoveryKey, PASSWORD)
+    expect(reopened.reveal(created.id)).toBe('sk_test_fictional_value')
+    reopened.dispose()
+  })
+
+  it('replaces the recovery key (the old one stops working) and refuses recovery without one', async () => {
+    await service.setup(PASSWORD)
+    await expect(service.recover('anything', 'a new master password')).rejects.toMatchObject({
+      code: 'INVALID'
+    })
+    const first = await service.createRecoveryKey()
+    const second = await service.createRecoveryKey()
+    expect(second).not.toBe(first)
+    service.lock()
+    await expect(service.recover(first, 'a new master password')).rejects.toMatchObject({
+      code: 'INVALID_RECOVERY_KEY'
+    })
+    await service.recover(second, 'a new master password')
+    expect(service.status().locked).toBe(false)
+    service.lock()
+    await expect(service.createRecoveryKey()).rejects.toMatchObject({ code: 'LOCKED' })
+  })
+
+  it('resets a locked vault, keeping an encrypted copy that restores with the old password', async () => {
+    await service.setup(PASSWORD)
+    await createKey()
+    await service.createRecoveryKey()
+    await service.enablePin('4826')
+    service.lock()
+
+    const { status, backupFile } = await service.reset()
+    expect(status).toMatchObject({
+      initialized: false,
+      locked: true,
+      pinEnabled: false,
+      recoveryKeyEnabled: false
+    })
+    const files = await fs.readdir(join(root, 'vault'))
+    expect(files).toEqual([backupFile])
+    expect(backupFile).toMatch(/^reset-\d+\.notelyvault$/)
+    const copy = await fs.readFile(join(root, 'vault', backupFile), 'utf8')
+    expect(copy).not.toContain('sk_test_fictional_value')
+    expect(copy).not.toContain('Example sandbox')
+
+    // A new vault can be created, and the old one restored if the old password is remembered.
+    await service.setup('a completely new vault password')
+    expect(service.list()).toHaveLength(0)
+    expect(await service.importBackup(JSON.parse(copy), PASSWORD)).toBe(1)
+    expect(service.list()[0]).toMatchObject({ name: 'Example sandbox' })
+    expect(service.status().recoveryKeyEnabled).toBe(true)
   })
 
   it('requires an unlocked vault to remove the PIN', async () => {

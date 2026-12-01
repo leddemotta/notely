@@ -34,6 +34,43 @@ export const MASTER_KDF_COST: KdfCost = { memoryKiB: 64 * 1024, iterations: 3, p
 /** Cheaper cost for the PIN: the PIN layer is additionally bound to the device (DPAPI). */
 export const PIN_KDF_COST: KdfCost = { memoryKiB: 19 * 1024, iterations: 2, parallelism: 1 }
 
+/** The recovery key has 160 random bits, so a moderate cost is plenty (it is not guessable). */
+export const RECOVERY_KDF_COST: KdfCost = { memoryKiB: 19 * 1024, iterations: 2, parallelism: 1 }
+
+/** Crockford Base32 (no I, L, O, U): easy to read aloud, write down and type back. */
+const RECOVERY_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+const RECOVERY_BYTES = 20
+export const RECOVERY_KEY_LENGTH = 32
+
+/** A new recovery key: 160 random bits as 32 Base32 characters in groups of four. */
+export function newRecoveryKey(): string {
+  const bytes = randomBytes(RECOVERY_BYTES)
+  let bits = 0
+  let value = 0
+  let output = ''
+  for (const byte of bytes) {
+    value = (value << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      output += RECOVERY_ALPHABET[(value >>> (bits - 5)) & 31]
+      bits -= 5
+    }
+  }
+  wipe(bytes)
+  return output.match(/.{4}/g)!.join('-')
+}
+
+/**
+ * Canonical form of a typed recovery key: case, spaces and dashes are ignored and the usual
+ * look-alikes are accepted (O→0, I/L→1). Returns null when it cannot be a recovery key.
+ */
+export function normalizeRecoveryKey(input: string): string | null {
+  const compact = input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
+  if (compact.length !== RECOVERY_KEY_LENGTH) return null
+  for (const char of compact) if (!RECOVERY_ALPHABET.includes(char)) return null
+  return compact
+}
+
 export const sealedSchema = z.object({
   nonce: z.string().min(1),
   tag: z.string().min(1),

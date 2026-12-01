@@ -150,19 +150,27 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
 
   const renderNote = (note: Note, depth: number) => {
     const isEditing = editing?.kind === 'note' && editing.id === note.id
+    const selected = selectedNoteId === note.id
     return (
       <ContextMenu key={note.id}>
         <ContextMenuTrigger
           render={<li />}
           className={cn(
-            'group flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-1 text-sm select-none',
-            selectedNoteId === note.id ? 'bg-accent font-medium' : 'hover:bg-accent/60'
+            'group flex h-8 cursor-pointer items-center gap-2 rounded-lg pr-2 text-sm transition-colors select-none',
+            selected
+              ? 'bg-accent text-accent-foreground font-medium shadow-2xs'
+              : 'hover:bg-accent/60'
           )}
-          style={{ paddingLeft: 8 + depth * 14 }}
+          style={{ paddingLeft: 10 + depth * 14 }}
           onClick={() => select(note.id)}
           onDoubleClick={() => setEditing({ kind: 'note', id: note.id })}
         >
-          <FileTextIcon className="text-muted-foreground size-3.5 shrink-0" />
+          <FileTextIcon
+            className={cn(
+              'size-3.5 shrink-0',
+              selected ? 'text-primary dark:text-sidebar-primary' : 'text-muted-foreground'
+            )}
+          />
           {isEditing ? (
             <InlineInput
               initial={note.title}
@@ -234,13 +242,14 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
     const expanded = expandedFolderIds.includes(folder.id)
     const isEditing = editing?.kind === 'folder' && editing.id === folder.id
     const children = childrenOf.get(folder.id) ?? { folders: [], notes: [] }
+    const itemCount = children.folders.length + children.notes.length
     return (
       <li key={folder.id}>
         <ContextMenu>
           <ContextMenuTrigger
             render={<div />}
-            className="hover:bg-accent/60 flex h-7 cursor-pointer items-center gap-1 rounded-md pr-1 text-sm select-none"
-            style={{ paddingLeft: 2 + depth * 14 }}
+            className="group hover:bg-accent/60 flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pr-1.5 text-sm transition-colors select-none"
+            style={{ paddingLeft: 6 + depth * 14 }}
             onClick={() => toggleFolder(folder.id)}
             onDoubleClick={() => setEditing({ kind: 'folder', id: folder.id })}
           >
@@ -250,7 +259,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
               <ChevronRightIcon className="text-muted-foreground size-3.5 shrink-0" />
             )}
             {expanded ? (
-              <FolderOpenIcon className="text-muted-foreground size-3.5 shrink-0" />
+              <FolderOpenIcon className="text-primary/80 dark:text-sidebar-primary size-3.5 shrink-0" />
             ) : (
               <FolderIcon className="text-muted-foreground size-3.5 shrink-0" />
             )}
@@ -261,7 +270,25 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
                 onCancel={() => setEditing(null)}
               />
             ) : (
-              <span className="flex-1 truncate font-medium">{folder.name}</span>
+              <>
+                <span className="flex-1 truncate font-medium">{folder.name}</span>
+                {itemCount > 0 && (
+                  <span className="text-muted-foreground px-1 text-[11px] tabular-nums group-hover:hidden">
+                    {itemCount}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={t('notes.newNote')}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    void handleCreateNote(folder.id)
+                  }}
+                  className="text-muted-foreground hover:bg-background hover:text-foreground hidden size-5 items-center justify-center rounded-md group-hover:flex"
+                >
+                  <FilePlusIcon className="size-3" />
+                </button>
+              </>
             )}
           </ContextMenuTrigger>
           <ContextMenuContent className="w-52">
@@ -320,38 +347,34 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-0.5 px-2 py-1.5">
-        <span className="text-muted-foreground flex-1 px-1 text-xs font-medium uppercase">
-          {t('notes.title')}
-        </span>
-        <IconAction
-          t={t}
-          label={t('notes.newNote')}
-          icon={<FilePlusIcon />}
+      <div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
+        <Button
+          size="sm"
+          className="flex-1 justify-start gap-1.5"
           onClick={() => void handleCreateNote(null)}
-        />
-        <IconAction
-          t={t}
-          label={t('notes.newFolder')}
-          icon={<FolderPlusIcon />}
-          onClick={() => setEditing({ kind: 'new-folder', parentId: null })}
-        />
-        <IconAction
-          t={t}
-          label={t('templates.newFromTemplate')}
-          icon={<LayoutTemplateIcon />}
-          onClick={onNewFromTemplate}
-        />
-        <IconAction t={t} label={t('notes.import')} icon={<UploadIcon />} onClick={onImport} />
-        <IconAction
-          t={t}
-          label={`${t('notes.trash')} (${deletedNotes.length})`}
-          icon={<Trash2Icon />}
-          onClick={onOpenTrash}
-        />
+        >
+          <FilePlusIcon className="size-3.5" />
+          {t('notes.newNote')}
+        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="outline"
+                size="icon-sm"
+                className="bg-background shrink-0"
+                aria-label={t('notes.newFolder')}
+                onClick={() => setEditing({ kind: 'new-folder', parentId: null })}
+              />
+            }
+          >
+            <FolderPlusIcon className="size-3.5" />
+          </TooltipTrigger>
+          <TooltipContent>{t('notes.newFolder')}</TooltipContent>
+        </Tooltip>
       </div>
-      <div className="px-2 pb-1.5">
-        <InputGroup className="h-7">
+      <div className="px-3 pb-2.5">
+        <InputGroup className="bg-background h-8">
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>
@@ -373,7 +396,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
           )}
         </InputGroup>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {isSearching ? (
           searchHits.length === 0 ? (
             <p className="text-muted-foreground px-2 py-3 text-xs">
@@ -385,8 +408,8 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
                 <li
                   key={hit.noteId}
                   className={cn(
-                    'hover:bg-accent/60 cursor-pointer rounded-md px-2 py-1.5 text-sm',
-                    selectedNoteId === hit.noteId && 'bg-accent'
+                    'hover:bg-accent/60 cursor-pointer rounded-lg px-2.5 py-2 text-sm transition-colors',
+                    selectedNoteId === hit.noteId && 'bg-accent shadow-2xs'
                   )}
                   onClick={() => select(hit.noteId)}
                 >
@@ -415,12 +438,39 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
             {root.folders.map((folder) => renderFolder(folder, 0))}
             {root.notes.map((note) => renderNote(note, 0))}
             {folders.length === 0 && notes.length === 0 && editing === null && (
-              <li className="text-muted-foreground px-2 py-3 text-xs">
+              <li className="text-muted-foreground px-2.5 py-4 text-center text-xs">
                 {t('notes.emptyDescription')}
               </li>
             )}
           </ul>
         )}
+      </div>
+
+      <div className="bg-background/60 flex items-center justify-between gap-1 border-t px-2.5 py-2">
+        <div className="flex items-center gap-0.5">
+          <IconAction
+            t={t}
+            label={t('templates.newFromTemplate')}
+            icon={<LayoutTemplateIcon />}
+            onClick={onNewFromTemplate}
+          />
+          <IconAction t={t} label={t('notes.import')} icon={<UploadIcon />} onClick={onImport} />
+        </div>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="text-muted-foreground hover:text-foreground gap-1.5"
+          aria-label={`${t('notes.trash')} (${deletedNotes.length})`}
+          onClick={onOpenTrash}
+        >
+          <Trash2Icon className="size-3.5" />
+          <span>{t('notes.trash')}</span>
+          {deletedNotes.length > 0 && (
+            <span className="bg-muted text-foreground rounded-full px-1.5 text-[10px] font-medium tabular-nums">
+              {deletedNotes.length}
+            </span>
+          )}
+        </Button>
       </div>
 
       <AlertDialog

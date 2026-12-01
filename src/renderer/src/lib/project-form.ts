@@ -12,6 +12,10 @@ export const PROJECT_COLORS = [
   '#64748b'
 ]
 
+export function isHexColor(value: string): boolean {
+  return /^#[0-9a-f]{6}$/i.test(value)
+}
+
 export function buildProjectSchema(t: Translate) {
   const optionalUrl = z
     .string()
@@ -23,7 +27,11 @@ export function buildProjectSchema(t: Translate) {
   return z.object({
     name: z.string().trim().min(1, t('project.nameRequired')).max(120, t('project.nameTooLong')),
     description: z.string().trim().max(2000),
-    color: z.string(),
+    color: z
+      .string()
+      .trim()
+      .refine(isHexColor, { message: t('project.invalidColor') })
+      .transform((value) => value.toLowerCase()),
     websiteUrl: optionalUrl,
     repositoryUrl: optionalUrl,
     status: z.enum(['active', 'paused', 'completed', 'archived'])

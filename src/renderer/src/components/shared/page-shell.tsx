@@ -29,7 +29,7 @@ export function PageShell({
       <div
         className={cn(
           'flex shrink-0 flex-col border-b',
-          compact ? 'gap-2 px-4 pt-2.5 pb-2' : 'gap-3 px-6 pt-5 pb-4'
+          compact ? 'gap-2 px-4 pt-2 pb-2' : 'gap-3 px-6 pt-4 pb-4'
         )}
       >
         <div className="flex items-start justify-between gap-4">

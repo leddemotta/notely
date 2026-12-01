@@ -2,7 +2,6 @@ import { BrowserWindow, nativeTheme, screen, type Rectangle } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { is } from '@electron-toolkit/utils'
-import { TITLE_BAR_HEIGHT } from '@shared/constants/app'
 import type { IpcEventChannel, IpcEventPayload } from '@shared/ipc/contracts'
 import type { AppSettings } from '@shared/schemas/settings'
 import { resolveTheme, THEME_FRAME_COLORS, type ResolvedTheme } from '@shared/utils/theme'
@@ -57,11 +56,6 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     backgroundColor: frame.background,
     icon,
     titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: frame.background,
-      symbolColor: frame.symbol,
-      height: TITLE_BAR_HEIGHT
-    },
     webPreferences: {
       preload: options.preloadPath,
       sandbox: true,
@@ -126,11 +120,6 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
     const resolved = currentResolvedTheme(options.settings.current)
     const colors = THEME_FRAME_COLORS[resolved]
     window.setBackgroundColor(colors.background)
-    window.setTitleBarOverlay({
-      color: colors.background,
-      symbolColor: colors.symbol,
-      height: TITLE_BAR_HEIGHT
-    })
   }
   const unsubscribeSettings = options.settings.subscribe((next, previous) => {
     if (next.appearance.theme !== previous.appearance.theme) {

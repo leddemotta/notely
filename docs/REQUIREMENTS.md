@@ -26,10 +26,10 @@ Condensed from the product specification. Items are tracked phase by phase in [R
 ## Functional requirements by module
 
 ### Daily Tasks
-Create (title only is enough), edit, delete, duplicate, complete/uncomplete with strikethrough, drag-and-drop reorder, optional project link, tasks created from note text, optional priority, scheduled date, filters (project, status), search, pending/completed views, clear completed with confirmation, move pending tasks to another day, history, daily progress.
+Create (title only is enough), edit, delete, duplicate, complete/uncomplete with strikethrough, drag-and-drop reorder, optional project link, tasks created from note text, optional priority, scheduled date, filters (project, status), search, pending/completed views, clear completed with confirmation, move pending tasks to another day, unfinished tasks from past days carried over to today automatically (on opening Today, at startup and when the day changes) until completed, history, daily progress.
 
 ### Projects
-Fields: name (required), description, logo, website, repository, color, status (Active/Paused/Completed/Archived), favourite. Create, edit, delete with confirmation, archive, favourite, logo upload, open website/repository externally, search, filter, list/grid views, quick access to favourites. Sections: Overview, Notes, Tasks, Bookmarks; credentials linked from the vault without duplication.
+Fields: name (required), description, logo, website, repository, color, status (Active/Paused/Completed/Archived), favourite. Create, edit, delete with confirmation, archive, favourite, logo upload, open website/repository externally, search, filter, list view (grid view kept but switched off), quick access to favourites. A project opens on its Notes, below an About band (website and repository shown only when set). Sections: Notes, Tasks, Bookmarks, Media (folders and files anywhere on the computer linked by path, listed on demand and grouped by type: images, videos, audio, PDFs, Office documents and design files only, with thumbnails for images, open/show in folder/copy path), Credentials (vault entries assigned to the project, linked without duplication).
 
 ### Notes
 Unlimited notes and sub-folders per project stored as real Markdown files. Create, edit, rename, delete, duplicate, favourite, pin, folders, move, reorder, search title and content, import/export, autosave, version history and restore, templates, external change detection without overwriting, restore deleted notes when possible. SQLite stores metadata, relationships and indexes only.
@@ -41,7 +41,7 @@ Three modes over one document (visual, source, split). Full formatting list (hea
 Local only. Import MD/DOCX/TXT/HTML; export MD/DOCX/TXT/HTML/PDF via Pandoc with `reference.docx`; keep the original imported file; report formatting loss; no shell interpolation.
 
 ### Bookmarks
-Add by URL with automatic title/favicon/description (fetch + Cheerio, no JavaScript execution, SSRF protections, size/timeout limits, redirect control), manual edit, custom and default categories, favourites, search, filters, reorder, duplicate detection, list/grid, open externally, local favicon cache.
+Add by URL with automatic title/favicon/description (fetch + Cheerio, no JavaScript execution, SSRF protections, size/timeout limits, redirect control), manual edit, custom and default categories, favourites, search, filters, reorder, duplicate detection, list view (grid kept but switched off), open externally, local favicon cache.
 
 ### API Keys and Passwords
 Encrypted records with the documented fields, types, environments and identifier types. Search, filters, temporary reveal with auto-hide, copy with clipboard clearing after 30 s (without overwriting newer clipboard content), multi-line and PEM values, expiry display, secure password generator (CSPRNG, configurable classes, ambiguous exclusion).

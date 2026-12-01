@@ -9,7 +9,8 @@
   --crepe-color-surface-low: var(--muted);
   --crepe-color-on-surface: var(--foreground);
   --crepe-color-on-surface-variant: var(--muted-foreground);
-  --crepe-color-outline: var(--border);
+  /* Crepe paints icons (selection toolbar, list bullets, block handles) with "outline". */
+  --crepe-color-outline: var(--muted-foreground);
   --crepe-color-primary: var(--primary);
   --crepe-color-secondary: var(--secondary);
   --crepe-color-on-secondary: var(--secondary-foreground);
@@ -29,9 +30,48 @@
   --crepe-shadow-1: 0 1px 3px 1px rgb(0 0 0 / 0.12), 0 1px 2px 0 rgb(0 0 0 / 0.2);
   --crepe-shadow-2: 0 2px 6px 2px rgb(0 0 0 / 0.12), 0 1px 2px 0 rgb(0 0 0 / 0.2);
 
+  /* Light theme: darker red so inline code passes AA on the muted chip. */
+  --crepe-color-inline-code: oklch(from var(--destructive) min(l, 0.5) c h);
+
+  /* Syntax colors (code blocks and source editor), AA on the background and muted surfaces. */
+  --code-keyword: oklch(0.47 0.2 305);
+  --code-string: oklch(0.47 0.13 150);
+  --code-number: oklch(0.5 0.14 55);
+  --code-function: oklch(0.47 0.15 255);
+  --code-type: oklch(0.48 0.1 200);
+  --code-property: oklch(0.48 0.13 20);
+
   min-height: 100%;
   background: transparent;
   color: var(--foreground);
+}
+
+.dark .milkdown {
+  --crepe-color-inline-code: oklch(from var(--destructive) max(l, 0.72) c h);
+  --code-keyword: oklch(0.78 0.13 305);
+  --code-string: oklch(0.8 0.13 150);
+  --code-number: oklch(0.8 0.12 65);
+  --code-function: oklch(0.78 0.12 250);
+  --code-type: oklch(0.8 0.1 200);
+  --code-property: oklch(0.78 0.11 20);
+}
+
+/* Source editor sits outside .milkdown and uses the same syntax colors. */
+.notely-source {
+  --code-keyword: oklch(0.47 0.2 305);
+  --code-string: oklch(0.47 0.13 150);
+  --code-number: oklch(0.5 0.14 55);
+  --code-function: oklch(0.47 0.15 255);
+  --code-type: oklch(0.48 0.1 200);
+  --code-property: oklch(0.48 0.13 20);
+}
+.dark .notely-source {
+  --code-keyword: oklch(0.78 0.13 305);
+  --code-string: oklch(0.8 0.13 150);
+  --code-number: oklch(0.8 0.12 65);
+  --code-function: oklch(0.78 0.12 250);
+  --code-type: oklch(0.8 0.1 200);
+  --code-property: oklch(0.78 0.11 20);
 }
 
 .milkdown .ProseMirror {
@@ -41,6 +81,12 @@
   line-height: var(--notely-editor-line-height, 1.6);
   outline: none;
   user-select: text;
+}
+
+/* Selected text uses the primary color (with its foreground so the text stays readable). */
+.milkdown .ProseMirror ::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
 }
 
 .milkdown .ProseMirror h1,
@@ -60,12 +106,59 @@
   padding: 0 0.1em;
 }
 
+/* Dark: the highlight is toned down so light text keeps AA contrast. */
+.dark .milkdown .ProseMirror mark,
+.dark .milkdown .ProseMirror .notely-highlight {
+  background: color-mix(in oklch, #facc15 35%, transparent);
+}
+
+/* Text colors: the stored color with its lightness capped (light) or raised (dark) for AA. */
+.milkdown .ProseMirror .notely-textColor {
+  color: oklch(from var(--notely-color) min(l, 0.5) c h) !important;
+}
+.dark .milkdown .ProseMirror .notely-textColor {
+  color: oklch(from var(--notely-color) max(l, 0.76) c h) !important;
+}
+/* Background colors are pastel: kept as-is in light, turned into deep tints in dark. */
+.milkdown .ProseMirror .notely-bgColor {
+  border-radius: 2px;
+}
+.dark .milkdown .ProseMirror .notely-bgColor {
+  background-color: oklch(from var(--notely-bg) 0.36 calc(c * 2.5) h) !important;
+}
+
+.milkdown .ProseMirror blockquote::before {
+  background: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+}
+
+/* Horizontal rule (separator) in the primary color; stronger when selected. */
+.milkdown .ProseMirror hr {
+  background-color: var(--primary);
+}
+.dark .milkdown .ProseMirror hr {
+  background-color: var(--sidebar-primary);
+}
+.milkdown .ProseMirror hr.ProseMirror-selectednode {
+  background-color: var(--primary);
+  outline: 2px solid color-mix(in oklch, var(--primary) 35%, transparent);
+  outline-offset: 2px;
+}
+
+.milkdown .milkdown-code-block {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
 .milkdown .ProseMirror .notely-underline {
   text-decoration: underline;
 }
 
 .milkdown .ProseMirror a {
   color: var(--primary);
+}
+.dark .milkdown .ProseMirror a {
+  color: var(--sidebar-primary);
 }
 
 .milkdown .ProseMirror img {
@@ -104,7 +197,10 @@
 }
 .notely-source .cm-selectionBackground,
 .notely-source .cm-editor ::selection {
-  background: color-mix(in oklch, var(--primary) 25%, transparent) !important;
+  background: var(--primary) !important;
+}
+.notely-source .cm-content ::selection {
+  color: var(--primary-foreground);
 }
 .notely-source .cm-cursor {
   border-left-color: var(--foreground);
@@ -134,4 +230,13 @@
   background: var(--popover);
   color: var(--popover-foreground);
   border: 1px solid var(--border);
+}
+
+/*
+ * Hide the left block handle (the "+" add button and the drag grip). The BlockEdit feature stays
+ * enabled because it also powers the "/" slash menu (including "Create task").
+ * Remove this rule to bring the handle back.
+ */
+.milkdown .milkdown-block-handle {
+  display: none !important;
 }

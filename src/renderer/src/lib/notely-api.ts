@@ -113,13 +113,19 @@ function createFallbackApi(): NotelyApi {
         locked: true,
         pinEnabled: false,
         pinAvailable: false,
-        retryAfterMs: 0
+        retryAfterMs: 0,
+        recoveryKeyEnabled: false
       }),
       activity: async () => undefined,
       onStateChanged: () => () => undefined
     },
     bookmarks: { ...unavailable<NotelyApi['bookmarks']>('bookmarks'), list: async () => [] },
     categories: { ...unavailable<NotelyApi['categories']>('categories'), list: async () => [] },
+    media: {
+      ...unavailable<NotelyApi['media']>('media'),
+      listSources: async () => [],
+      scan: async () => ({ sources: [], files: [], truncated: false, scannedAt: Date.now() })
+    },
     assets: unavailable<NotelyApi['assets']>('assets'),
     documents: {
       ...unavailable<NotelyApi['documents']>('documents'),

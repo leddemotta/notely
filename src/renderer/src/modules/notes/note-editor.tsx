@@ -32,6 +32,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
@@ -350,7 +351,14 @@ export function NoteEditor({ note }: NoteEditorProps) {
   }
 
   const slashLabels = useMemo(
-    () => ({ group: t('editor.slashGroup'), createTask: t('editor.createTask') }),
+    () => ({
+      group: t('editor.slashGroup'),
+      createTask: t('editor.createTask'),
+      content: t('editor.content'),
+      codeBlock: t('editor.codeBlock'),
+      addRow: t('editor.addRow'),
+      addColumn: t('editor.addColumn')
+    }),
     [t]
   )
 
@@ -390,7 +398,7 @@ export function NoteEditor({ note }: NoteEditorProps) {
       uploadImage={uploadImage}
       resolveImage={resolveImage}
       onCreateTask={createTask}
-      slashMenuLabels={slashLabels}
+      labels={slashLabels}
     />
   )
   const source = (
@@ -398,6 +406,7 @@ export function NoteEditor({ note }: NoteEditorProps) {
       ref={sourceRef}
       value={sourceValue}
       onChange={(value) => onContentChange(value, 'source')}
+      label={t('editor.source')}
       lineNumbers={editorSettings.showLineNumbers}
       wordWrap={editorSettings.wordWrap}
       onSave={() => void save('manual', true)}
@@ -416,9 +425,9 @@ export function NoteEditor({ note }: NoteEditorProps) {
         className="hidden"
         onChange={(event) => void onImagePicked(event)}
       />
-      <div className="flex items-center gap-1 border-b px-2 py-1">
+      <div className="bg-background flex items-center gap-1.5 border-b px-4 py-2">
         <h2
-          className="font-heading min-w-0 flex-1 truncate px-1 text-sm font-semibold"
+          className="font-heading min-w-0 flex-1 truncate text-sm font-semibold"
           title={note.filePath}
         >
           {note.title}
@@ -516,22 +525,24 @@ export function NoteEditor({ note }: NoteEditorProps) {
               {t('notes.openFolder')}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>{t('notes.export')}</DropdownMenuLabel>
-            {EXPORT_FORMATS.map((format) => (
-              <DropdownMenuItem
-                key={format}
-                disabled={!exportFormats.includes(format)}
-                onClick={() => void exportAs(format)}
-              >
-                <DownloadIcon />
-                {t('notes.exportAs', { format: format.toUpperCase() })}
-              </DropdownMenuItem>
-            ))}
-            {exportFormats.length <= 2 && (
-              <p className="text-muted-foreground px-2 py-1.5 text-xs">
-                {t('notes.pandocMissing')}
-              </p>
-            )}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t('notes.export')}</DropdownMenuLabel>
+              {EXPORT_FORMATS.map((format) => (
+                <DropdownMenuItem
+                  key={format}
+                  disabled={!exportFormats.includes(format)}
+                  onClick={() => void exportAs(format)}
+                >
+                  <DownloadIcon />
+                  {t('notes.exportAs', { format: format.toUpperCase() })}
+                </DropdownMenuItem>
+              ))}
+              {exportFormats.length <= 2 && (
+                <p className="text-muted-foreground px-2 py-1.5 text-xs">
+                  {t('notes.pandocMissing')}
+                </p>
+              )}
+            </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

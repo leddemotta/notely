@@ -117,6 +117,30 @@ describe('task service', () => {
     expect(tasks.list({ date: TODAY, limit: 10 })).toHaveLength(0)
   })
 
+  it('carries unfinished tasks from past days over to today, oldest first', () => {
+    const today = tasks.create({ title: 'Today', scheduledDate: TODAY })
+    const older = tasks.create({ title: 'Older', scheduledDate: '2026-11-20' })
+    const yesterday = tasks.create({ title: 'Yesterday', scheduledDate: '2026-11-28' })
+    const done = tasks.create({ title: 'Done yesterday', scheduledDate: '2026-11-28' })
+    tasks.toggle(done.id)
+    const future = tasks.create({ title: 'Tomorrow', scheduledDate: TOMORROW })
+
+    expect(tasks.carryOver(TODAY)).toBe(2)
+    expect(tasks.list({ date: TODAY, limit: 10 }).map((task) => task.title)).toEqual([
+      'Today',
+      'Older',
+      'Yesterday'
+    ])
+    expect(tasks.get(today.id).scheduledDate).toBe(TODAY)
+    expect(tasks.get(older.id).status).toBe('pending')
+    expect(tasks.get(yesterday.id).scheduledDate).toBe(TODAY)
+    // Completed tasks stay on their day (history) and future tasks are untouched.
+    expect(tasks.get(done.id).scheduledDate).toBe('2026-11-28')
+    expect(tasks.get(future.id).scheduledDate).toBe(TOMORROW)
+    expect(tasks.summary(TODAY).overdue).toBe(0)
+    expect(tasks.carryOver(TODAY)).toBe(0)
+  })
+
   it('summarises today and overdue tasks and lists days with tasks', () => {
     tasks.create({ title: 'Old', scheduledDate: '2026-11-20' })
     tasks.create({ title: 'Now', scheduledDate: TODAY })

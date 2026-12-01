@@ -27,6 +27,7 @@ export function registerTaskHandlers(register: RegisterFn, services: { tasks: Ta
   register('tasks:move-pending', ({ from, to }) => ({
     count: services.tasks.movePending(from, to)
   }))
+  register('tasks:carry-over', ({ today }) => ({ count: services.tasks.carryOver(today) }))
   register('tasks:clear-completed', ({ date }) => ({ count: services.tasks.clearCompleted(date) }))
   register('tasks:summary', ({ today }) => services.tasks.summary(today))
   register('tasks:days', ({ today }) => ({

@@ -1,12 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { Crepe } from '@milkdown/crepe'
 import type { Ctx } from '@milkdown/kit/ctx'
-import { editorViewCtx } from '@milkdown/kit/core'
+import { editorViewCtx, editorViewOptionsCtx } from '@milkdown/kit/core'
 import { callCommand, replaceAll } from '@milkdown/kit/utils'
 import { insertImageCommand } from '@milkdown/kit/preset/commonmark'
 import type { $Command } from '@milkdown/kit/utils'
 import '@milkdown/crepe/theme/common/style.css'
 import './editor-theme.css'
+import { codeBlockTheme } from './code-theme'
 import { notelyExtensions } from './milkdown-extensions'
 
 export interface CrepeEditorHandle {
@@ -36,7 +37,44 @@ export interface CrepeEditorProps {
   resolveImage: (src: string) => Promise<string>
   /** Called from the slash menu "Create task" entry with the selected/block text. */
   onCreateTask?: (text: string) => void
-  slashMenuLabels: { group: string; createTask: string }
+  labels: CrepeEditorLabels
+}
+
+export interface CrepeEditorLabels {
+  /** Slash menu group and its "Create task" entry. */
+  group: string
+  createTask: string
+  /** Accessible names: the document, code blocks and the table "+" buttons. */
+  content: string
+  codeBlock: string
+  addRow: string
+  addColumn: string
+}
+
+/**
+ * Crepe renders a few widgets without accessible names or with list markup that screen readers
+ * misread (each list item is wrapped in a `div` inside the `ul`). Fix them up as they appear.
+ */
+function labelCrepeWidgets(root: HTMLElement, labels: CrepeEditorLabels): () => void {
+  const apply = () => {
+    root.querySelectorAll<HTMLElement>('.milkdown-list-item-block').forEach((block) => {
+      if (block.getAttribute('role') !== 'none') block.setAttribute('role', 'none')
+    })
+    root
+      .querySelectorAll<HTMLElement>('[data-role="x-line-drag-handle"] .add-button')
+      .forEach((button) => {
+        if (!button.getAttribute('aria-label')) button.setAttribute('aria-label', labels.addRow)
+      })
+    root
+      .querySelectorAll<HTMLElement>('[data-role="y-line-drag-handle"] .add-button')
+      .forEach((button) => {
+        if (!button.getAttribute('aria-label')) button.setAttribute('aria-label', labels.addColumn)
+      })
+  }
+  apply()
+  const observer = new MutationObserver(apply)
+  observer.observe(root, { childList: true, subtree: true })
+  return () => observer.disconnect()
 }
 
 const TASK_ICON =
@@ -64,7 +102,7 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
     uploadImage,
     resolveImage,
     onCreateTask,
-    slashMenuLabels
+    labels
   },
   ref
 ) {
@@ -88,6 +126,7 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
       },
       featureConfigs: {
         [Crepe.Feature.Placeholder]: { text: placeholder ?? '', mode: 'doc' },
+        [Crepe.Feature.CodeMirror]: { theme: codeBlockTheme(labels.codeBlock) },
         [Crepe.Feature.ImageBlock]: {
           onUpload: (file) => latest.current.uploadImage(file),
           blockOnUpload: (file) => latest.current.uploadImage(file),
@@ -96,8 +135,8 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
         },
         [Crepe.Feature.BlockEdit]: {
           buildMenu: (builder) => {
-            builder.addGroup('notely', slashMenuLabels.group).addItem('create-task', {
-              label: slashMenuLabels.createTask,
+            builder.addGroup('notely', labels.group).addItem('create-task', {
+              label: labels.createTask,
               icon: TASK_ICON,
               onRun: (ctx) => latest.current.onCreateTask?.(selectionText(ctx))
             })
@@ -106,6 +145,20 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
       }
     })
     crepe.editor.use(notelyExtensions)
+    crepe.editor.config((ctx) => {
+      ctx.update(editorViewOptionsCtx, (previous) => {
+        const base = previous.attributes
+        return {
+          ...previous,
+          attributes: (state) => ({
+            ...(typeof base === 'function' ? base(state) : base),
+            'aria-label': labels.content,
+            'aria-multiline': 'true'
+          })
+        }
+      })
+    })
+    const stopLabelling = labelCrepeWidgets(root, labels)
     crepe.on((listener) => {
       listener.markdownUpdated((_ctx, markdown, previous) => {
         if (markdown !== previous) latest.current.onChange(markdown)
@@ -120,6 +173,7 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
     })
     return () => {
       disposed = true
+      stopLabelling()
       readyRef.current = false
       crepeRef.current = null
       void crepe.destroy()

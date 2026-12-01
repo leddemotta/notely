@@ -69,13 +69,14 @@ test('main screens have no serious accessibility violations', async () => {
     ['tasks', () => page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()],
     ['projects', () => page.getByRole('link', { name: 'Projects', exact: true }).first().click()],
     [
-      'project-overview',
+      'project-notes',
       async () => {
         await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
         await page.getByText('A11y Project').first().click()
       }
     ],
-    ['project-notes', () => page.getByRole('tab', { name: /Notes/ }).click()],
+    ['project-media', () => page.getByRole('tab', { name: /Media/ }).click()],
+    ['project-credentials', () => page.getByRole('tab', { name: /Credentials/ }).click()],
     ['bookmarks', () => page.getByRole('link', { name: 'Bookmarks', exact: true }).first().click()],
     [
       'vault-setup',
@@ -113,6 +114,83 @@ test('main screens have no serious accessibility violations', async () => {
       violations.push(...(await audit(`${theme}/${name}`)))
       if (name === 'command-palette') await page.keyboard.press('Escape')
     }
+  }
+  if (violations.length > 0) console.log(violations.join('\n'))
+  expect(violations).toEqual([])
+})
+
+/** A note using every editor element, so their styles are audited in both themes. */
+const RICH_NOTE = `# Heading 1
+
+## Heading 2
+
+Text with **bold**, *italic*, <u>underline</u>, ~~strike~~, <mark>highlight</mark>, x<sup>2</sup>, H<sub>2</sub>O, \`inline code\` and a [link](https://example.com).
+
+Colors: <span style="color:#dc2626">red</span> <span style="color:#ea580c">orange</span> <span style="color:#ca8a04">yellow</span> <span style="color:#16a34a">green</span> <span style="color:#0284c7">blue</span> <span style="color:#7c3aed">violet</span> <span style="color:#db2777">pink</span> <span style="color:#64748b">slate</span>
+
+Backgrounds: <span style="background-color:#fee2e2">red</span> <span style="background-color:#ffedd5">orange</span> <span style="background-color:#fef9c3">yellow</span> <span style="background-color:#dcfce7">green</span> <span style="background-color:#e0f2fe">blue</span> <span style="background-color:#ede9fe">violet</span> <span style="background-color:#fce7f3">pink</span> <span style="background-color:#e2e8f0">slate</span>
+
+- Bullet
+  - Nested
+
+1. First
+2. Second
+
+- [ ] Open task
+- [x] Done task
+
+> Quote
+
+\`\`\`ts
+const answer: number = 42 // comment
+\`\`\`
+
+| Name | Value |
+| ---- | ----- |
+| A    | 1     |
+
+---
+
+End.
+`
+
+test('a note with every editor element has no serious accessibility violations', async () => {
+  test.setTimeout(60_000)
+  const url = await page.evaluate(async (content) => {
+    const api = (
+      window as unknown as {
+        notely: {
+          projects: { create: (input: unknown) => Promise<{ id: string }> }
+          notes: { create: (input: unknown) => Promise<{ id: string }> }
+        }
+      }
+    ).notely
+    const project = await api.projects.create({ name: 'Rich note' })
+    const note = await api.notes.create({ projectId: project.id, title: 'Rich', content })
+    return `/projects/${project.id}/notes?note=${note.id}`
+  }, RICH_NOTE)
+  // Reload so the stores pick up the project created through the API.
+  await page.evaluate((target) => (window.location.hash = `#${target}`), url)
+  await page.reload()
+  const editor = page.locator('.milkdown .ProseMirror.editor')
+  await editor.getByText('End.').waitFor()
+
+  const violations: string[] = []
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(
+      (mode) =>
+        (
+          window as unknown as {
+            notely: { settings: { update: (patch: unknown) => Promise<unknown> } }
+          }
+        ).notely.settings.update({ appearance: { theme: mode } }),
+      theme
+    )
+    // Select a word so the floating formatting toolbar is audited too.
+    await editor.getByText('End.').dblclick()
+    await page.locator('.milkdown-toolbar').waitFor()
+    violations.push(...(await audit(`${theme}/rich-note`)))
+    await page.screenshot({ path: `test-results/rich-note-${theme}.png`, fullPage: true })
   }
   if (violations.length > 0) console.log(violations.join('\n'))
   expect(violations).toEqual([])

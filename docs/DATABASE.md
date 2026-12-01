@@ -16,6 +16,7 @@ The database holds **metadata, relationships and indexes**. Note content lives i
 | `tasks` | Daily tasks | `scheduled_date` as `YYYY-MM-DD`, priority low/medium/high or null, status pending/completed, optional `project_id`/`note_id` |
 | `categories` | Bookmark categories | 15 defaults seeded idempotently (`is_default = 1`) |
 | `bookmarks` | Links | `favicon_path` relative to `bookmarks/favicons` |
+| `media_sources` | Folders/files anywhere on disk linked to a project (Media tab) | absolute `path` (unique per project), optional `label`, `kind` folder/file, `recursive`; cascade on project delete; migration `0002_media_sources`. Files are never copied or indexed |
 | `vault_entries` | **Non-sensitive pointer** to an encrypted record | id, kind (api_key/password), project link, timestamps. Names/secrets are only in `vault/credentials.enc` |
 | `settings` | Internal key/value state (JSON values) | user preferences are in `settings/settings.json` |
 | `activity_log` | Audit trail of non-sensitive actions | never stores credential data |

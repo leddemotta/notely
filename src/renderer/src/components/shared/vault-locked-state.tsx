@@ -1,10 +1,17 @@
 import { useState } from 'react'
-import { InfoIcon, LockKeyholeIcon, ShieldPlusIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  InfoIcon,
+  KeyRoundIcon,
+  LockKeyholeIcon,
+  ShieldPlusIcon,
+  TriangleAlertIcon
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { MASTER_PASSWORD_MIN_LENGTH } from '@shared/schemas/vault'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/shared/password-input'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useT } from '@/i18n'
@@ -29,7 +36,23 @@ export function VaultLockedState({ moduleName }: VaultLockedStateProps): React.J
       </div>
     )
   }
-  return initialized ? <UnlockForm moduleName={moduleName} /> : <SetupForm />
+  return initialized ? <LockedView moduleName={moduleName} /> : <SetupForm />
+}
+
+/** Unlock, or (forgotten master password) recover with the recovery key, or erase the vault. */
+function LockedView({ moduleName }: VaultLockedStateProps) {
+  const recoveryKeyEnabled = useVaultStore((state) => state.status.recoveryKeyEnabled)
+  const [view, setView] = useState<'unlock' | 'recover' | 'reset'>('unlock')
+  if (view === 'recover' && recoveryKeyEnabled) {
+    return <RecoverForm onBack={() => setView('unlock')} onNoKey={() => setView('reset')} />
+  }
+  if (view !== 'unlock') return <ResetForm onBack={() => setView('unlock')} />
+  return (
+    <UnlockForm
+      moduleName={moduleName}
+      onForgot={() => setView(recoveryKeyEnabled ? 'recover' : 'reset')}
+    />
+  )
 }
 
 function Card({
@@ -48,7 +71,7 @@ function Card({
   )
 }
 
-function UnlockForm({ moduleName }: VaultLockedStateProps) {
+function UnlockForm({ moduleName, onForgot }: VaultLockedStateProps & { onForgot: () => void }) {
   const t = useT()
   const status = useVaultStore((state) => state.status)
   const unlock = useVaultStore((state) => state.unlock)
@@ -109,10 +132,9 @@ function UnlockForm({ moduleName }: VaultLockedStateProps) {
         <FieldLabel htmlFor="vault-secret">
           {effectiveMode === 'pin' ? t('vault.pin') : t('vault.masterPassword')}
         </FieldLabel>
-        <Input
+        <PasswordInput
           id="vault-secret"
           key={effectiveMode}
-          type="password"
           inputMode={effectiveMode === 'pin' ? 'numeric' : undefined}
           autoComplete="off"
           value={value}
@@ -125,6 +147,9 @@ function UnlockForm({ moduleName }: VaultLockedStateProps) {
       <Button type="submit" className="mt-4 w-full" disabled={pending || value.length === 0}>
         {pending && <Spinner />}
         {pending ? t('vault.unlocking') : t('vault.unlock')}
+      </Button>
+      <Button type="button" variant="link" size="sm" className="mt-1 w-full" onClick={onForgot}>
+        {t('recovery.forgot')}
       </Button>
       <div className="bg-muted/60 text-muted-foreground mt-5 flex gap-2 rounded-md p-3 text-xs">
         <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
@@ -171,9 +196,8 @@ function SetupForm() {
       <p className="text-muted-foreground mt-1 text-sm">{t('vault.setupDescription')}</p>
       <Field className="mt-5">
         <FieldLabel htmlFor="vault-new-password">{t('vault.masterPassword')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="vault-new-password"
-          type="password"
           autoComplete="new-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -189,9 +213,8 @@ function SetupForm() {
       </Field>
       <Field className="mt-3">
         <FieldLabel htmlFor="vault-confirm-password">{t('vault.confirmPassword')}</FieldLabel>
-        <Input
+        <PasswordInput
           id="vault-confirm-password"
-          type="password"
           autoComplete="new-password"
           value={confirm}
           onChange={(event) => setConfirm(event.target.value)}
@@ -208,6 +231,165 @@ function SetupForm() {
       <Button type="submit" className="mt-4 w-full" disabled={!canSubmit}>
         {pending && <Spinner />}
         {t('vault.create')}
+      </Button>
+    </Card>
+  )
+}
+
+function RecoverForm({ onBack, onNoKey }: { onBack: () => void; onNoKey: () => void }) {
+  const t = useT()
+  const recover = useVaultStore((state) => state.recover)
+  const [recoveryKey, setRecoveryKey] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const tooShort = password.length > 0 && password.length < MASTER_PASSWORD_MIN_LENGTH
+  const mismatch = confirm.length > 0 && confirm !== password
+  const canSubmit =
+    recoveryKey.trim().length > 0 &&
+    password.length >= MASTER_PASSWORD_MIN_LENGTH &&
+    confirm === password &&
+    !pending
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!canSubmit) return
+    setPending(true)
+    setError(null)
+    try {
+      const result = await recover(recoveryKey, password)
+      if (result.error) {
+        setError(attemptErrorMessage(t, result.error, result.status.retryAfterMs))
+      } else {
+        setRecoveryKey('')
+        setPassword('')
+        setConfirm('')
+        toast.success(t('recovery.recovered'))
+      }
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t('vault.unlockFailed'))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Card onSubmit={(event) => void submit(event)}>
+      <div className="bg-muted mb-4 flex size-10 items-center justify-center rounded-lg">
+        <KeyRoundIcon className="size-5" />
+      </div>
+      <h2 className="font-heading text-lg font-semibold">{t('recovery.title')}</h2>
+      <p className="text-muted-foreground mt-1 text-sm">{t('recovery.description')}</p>
+      <Field className="mt-4">
+        <FieldLabel htmlFor="recovery-key">{t('recovery.keyLabel')}</FieldLabel>
+        <PasswordInput
+          id="recovery-key"
+          autoComplete="off"
+          autoFocus
+          value={recoveryKey}
+          onChange={(event) => setRecoveryKey(event.target.value)}
+          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+          className="font-mono"
+          aria-invalid={error !== null}
+        />
+        {error && <p className="text-destructive text-xs">{error}</p>}
+      </Field>
+      <Field className="mt-3">
+        <FieldLabel htmlFor="recovery-new-password">{t('recovery.newPassword')}</FieldLabel>
+        <PasswordInput
+          id="recovery-new-password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          aria-invalid={tooShort}
+        />
+        <StrengthMeter t={t} score={password.length === 0 ? -1 : passwordStrength(password)} />
+        {tooShort && (
+          <FieldDescription className="text-destructive">
+            {t('vault.tooShort', { min: MASTER_PASSWORD_MIN_LENGTH })}
+          </FieldDescription>
+        )}
+      </Field>
+      <Field className="mt-3">
+        <FieldLabel htmlFor="recovery-confirm-password">{t('vault.confirmPassword')}</FieldLabel>
+        <PasswordInput
+          id="recovery-confirm-password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(event) => setConfirm(event.target.value)}
+          aria-invalid={mismatch}
+        />
+        {mismatch && (
+          <FieldDescription className="text-destructive">{t('vault.mismatch')}</FieldDescription>
+        )}
+      </Field>
+      <Button type="submit" className="mt-4 w-full" disabled={!canSubmit}>
+        {pending && <Spinner />}
+        {t('recovery.submit')}
+      </Button>
+      <div className="mt-2 flex justify-between">
+        <Button type="button" variant="link" size="sm" className="px-0" onClick={onBack}>
+          {t('recovery.back')}
+        </Button>
+        <Button type="button" variant="link" size="sm" className="px-0" onClick={onNoKey}>
+          {t('recovery.noKey')}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
+function ResetForm({ onBack }: { onBack: () => void }) {
+  const t = useT()
+  const recoveryKeyEnabled = useVaultStore((state) => state.status.recoveryKeyEnabled)
+  const reset = useVaultStore((state) => state.reset)
+  const [typed, setTyped] = useState('')
+  const [pending, setPending] = useState(false)
+  const word = t('recovery.resetWord')
+  const canSubmit = typed.trim().toUpperCase() === word && !pending
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!canSubmit) return
+    setPending(true)
+    try {
+      const file = await reset()
+      toast.success(t('recovery.resetDone', { file }))
+    } catch (failure) {
+      toast.error(failure instanceof Error ? failure.message : t('settings.saveFailed'))
+      setPending(false)
+    }
+  }
+
+  return (
+    <Card onSubmit={(event) => void submit(event)}>
+      <div className="bg-destructive/10 text-destructive mb-4 flex size-10 items-center justify-center rounded-lg">
+        <TriangleAlertIcon className="size-5" />
+      </div>
+      <h2 className="font-heading text-lg font-semibold">{t('recovery.resetTitle')}</h2>
+      {!recoveryKeyEnabled && (
+        <p className="text-muted-foreground mt-1 text-sm">{t('recovery.noKeyConfigured')}</p>
+      )}
+      <p className="text-muted-foreground mt-2 text-sm">{t('recovery.resetDescription')}</p>
+      <Field className="mt-4">
+        <FieldLabel htmlFor="vault-reset-confirm">
+          {t('recovery.resetConfirm', { word })}
+        </FieldLabel>
+        <Input
+          id="vault-reset-confirm"
+          autoComplete="off"
+          spellCheck={false}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      </Field>
+      <Button type="submit" variant="destructive" className="mt-4 w-full" disabled={!canSubmit}>
+        {pending && <Spinner />}
+        {t('recovery.resetButton')}
+      </Button>
+      <Button type="button" variant="link" size="sm" className="mt-1 w-full" onClick={onBack}>
+        {t('recovery.back')}
       </Button>
     </Card>
   )

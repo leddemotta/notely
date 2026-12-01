@@ -134,6 +134,7 @@ const notelyApi = {
     duplicate: method('tasks:duplicate'),
     reorder: method('tasks:reorder'),
     movePending: method('tasks:move-pending'),
+    carryOver: method('tasks:carry-over'),
     clearCompleted: method('tasks:clear-completed'),
     summary: method('tasks:summary'),
     days: method('tasks:days')
@@ -172,6 +173,9 @@ const notelyApi = {
     lock: methodNoInput('vault:lock'),
     activity: methodNoInput('vault:activity'),
     changePassword: method('vault:change-password'),
+    createRecoveryKey: methodNoInput('vault:recovery-create'),
+    recover: method('vault:recover'),
+    reset: method('vault:reset'),
     enablePin: method('vault:pin-enable'),
     disablePin: methodNoInput('vault:pin-disable'),
     list: methodNoInput('vault:list'),
@@ -195,6 +199,16 @@ const notelyApi = {
     refresh: method('bookmarks:refresh'),
     delete: method('bookmarks:delete'),
     reorder: method('bookmarks:reorder')
+  },
+  media: {
+    listSources: method('media:list-sources'),
+    addSource: method('media:add-source'),
+    updateSource: method('media:update-source'),
+    removeSource: method('media:remove-source'),
+    scan: method('media:scan'),
+    openFile: method('media:open-file'),
+    revealFile: method('media:reveal-file'),
+    openSource: method('media:open-source')
   },
   categories: {
     list: methodNoInput('categories:list'),

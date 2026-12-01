@@ -15,6 +15,8 @@ import { join, resolve } from 'node:path'
  */
 
 let userData: string
+/** Recovery key shown when the e2e vault is created (used by the recovery and reset tests). */
+let recoveryKey = ''
 let app: ElectronApplication
 let page: Page
 
@@ -108,7 +110,10 @@ test('creates a project and a note whose Markdown file lands on disk', async () 
   await page.getByLabel('Name').fill('E2E Project')
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByRole('heading', { name: 'E2E Project', level: 1 })).toBeVisible()
-  await page.getByRole('tab', { name: /Notes/ }).click()
+  // The project opens straight on its Notes tab, below the About band; empty links are hidden.
+  await expect(page.getByRole('tab', { name: /Notes/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('button', { name: /^Website:/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Repository:/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'New note' }).first().click()
   const editor = page.locator('.milkdown .ProseMirror')
   await editor.click()
@@ -134,6 +139,11 @@ test('creates a project and a note whose Markdown file lands on disk', async () 
   await expect
     .poll(() => fs.readdir(join(projectsDir, projectIds[0], 'notes')))
     .toEqual(['Renamed note.md'])
+
+  // The note actions menu opens with its Export group.
+  await page.getByRole('button', { name: 'Actions', exact: true }).last().click()
+  await expect(page.getByRole('group', { name: 'Export' })).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('adds a daily task that survives a restart and can be completed', async () => {
@@ -149,6 +159,100 @@ test('adds a daily task that survives a restart and can be completed', async () 
   await launch()
   await expect(page.getByText('Persisted task')).toBeVisible()
   await expect(page.getByText(/1 of 1 done/)).toBeVisible()
+})
+
+test('moves a checked task into the Completed section below the pending ones', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Section first')
+  await input.press('Enter')
+  await input.fill('Section second')
+  await input.press('Enter')
+  const completedList = page.locator('#completed-tasks-list')
+  const first = page.getByRole('listitem').filter({ hasText: 'Section first' })
+  await first.getByRole('checkbox').click()
+  await expect(completedList.getByText('Section first')).toBeVisible()
+  await expect(completedList.getByText('Section second')).toHaveCount(0)
+
+  // The section collapses and expands; unchecking moves the task back up.
+  const toggle = page.getByRole('button', { name: /Completed/ })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await toggle.click()
+  await expect(completedList).toHaveCount(0)
+  await toggle.click()
+  await completedList
+    .getByRole('listitem')
+    .filter({ hasText: 'Section first' })
+    .getByRole('checkbox')
+    .click()
+  await expect(completedList.getByText('Section first')).toHaveCount(0)
+  await expect(page.getByRole('listitem').filter({ hasText: 'Section first' })).toBeVisible()
+  for (const name of ['Section first', 'Section second']) {
+    const row = page.getByRole('listitem').filter({ hasText: name })
+    await row.hover()
+    await row.getByRole('button', { name: 'Delete' }).click()
+    await expect(row).toHaveCount(0)
+  }
+})
+
+test('deletes a daily task with the row delete button', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Task to delete')
+  await input.press('Enter')
+  const row = page.getByRole('listitem').filter({ hasText: 'Task to delete' })
+  await expect(row).toBeVisible()
+  await row.hover()
+  await row.getByRole('button', { name: 'Delete' }).click()
+  await expect(row).toHaveCount(0)
+  // Earlier tests may still show their own "Task deleted" toasts.
+  await expect(page.getByText('Task deleted').last()).toBeVisible()
+})
+
+test('carries an unfinished task from a past day over to today', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Unfinished yesterday')
+  await input.press('Enter')
+  await expect(page.getByText('Unfinished yesterday')).toBeVisible()
+  // A completed task stays on its day, so that day is still listed under "Past days".
+  await input.fill('Done yesterday')
+  await input.press('Enter')
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Done yesterday' })
+    .getByRole('checkbox', { name: 'Mark as completed' })
+    .click()
+  await expect(page.getByText('Done yesterday')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(page.getByText('Unfinished yesterday')).toBeVisible()
+  await page.getByRole('button', { name: 'Previous day' }).click()
+  await expect(page.getByText('Unfinished yesterday')).toHaveCount(0)
+  await expect(page.getByText('Done yesterday')).toBeVisible()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+
+  // The History menu lists upcoming and past days and jumps to the chosen one.
+  await page.getByRole('button', { name: 'History' }).click()
+  const pastDays = page.getByRole('group', { name: 'Past days' })
+  await expect(pastDays).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Upcoming' })).toBeVisible()
+  await pastDays.getByRole('menuitem').first().click()
+  await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+})
+
+test('opens the task actions from the row menu button', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Task with menu')
+  await input.press('Enter')
+  const rows = page.getByRole('listitem').filter({ hasText: 'Task with menu' })
+  await expect(rows).toHaveCount(1)
+  await rows.first().getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitem', { name: 'Duplicate' }).click()
+  await expect(rows).toHaveCount(2)
 })
 
 test('adds a bookmark without fetching metadata and keeps it after a restart', async () => {
@@ -174,9 +278,30 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   const master = 'e2e master password 42'
   const secret = 'sk_test_e2e_fictional_000'
   await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
-  await page.getByLabel('Master password', { exact: true }).fill(master)
+  const masterField = page.getByLabel('Master password', { exact: true })
+  await masterField.fill(master)
+  // Every password field has an eye toggle to see what was typed.
+  await expect(masterField).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Show' }).first().click()
+  await expect(masterField).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide' }).first().click()
+  await expect(masterField).toHaveAttribute('type', 'password')
   await page.getByLabel('Confirm password').fill(master)
   await page.getByRole('button', { name: 'Create vault' }).click()
+
+  // A new vault shows its recovery key once; it can only be closed after confirming it is saved.
+  const recoveryDialog = page.getByRole('dialog', { name: 'Save your recovery key' })
+  await expect(recoveryDialog).toBeVisible({ timeout: 15000 })
+  const keyOutput = recoveryDialog.getByLabel('Recovery key', { exact: true })
+  await expect(keyOutput).toHaveText(/^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/, { timeout: 15000 })
+  recoveryKey = (await keyOutput.textContent()) ?? ''
+  const done = recoveryDialog.getByRole('button', { name: 'Done' })
+  await expect(done).toBeDisabled()
+  await recoveryDialog
+    .getByRole('checkbox', { name: 'I saved the recovery key somewhere safe' })
+    .click()
+  await done.click()
+  await expect(recoveryDialog).toHaveCount(0)
   await expect(page.getByText('No API keys yet')).toBeVisible({ timeout: 15000 })
 
   await page.getByRole('button', { name: 'Add API key' }).first().click()
@@ -188,6 +313,21 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await expect(page.getByText(secret)).toHaveCount(0)
   await page.getByRole('button', { name: 'Reveal API key' }).click()
   await expect(page.getByText(secret)).toBeVisible()
+
+  // The project's Credentials tab lists only entries assigned to it; adding there preselects it.
+  await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
+  await page.getByText('E2E Project').first().click()
+  await page.getByRole('tab', { name: /Credentials/ }).click()
+  await expect(page.getByText('No credentials linked to this project')).toBeVisible()
+  await page.getByRole('button', { name: 'Add password' }).click()
+  const passwordDialog = page.getByRole('dialog')
+  await passwordDialog.getByLabel('Name').fill('Staging admin')
+  await passwordDialog.getByLabel('Password', { exact: true }).fill('fictional-pass-000')
+  await passwordDialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByText('Staging admin')).toBeVisible()
+  await expect(page.getByText('Example sandbox')).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: /Credentials/ })).toContainText('1')
+  await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
 
   const vaultDir = join(userData, 'vault')
   for (const file of ['keyring.enc', 'credentials.enc']) {
@@ -208,6 +348,16 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.getByRole('cell', { name: /Example sandbox/ })).toBeVisible({ timeout: 15000 })
 
+  await page.keyboard.press('Control+Shift+L')
+  await expect(page.getByText('Vault is locked')).toBeVisible()
+
+  // Forgotten master password: the recovery key sets a new one and keeps every credential.
+  await page.getByRole('button', { name: 'Forgot your master password?' }).click()
+  await page.getByLabel('Recovery key', { exact: true }).fill(recoveryKey.toLowerCase())
+  await page.getByLabel('New master password').fill('e2e recovered password 43')
+  await page.getByLabel('Confirm password').fill('e2e recovered password 43')
+  await page.getByRole('button', { name: 'Recover vault' }).click()
+  await expect(page.getByRole('cell', { name: /Example sandbox/ })).toBeVisible({ timeout: 15000 })
   await page.keyboard.press('Control+Shift+L')
   await expect(page.getByText('Vault is locked')).toBeVisible()
 })
@@ -270,8 +420,10 @@ test('deletes a project with notes while the file watcher is running', async () 
   const projectsDir = join(userData, 'projects')
   const [projectId] = await fs.readdir(projectsDir)
   await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
-  const card = page.locator('[data-slot="card"]').filter({ hasText: 'E2E Project' }).first()
-  await card.getByRole('button', { name: 'Actions' }).click()
+  // Projects are shown as a list (the grid view is switched off).
+  await expect(page.getByRole('button', { name: 'Grid view' })).toHaveCount(0)
+  const row = page.getByRole('main').getByRole('listitem').filter({ hasText: 'E2E Project' })
+  await row.first().getByRole('button', { name: 'Actions' }).click()
   await page.getByRole('menuitem', { name: 'Delete' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete project' }).click()
   // The confirmation dialog closes as soon as the user confirms.
@@ -304,4 +456,42 @@ test('switches to dark mode and persists it across restarts', async () => {
   await launch()
   expect(await page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true)
   await page.screenshot({ path: 'test-results/dark-mode.png' })
+})
+
+test('creates a project with a custom color shown on its tasks', async () => {
+  await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
+  await page.getByRole('button', { name: 'New project' }).first().click()
+  await page.getByLabel('Name').fill('Custom Color Project')
+  const hex = page.getByLabel('Hex color')
+  await hex.fill('#12ab34')
+  await expect(page.getByLabel('Custom color')).toHaveValue('#12ab34')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('heading', { name: 'Custom Color Project', level: 1 })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Colored task')
+  await input.press('Enter')
+  const row = page.getByRole('listitem').filter({ hasText: 'Colored task' })
+  await row.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitem', { name: 'Project' }).click()
+  await page.getByRole('menuitemradio', { name: 'Custom Color Project' }).click()
+  const tag = row.getByText('Custom Color Project')
+  await expect(tag).toBeVisible()
+  await expect(tag).toHaveCSS('background-color', 'rgb(18, 171, 52)')
+})
+
+test('erases a vault whose master password is forgotten and starts over', async () => {
+  await page.getByRole('link', { name: 'API Keys', exact: true }).first().click()
+  await expect(page.getByText('Vault is locked')).toBeVisible({ timeout: 15000 })
+  await page.getByRole('button', { name: 'Forgot your master password?' }).click()
+  await page.getByRole('button', { name: "I don't have the recovery key" }).click()
+  const erase = page.getByRole('button', { name: 'Erase vault' })
+  await expect(erase).toBeDisabled()
+  await page.getByLabel('Type ERASE to confirm').fill('erase')
+  await erase.click()
+  await expect(page.getByText('Create your vault')).toBeVisible({ timeout: 15000 })
+  const files = await fs.readdir(join(userData, 'vault'))
+  expect(files.some((file) => /^reset-\d+\.notelyvault$/.test(file))).toBe(true)
+  expect(files).not.toContain('keyring.enc')
 })

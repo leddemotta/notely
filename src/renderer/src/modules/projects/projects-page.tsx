@@ -59,6 +59,7 @@ import { STATUS_BADGE, STATUS_KEYS } from '@/lib/project-status'
 import { readableTextColor } from '@/lib/color'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
+import { GRID_VIEW_ENABLED } from '@/lib/view-mode'
 import { useUiStore } from '@/stores/ui-store'
 import { ProjectEditDialog } from './project-edit-dialog'
 
@@ -78,7 +79,8 @@ export function ProjectsPage(): React.JSX.Element {
     update,
     remove
   } = useProjectsStore()
-  const view = useUiStore((state) => state.projectsView)
+  const savedView = useUiStore((state) => state.projectsView)
+  const view = GRID_VIEW_ENABLED ? savedView : 'list'
   const setView = useUiStore((state) => state.setProjectsView)
   const openNewProject = useUiStore((state) => state.setNewProjectOpen)
 
@@ -170,19 +172,21 @@ export function ProjectsPage(): React.JSX.Element {
             </SelectContent>
           </Select>
           <div className="flex-1" />
-          <ToggleGroup
-            value={[view]}
-            onValueChange={(value) => value[0] && setView(value[0] as typeof view)}
-            variant="outline"
-            size="sm"
-          >
-            <ToggleGroupItem value="grid" aria-label={t('projects.gridView')}>
-              <LayoutGridIcon />
-            </ToggleGroupItem>
-            <ToggleGroupItem value="list" aria-label={t('projects.listView')}>
-              <ListIcon />
-            </ToggleGroupItem>
-          </ToggleGroup>
+          {GRID_VIEW_ENABLED && (
+            <ToggleGroup
+              value={[view]}
+              onValueChange={(value) => value[0] && setView(value[0] as typeof view)}
+              variant="outline"
+              size="sm"
+            >
+              <ToggleGroupItem value="grid" aria-label={t('projects.gridView')}>
+                <LayoutGridIcon />
+              </ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label={t('projects.listView')}>
+                <ListIcon />
+              </ToggleGroupItem>
+            </ToggleGroup>
+          )}
         </>
       }
     >
@@ -267,21 +271,28 @@ export function ProjectsPage(): React.JSX.Element {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col divide-y rounded-lg border">
+          <div role="list" className="flex flex-col divide-y rounded-lg border">
             {visible.map((project) => (
               <div
                 key={project.id}
+                role="listitem"
                 className="hover:bg-accent/30 flex items-center gap-3 px-3 py-2 transition-colors"
               >
                 <ProjectAvatar project={project} size="sm" />
                 <Link
                   to={`/projects/${project.id}`}
-                  className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
+                  className="w-48 shrink-0 truncate text-sm font-medium hover:underline xl:w-60"
                 >
                   {project.name}
                 </Link>
+                <span
+                  className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
+                  title={project.description ?? undefined}
+                >
+                  {project.description || '—'}
+                </span>
                 {project.isFavorite && (
-                  <StarIcon className="size-3.5 fill-amber-400 text-amber-400" />
+                  <StarIcon className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />
                 )}
                 <Badge variant={STATUS_BADGE[project.status]}>
                   {t(STATUS_KEYS[project.status])}

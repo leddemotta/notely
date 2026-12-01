@@ -1,14 +1,14 @@
 # Notely
 
-Local-first desktop workspace for Windows: projects, Markdown notes, daily tasks, bookmarks, API keys and passwords. Everything is stored on the user's computer. No accounts, no servers, no telemetry.
+Local-first desktop workspace for Windows: projects, Markdown notes, daily tasks, bookmarks, project media, API keys and passwords. Everything is stored on the user's computer. No accounts, no servers, no telemetry.
 
-| | |
-|---|---|
-| Product | Notely |
-| Author | Leds Soft |
-| Version | 1.1.5 (all 7 phases complete + automatic updates) |
-| Platform | Windows 11 (x64) |
-| Stack | Electron 45 · electron-vite 6 · React 19 · TypeScript 5.9 · Tailwind CSS 4 · shadcn/ui (Base UI) · Zustand · React Router 8 · better-sqlite3 · Drizzle ORM · Zod |
+|          |                                                                                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Product  | Notely                                                                                                                                                           |
+| Author   | Leds Soft                                                                                                                                                        |
+| Version  | 1.3.0 (all 8 phases complete + automatic updates)                                                                                                                |
+| Platform | Windows 11 (x64)                                                                                                                                                 |
+| Stack    | Electron 45 · electron-vite 6 · React 19 · TypeScript 5.9 · Tailwind CSS 4 · shadcn/ui (Base UI) · Zustand · React Router 8 · better-sqlite3 · Drizzle ORM · Zod |
 
 ## Status
 
@@ -28,17 +28,17 @@ Requirements: Node.js 22+, pnpm 12+. Pandoc (`winget install JohnMacFarlane.Pand
 
 ## Scripts
 
-| Script | Purpose |
-|---|---|
-| `pnpm dev` | Run in development mode |
-| `pnpm start` | Preview the production build |
-| `pnpm build` | Type-check and build `out/` |
-| `pnpm build:unpack` / `pnpm build:win` | Package with electron-builder (`release/`) |
-| `pnpm typecheck` | `tsc` for main/preload/shared and renderer |
-| `pnpm lint` / `pnpm format` | ESLint / Prettier |
-| `pnpm test` / `pnpm test:watch` | Vitest unit tests |
-| `pnpm test:e2e` | Playwright + Electron end-to-end tests |
-| `pnpm db:generate` | Generate a SQL migration from the Drizzle schemas |
+| Script                                 | Purpose                                           |
+| -------------------------------------- | ------------------------------------------------- |
+| `pnpm dev`                             | Run in development mode                           |
+| `pnpm start`                           | Preview the production build                      |
+| `pnpm build`                           | Type-check and build `out/`                       |
+| `pnpm build:unpack` / `pnpm build:win` | Package with electron-builder (`release/`)        |
+| `pnpm typecheck`                       | `tsc` for main/preload/shared and renderer        |
+| `pnpm lint` / `pnpm format`            | ESLint / Prettier                                 |
+| `pnpm test` / `pnpm test:watch`        | Vitest unit tests                                 |
+| `pnpm test:e2e`                        | Playwright + Electron end-to-end tests            |
+| `pnpm db:generate`                     | Generate a SQL migration from the Drizzle schemas |
 
 ## Documentation
 

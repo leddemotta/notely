@@ -25,6 +25,8 @@ import { TaskRepository } from '@main/repositories/task-repository'
 import { TaskService } from '@main/services/tasks/task-service'
 import { BookmarkRepository } from '@main/repositories/bookmark-repository'
 import { BookmarkService } from '@main/services/bookmarks/bookmark-service'
+import { MediaRepository } from '@main/repositories/media-repository'
+import { MediaService } from '@main/services/media/media-service'
 import { VaultRepository } from '@main/repositories/vault-repository'
 import { VaultService } from '@main/services/vault/vault-service'
 import { SearchService } from '@main/services/search/search-service'
@@ -122,6 +124,7 @@ async function bootstrap(): Promise<void> {
     projectRepository,
     paths
   )
+  const media = new MediaService(new MediaRepository(database.db), projectRepository)
 
   const settingsService = settings
   vault = new VaultService({
@@ -225,7 +228,10 @@ async function bootstrap(): Promise<void> {
     )
   }
 
-  registerAssetProtocolHandler(paths.directories.projects, paths.directories.favicons)
+  registerAssetProtocolHandler(paths.directories.projects, paths.directories.favicons, {
+    resolveMediaThumbnail: (sourceId, relativePath) =>
+      media.resolveThumbnailPath(sourceId, relativePath)
+  })
 
   registerIpcHandlers({
     getMainWindow: () => mainWindow,
@@ -242,6 +248,7 @@ async function bootstrap(): Promise<void> {
     conversion,
     tasks,
     bookmarks,
+    media,
     vault,
     search: new SearchService(database.db),
     updates,

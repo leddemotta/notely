@@ -6,6 +6,12 @@ export type ThemeMode = z.infer<typeof themeModeSchema>
 
 export const FONT_SIZES = ['small', 'default', 'large'] as const
 export const DENSITIES = ['comfortable', 'compact'] as const
+/** Thumbnail size on the project Media tab; the grid fits as many columns as the size allows. */
+export const MEDIA_TILE_SIZES = ['small', 'medium', 'large', 'xlarge'] as const
+export type MediaTileSize = (typeof MEDIA_TILE_SIZES)[number]
+/** Grid of previews or a table with one row per file. */
+export const MEDIA_VIEWS = ['grid', 'list'] as const
+export type MediaView = (typeof MEDIA_VIEWS)[number]
 export const EDITOR_MODES = ['visual', 'source', 'split'] as const
 export type EditorMode = (typeof EDITOR_MODES)[number]
 export const STARTUP_PAGES = ['tasks', 'projects', 'bookmarks'] as const
@@ -26,7 +32,9 @@ export const appearanceSettingsSchema = z.object({
   fontSize: z.enum(FONT_SIZES).default('default'),
   density: z.enum(DENSITIES).default('comfortable'),
   sidebarCollapsed: z.boolean().default(false),
-  showFavoriteProjects: z.boolean().default(true)
+  showFavoriteProjects: z.boolean().default(true),
+  mediaTileSize: z.enum(MEDIA_TILE_SIZES).default('medium'),
+  mediaView: z.enum(MEDIA_VIEWS).default('grid')
 })
 
 export const editorSettingsSchema = z.object({

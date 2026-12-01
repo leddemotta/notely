@@ -14,18 +14,14 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
-import {
-  bracketMatching,
-  indentOnInput,
-  syntaxHighlighting,
-  defaultHighlightStyle
-} from '@codemirror/language'
+import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import {
   highlightSelectionMatches,
   openSearchPanel,
   search,
   searchKeymap
 } from '@codemirror/search'
+import { notelyHighlightStyle } from './code-theme'
 
 export interface SourceEditorHandle {
   focus: () => void
@@ -40,6 +36,8 @@ export interface SourceEditorProps {
   lineNumbers?: boolean
   wordWrap?: boolean
   onSave?: () => void
+  /** Accessible name of the text area. */
+  label: string
 }
 
 /** CodeMirror 6 Markdown source editor. */
@@ -50,7 +48,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     readOnly = false,
     lineNumbers: showLineNumbers = true,
     wordWrap = true,
-    onSave
+    onSave,
+    label
   },
   ref
 ) {
@@ -83,7 +82,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         highlightSelectionMatches(),
         bracketMatching(),
         indentOnInput(),
-        syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+        syntaxHighlighting(notelyHighlightStyle),
+        EditorView.contentAttributes.of({ 'aria-label': label }),
         search({ top: true }),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         keymap.of([

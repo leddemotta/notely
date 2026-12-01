@@ -130,7 +130,9 @@ export const VAULT_LOCK_REASONS = [
   'startup',
   'unlock',
   'setup',
-  'import'
+  'import',
+  'recovery',
+  'reset'
 ] as const
 
 export const vaultStatusSchema = z.object({
@@ -141,7 +143,9 @@ export const vaultStatusSchema = z.object({
   /** Device-bound protection (Windows DPAPI via safeStorage) is available, so a PIN can be set. */
   pinAvailable: z.boolean(),
   /** Milliseconds to wait before the next unlock attempt is accepted (0 when allowed). */
-  retryAfterMs: z.number().int().nonnegative()
+  retryAfterMs: z.number().int().nonnegative(),
+  /** A recovery key can unlock the vault and set a new master password. */
+  recoveryKeyEnabled: z.boolean()
 })
 export type VaultStatus = z.infer<typeof vaultStatusSchema>
 
@@ -155,7 +159,8 @@ export const VAULT_ATTEMPT_ERRORS = [
   'INVALID_PIN',
   'PIN_DISABLED',
   'PIN_UNAVAILABLE',
-  'THROTTLED'
+  'THROTTLED',
+  'INVALID_RECOVERY_KEY'
 ] as const
 export type VaultAttemptError = (typeof VAULT_ATTEMPT_ERRORS)[number]
 

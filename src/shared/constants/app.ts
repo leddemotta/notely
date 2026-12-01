@@ -6,7 +6,7 @@ export const APP_ID = 'com.ledssoft.notely'
 export const DEFAULT_ROUTE = '/tasks'
 
 /** Height of the custom title bar and of the native window-controls overlay, in pixels. */
-export const TITLE_BAR_HEIGHT = 40
+export const TITLE_BAR_HEIGHT = 44
 
 export const NAVIGATION_ITEMS = [
   { id: 'tasks', label: 'Daily Tasks', path: '/tasks' },
