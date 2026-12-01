@@ -2,7 +2,7 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## [1.3.0] — 2026-12-01 — Project Media tab, full-window focus mode, Links
 
 ### Fixed
 
