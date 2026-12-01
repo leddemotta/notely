@@ -58,6 +58,16 @@ interface NoteEditorProps {
   note: Note
 }
 
+/** Open UI that owns Escape while focus mode is on: dialogs, menus, the slash menu, CodeMirror search. */
+const FOCUS_MODE_OVERLAYS = [
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '.milkdown-slash-menu[data-show="true"]',
+  '.notely-source .cm-panels'
+].join(', ')
+
 interface LoadedDocument {
   content: string
   hash: string
@@ -262,6 +272,19 @@ export function NoteEditor({ note }: NoteEditorProps) {
     return () => window.removeEventListener('keydown', handler)
   }, [mode, save, setMode, t])
 
+  // Focus mode: Escape leaves it. The listener runs in the capture phase because ProseMirror marks
+  // Escape as handled and popups stop its propagation; an open overlay keeps Escape for itself.
+  useEffect(() => {
+    if (!focusMode) return
+    const handler = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector(FOCUS_MODE_OVERLAYS)) return
+      event.preventDefault()
+      setFocusMode(false)
+    }
+    window.addEventListener('keydown', handler, true)
+    return () => window.removeEventListener('keydown', handler, true)
+  }, [focusMode])
+
   // ---- Images ----
 
   const uploadImage = useCallback(
@@ -415,8 +438,13 @@ export function NoteEditor({ note }: NoteEditorProps) {
 
   return (
     <div
-      className={cn('flex h-full min-h-0 flex-1 flex-col', focusMode && 'notely-focus-mode')}
+      className={cn(
+        'flex h-full min-h-0 flex-1 flex-col',
+        // Focus mode covers the whole window (sidebar, title bar and note tree included).
+        focusMode && 'notely-focus-mode bg-background fixed inset-0 z-40 h-svh w-svw'
+      )}
       style={editorStyle}
+      data-focus-mode={focusMode ? 'true' : undefined}
     >
       <input
         ref={fileInputRef}
@@ -425,7 +453,13 @@ export function NoteEditor({ note }: NoteEditorProps) {
         className="hidden"
         onChange={(event) => void onImagePicked(event)}
       />
-      <div className="bg-background flex items-center gap-1.5 border-b px-4 py-2">
+      <div
+        className={cn(
+          'bg-background flex items-center gap-1.5 border-b px-4 py-2',
+          // The window title bar is hidden in focus mode, so this header drags the window instead.
+          focusMode && 'app-region-drag notely-focus-header select-none'
+        )}
+      >
         <h2
           className="font-heading min-w-0 flex-1 truncate text-sm font-semibold"
           title={note.filePath}
@@ -475,14 +509,17 @@ export function NoteEditor({ note }: NoteEditorProps) {
                 variant="ghost"
                 size="icon"
                 className="size-7"
-                aria-label={t('editor.focusMode')}
+                aria-label={focusMode ? t('editor.exitFocusMode') : t('editor.focusMode')}
+                aria-pressed={focusMode}
                 onClick={() => setFocusMode((value) => !value)}
               />
             }
           >
             {focusMode ? <MinimizeIcon className="size-4" /> : <MaximizeIcon className="size-4" />}
           </TooltipTrigger>
-          <TooltipContent>{t('editor.focusMode')}</TooltipContent>
+          <TooltipContent>
+            {focusMode ? `${t('editor.exitFocusMode')} · Esc` : t('editor.focusMode')}
+          </TooltipContent>
         </Tooltip>
         <DropdownMenu>
           <DropdownMenuTrigger

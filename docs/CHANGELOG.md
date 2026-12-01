@@ -4,6 +4,10 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+### Fixed
+
+- Note editor **focus mode** now fills the whole window: the sidebar, the title bar, the project header and the note tree are covered and only the editor (header, toolbar, text, status bar) remains. The editor header drags the window meanwhile. Esc leaves focus mode unless a dialog, menu, slash menu or source search panel is open, in which case Esc closes that first. Before, the button only narrowed the text column.
+
 ### Added
 
 - Project **Media** tab: link folders or single files from anywhere on this computer to a project (Notely only stores the paths; nothing is copied or moved). Only media is listed (Images, Videos, Audio, PDFs, Documents such as Office files and e-books, and Design files such as SVG, PSD, AI or Figma); source code, text, data and package files are left out. Files are listed on demand in sections per type, newest first inside each section, with a name filter, image thumbnails, double-click to open with the default app, and a right-click menu with Open, Show in folder and Copy path. Each linked folder can get a label, include or exclude sub-folders, be opened in Explorer or unlinked; folders that are not available (moved, drive unplugged) are marked. New table `media_sources` (migration `0002_media_sources`), new IPC channels `media:list-sources/add-source/update-source/remove-source/scan/open-file/reveal-file/open-source`, new asset protocol host `notely-asset://media/<sourceId>/…` (images only). Scans stop at 5 000 files and 12 levels; hidden folders, `node_modules`, `.git` and similar are skipped and symbolic links are not followed. A preview-size switch (small, medium, large, extra large) changes the tile width and therefore the number of columns; the choice is saved in `settings.json` (`appearance.mediaTileSize`). A grid/list switch (`appearance.mediaView`) shows the same files as a table with one row per file (preview, name and sub-folder, type, size, modified, linked folder, actions); its column headers sort each section (click again to flip the direction, newest first by default).

@@ -166,9 +166,14 @@
   height: auto;
 }
 
-/* Focus mode dims everything except the editor surface. */
+/* Focus mode fills the window with the editor and keeps the text at a readable measure. */
 .notely-focus-mode .milkdown .ProseMirror {
   max-width: 44rem;
+}
+/* The header drags the window in focus mode; its controls must stay clickable. */
+.notely-focus-header button,
+.notely-focus-header [role='button'] {
+  -webkit-app-region: no-drag;
 }
 
 /* CodeMirror source editor */

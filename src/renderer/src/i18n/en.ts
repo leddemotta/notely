@@ -888,6 +888,7 @@ export const en = {
   'editor.taskCreated': 'Task created from the note',
   'editor.taskEmpty': 'Select some text or place the cursor in a paragraph first.',
   'editor.focusMode': 'Focus mode',
+  'editor.exitFocusMode': 'Exit focus mode',
 
   // Project editing
   'project.edit': 'Edit project',

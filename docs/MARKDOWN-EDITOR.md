@@ -38,7 +38,7 @@ Status: **implemented in Phase 2** (validated on Milkdown Crepe 7.23 + CodeMirro
 | Table of contents | ❌ not yet | Planned with templates (Phase 6) |
 | Text alignment | ❌ not yet | Markdown has no portable representation; an HTML block extension is planned |
 
-Behaviour: undo/redo, clear formatting (toolbar), copy/paste (Crepe clipboard plugin; paste as plain text with Ctrl+Shift+V handled by Chromium), multi-paragraph selection, keyboard shortcuts, block drag and drop (Crepe block handle), image drag/drop and upload, search and replace (source/split view), word/character count, spellcheck (Chromium, follows the setting), focus mode, autosave with save status, context menu (Crepe + browser), correct paragraph spacing — all available. Image resizing in the visual editor is not implemented (Crepe image block has no resize handle); width can be set in the source.
+Behaviour: undo/redo, clear formatting (toolbar), copy/paste (Crepe clipboard plugin; paste as plain text with Ctrl+Shift+V handled by Chromium), multi-paragraph selection, keyboard shortcuts, block drag and drop (Crepe block handle), image drag/drop and upload, search and replace (source/split view), word/character count, spellcheck (Chromium, follows the setting), focus mode (the editor covers the whole window, text kept at a 44rem measure; Esc or the header button leaves it), autosave with save status, context menu (Crepe + browser), correct paragraph spacing — all available. Image resizing in the visual editor is not implemented (Crepe image block has no resize handle); width can be set in the source.
 
 ## Compatibility notes
 

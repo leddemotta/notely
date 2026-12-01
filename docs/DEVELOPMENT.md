@@ -60,6 +60,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md). Path aliases:
 | Ctrl+B / Ctrl+I / Ctrl+U | Bold / Italic / Underline | editor | active |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / Redo | editor | active |
 | Ctrl+F / Ctrl+H | Find / Find and replace | editor | active in source/split view (the visual view switches to split) |
+| Esc | Leave focus mode | editor | active (an open dialog, menu, slash menu or search panel takes Esc first) |
 | Ctrl+Shift+L | Lock vault | global | active (demo lock state) |
 | Ctrl+, | Settings | global | active |
 

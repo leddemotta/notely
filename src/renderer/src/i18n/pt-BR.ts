@@ -887,6 +887,7 @@ export const ptBR: Record<MessageKey, string> = {
   'editor.taskCreated': 'Tarefa criada a partir da nota',
   'editor.taskEmpty': 'Selecione um texto ou posicione o cursor em um parágrafo antes.',
   'editor.focusMode': 'Modo foco',
+  'editor.exitFocusMode': 'Sair do modo foco',
 
   'project.edit': 'Editar projeto',
   'project.save': 'Salvar alterações',
