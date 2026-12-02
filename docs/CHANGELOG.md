@@ -4,7 +4,7 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
-## [1.6.1] — 2026-12-02 — Note editor context menu, floating selection toolbar and Clear formatting shortcut
+## [1.6.2] — 2026-12-02 — Note editor context menu, floating selection toolbar, Clear formatting and vault throttle fix
 
 ### Added
 
@@ -18,6 +18,7 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 ### Fixed
 
 - **Clear formatting** now also lifts selections out of bulleted, numbered, task and nested lists as well as blockquotes (including mixed/full-document selections), instead of leaving list items wrapped.
+- Vault unlock throttling now awaits persisting `throttle.json` before resolving/rejecting unlock attempts, preventing a background-write race on shutdown and test teardown (the `1.6.1` tag was never published as a release because of this race).
 
 ## [1.4.0] — 2026-12-01 — To-do tasks, favourite project layouts, Passwords and API keys together
 

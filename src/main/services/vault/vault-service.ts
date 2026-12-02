@@ -362,18 +362,21 @@ export class VaultService {
     if (wait > 0) throw new VaultError('THROTTLED', 'Too many attempts. Wait and try again.', wait)
   }
 
-  private registerFailure(): number {
+  private async registerFailure(): Promise<number> {
     this.failures += 1
     this.nextAttemptAt = this.now() + failureDelayMs(this.failures)
-    void this.saveThrottle()
+    await this.saveThrottle()
     return Math.max(0, this.nextAttemptAt - this.now())
   }
 
-  private registerSuccess(dek: Buffer, reason: VaultStateEvent['reason']): VaultStatus {
+  private async registerSuccess(
+    dek: Buffer,
+    reason: VaultStateEvent['reason']
+  ): Promise<VaultStatus> {
     if (this.failures > 0) {
       this.failures = 0
       this.nextAttemptAt = 0
-      void this.saveThrottle()
+      await this.saveThrottle()
     }
     wipe(this.dek)
     this.dek = dek
@@ -405,7 +408,7 @@ export class VaultService {
     this.assertCanAttempt()
     const dek = await this.unwrapWithPassword(this.keyring, masterPassword)
     if (!dek) {
-      const wait = this.registerFailure()
+      const wait = await this.registerFailure()
       logger.warn('Vault unlock failed', { failures: this.failures })
       throw new VaultError('INVALID_PASSWORD', 'Wrong master password', wait)
     }
@@ -446,7 +449,7 @@ export class VaultService {
     }
     if (!dek) {
       const failures = pinFile.failures + 1
-      const wait = this.registerFailure()
+      const wait = await this.registerFailure()
       if (failures >= MAX_PIN_FAILURES) {
         await this.removePinFile()
         logger.warn('PIN disabled after repeated failures')
@@ -474,7 +477,7 @@ export class VaultService {
     this.assertCanAttempt()
     const dek = await this.unwrapWithPassword(keyring, current)
     if (!dek) {
-      const wait = this.registerFailure()
+      const wait = await this.registerFailure()
       throw new VaultError('INVALID_PASSWORD', 'The current master password is wrong', wait)
     }
     const kdf = newKdfParams(this.options.masterKdf ?? MASTER_KDF_COST)
@@ -552,7 +555,7 @@ export class VaultService {
       }
     }
     if (!dek) {
-      const wait = this.registerFailure()
+      const wait = await this.registerFailure()
       logger.warn('Vault recovery failed', { failures: this.failures })
       throw new VaultError('INVALID_RECOVERY_KEY', 'Wrong recovery key', wait)
     }
@@ -797,7 +800,7 @@ export class VaultService {
     this.assertCanAttempt()
     const dek = await this.unwrapWithPassword(backup.keyring, masterPassword)
     if (!dek) {
-      const wait = this.registerFailure()
+      const wait = await this.registerFailure()
       throw new VaultError('INVALID_PASSWORD', 'Wrong master password for this backup', wait)
     }
     // Verify every record decrypts before touching the current vault.
@@ -840,7 +843,7 @@ export class VaultService {
             : null
       }))
     )
-    this.registerSuccess(dek, 'import')
+    await this.registerSuccess(dek, 'import')
     logger.info('Vault restored from backup', { records: kinds.size })
     return kinds.size
   }
