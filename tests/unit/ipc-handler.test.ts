@@ -149,4 +149,15 @@ describe('createIpcHandler', () => {
     const result = await handler(fakeEvent('http://localhost:5173/'), undefined)
     expect(result).toMatchObject({ ok: false, error: { code: 'INTERNAL_ERROR' } })
   })
+
+  it('validates window:edit-action payloads', async () => {
+    const implementation = vi.fn()
+    const handler = createIpcHandler('window:edit-action', implementation, { origins })
+    const ok = await handler(fakeEvent('http://localhost:5173/'), 'pasteAndMatchStyle')
+    expect(ok).toEqual({ ok: true, data: undefined })
+    expect(implementation).toHaveBeenCalledWith('pasteAndMatchStyle', expect.anything())
+
+    const bad = await handler(fakeEvent('http://localhost:5173/'), 'deleteEverything')
+    expect(bad).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } })
+  })
 })

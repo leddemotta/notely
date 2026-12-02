@@ -2,11 +2,21 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { Editor, defaultValueCtx, rootCtx } from '@milkdown/kit/core'
+import { Editor, defaultValueCtx, editorViewCtx, rootCtx } from '@milkdown/kit/core'
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
-import { getMarkdown } from '@milkdown/kit/utils'
-import { notelyExtensions } from '@/components/editor/milkdown-extensions'
+import { AllSelection, TextSelection } from '@milkdown/kit/prose/state'
+import { callCommand, getMarkdown } from '@milkdown/kit/utils'
+import {
+  activeListKind,
+  clearFormattingCommand,
+  notelyExtensions
+} from '@/components/editor/milkdown-extensions'
+import {
+  customizeSelectionToolbar,
+  type SelectionToolbarBuilder
+} from '@/components/editor/selection-toolbar'
+import { RESERVED_KEYS, SHORTCUTS } from '@/lib/shortcuts'
 
 /**
  * Round-trip tests: Markdown -> ProseMirror document -> Markdown through the same parser and
@@ -16,6 +26,10 @@ import { notelyExtensions } from '@/components/editor/milkdown-extensions'
 let editor: Editor | null = null
 
 async function roundTrip(markdown: string): Promise<string> {
+  if (editor) {
+    await editor.destroy()
+    editor = null
+  }
   const root = document.createElement('div')
   document.body.appendChild(root)
   editor = await Editor.make()
@@ -146,5 +160,187 @@ describe('markdown round-trip', () => {
     expect(output).toContain('![alt text](../assets/picture.png)')
     // Reference-style links are resolved into inline links (documented limitation).
     expect(output).toContain('[link](https://example.com/reference)')
+  })
+
+  it('clears all inline marks and converts headings back to paragraphs', async () => {
+    const input =
+      '# **Bold**, *italic*, <u>underline</u>, ==highlight==, <span style="color:#dc2626">red</span>'
+    await roundTrip(input)
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+    })
+    editor!.action(callCommand(clearFormattingCommand.key))
+    const output = normalize(editor!.action(getMarkdown()))
+    expect(output).toBe('Bold, italic, underline, highlight, red')
+  })
+
+  it('removes bullet, ordered, task, nested lists and blockquotes when clearing formatting', async () => {
+    // Single bullet item with text selection
+    await roundTrip('* **Bullet item**')
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, 3, view.state.doc.content.size - 3)
+        )
+      )
+    })
+    editor!.action(callCommand(clearFormattingCommand.key))
+    expect(normalize(editor!.action(getMarkdown()))).toBe('Bullet item')
+
+    // Ordered list (multiple items selected)
+    await roundTrip('1. First item\n2. Second item')
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, 3, view.state.doc.content.size - 3)
+        )
+      )
+    })
+    editor!.action(callCommand(clearFormattingCommand.key))
+    expect(normalize(editor!.action(getMarkdown()))).toBe('First item\n\nSecond item')
+
+    // Task list (checklist) with bold mark
+    await roundTrip('* [ ] **Task item**')
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, 3, view.state.doc.content.size - 3)
+        )
+      )
+    })
+    editor!.action(callCommand(clearFormattingCommand.key))
+    expect(normalize(editor!.action(getMarkdown()))).toBe('Task item')
+
+    // Mixed selection (AllSelection: heading + nested bullet list + checklist + blockquote)
+    await roundTrip('# **Heading**\n\n* Outer\n  * Nested\n\n* [x] Done task\n\n> *Quoted*')
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+    })
+    editor!.action(callCommand(clearFormattingCommand.key))
+    expect(normalize(editor!.action(getMarkdown()))).toBe(
+      'Heading\n\nOuter\n\nNested\n\nDone task\n\nQuoted'
+    )
+  })
+
+  it('triggers clear formatting from the Mod-\\ shortcut and registers it in SHORTCUTS', async () => {
+    await roundTrip('## **Styled heading**')
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+      view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '\\', ctrlKey: true, bubbles: true, cancelable: true })
+      )
+    })
+    const output = normalize(editor!.action(getMarkdown()))
+    expect(output).toBe('Styled heading')
+    expect(SHORTCUTS).toContainEqual(
+      expect.objectContaining({ id: 'clear-formatting', keys: 'Ctrl+\\', scope: 'editor' })
+    )
+    expect(RESERVED_KEYS.has('Ctrl+\\')).toBe(true)
+  })
+
+  it('customizes the floating selection toolbar items and toggles list kinds', async () => {
+    type Item = {
+      key: string
+      label?: string
+      shortcut?: string
+      active: (ctx: never) => boolean
+      onRun?: (ctx: never) => void
+    }
+    const groups: Array<{ key: string; label: string; items: Item[] }> = [
+      {
+        key: 'formatting',
+        label: 'Formatting',
+        items: [
+          { key: 'bold', active: () => false },
+          { key: 'italic', active: () => false },
+          { key: 'strikethrough', active: () => false }
+        ]
+      },
+      {
+        key: 'function',
+        label: 'Function',
+        items: [
+          { key: 'code', active: () => false },
+          { key: 'latex', active: () => false },
+          { key: 'link', active: () => false }
+        ]
+      }
+    ]
+    const makeGroup = (group: { key: string; label: string; items: Item[] }) => ({
+      group,
+      addItem(key: string, item: Omit<Item, 'key'>) {
+        group.items.push({ ...item, key })
+        return this
+      },
+      clear() {
+        group.items = []
+        return this
+      }
+    })
+    const builder = {
+      clear: () => builder,
+      addGroup: (key: string, label: string) => {
+        const group = { key, label, items: [] as Item[] }
+        groups.push(group)
+        return makeGroup(group)
+      },
+      getGroup: (key: string) => {
+        const group = groups.find((entry) => entry.key === key)
+        if (!group) throw new Error(`Missing group ${key}`)
+        return makeGroup(group)
+      },
+      build: () => groups
+    } as unknown as SelectionToolbarBuilder
+
+    customizeSelectionToolbar(builder, {
+      bold: 'Bold',
+      italic: 'Italic',
+      inlineCode: 'Inline code',
+      link: 'Link',
+      clearFormatting: 'Clear formatting',
+      bulletList: 'Bulleted list',
+      orderedList: 'Numbered list',
+      checklist: 'Checklist'
+    })
+
+    expect(
+      groups.map((group) => ({ key: group.key, items: group.items.map((i) => i.key) }))
+    ).toEqual([
+      { key: 'formatting', items: ['bold', 'italic', 'clear-formatting'] },
+      { key: 'function', items: ['code', 'link'] },
+      { key: 'list', items: ['bullet-list', 'ordered-list', 'task-list'] }
+    ])
+
+    await roundTrip('Item text')
+    const listItems = groups.find((group) => group.key === 'list')!.items
+    const findItem = (key: string) => listItems.find((item) => item.key === key)!
+
+    editor!.action((ctx) => {
+      const view = ctx.get(editorViewCtx)
+      view.dispatch(
+        view.state.tr.setSelection(
+          TextSelection.create(view.state.doc, 1, view.state.doc.content.size - 1)
+        )
+      )
+      expect(activeListKind(view.state)).toBeNull()
+
+      findItem('bullet-list').onRun?.(ctx as never)
+      expect(activeListKind(view.state)).toBe('bullet')
+      expect(findItem('bullet-list').active(ctx as never)).toBe(true)
+
+      findItem('ordered-list').onRun?.(ctx as never)
+      expect(activeListKind(view.state)).toBe('ordered')
+      expect(findItem('ordered-list').active(ctx as never)).toBe(true)
+
+      findItem('task-list').onRun?.(ctx as never)
+      expect(activeListKind(view.state)).toBe('task')
+      expect(findItem('task-list').active(ctx as never)).toBe(true)
+    })
   })
 })

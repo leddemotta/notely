@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { $Command } from '@milkdown/kit/utils'
+import type { WindowEditAction } from '@shared/ipc/contracts'
 import type { EditorMode } from '@shared/schemas/settings'
 import type { ExportFormat } from '@shared/schemas/documents'
 import type { Note } from '@shared/schemas/notes'
@@ -41,6 +42,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/componen
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CrepeEditor, type CrepeEditorHandle } from '@/components/editor/crepe-editor'
+import { EditorContextMenu } from '@/components/editor/editor-context-menu'
 import { SourceEditor, type SourceEditorHandle } from '@/components/editor/source-editor'
 import { EditorToolbar } from '@/components/editor/editor-toolbar'
 import { EditorStatusBar } from '@/components/editor/editor-status-bar'
@@ -324,6 +326,14 @@ export function NoteEditor({ note }: NoteEditorProps) {
     crepeRef.current?.focus()
   }, [])
 
+  const runEditAction = useCallback((action: WindowEditAction) => {
+    crepeRef.current?.focus()
+    requestAnimationFrame(() => {
+      crepeRef.current?.focus()
+      void notely.window.editAction(action)
+    })
+  }, [])
+
   const onImagePicked = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -380,7 +390,15 @@ export function NoteEditor({ note }: NoteEditorProps) {
       content: t('editor.content'),
       codeBlock: t('editor.codeBlock'),
       addRow: t('editor.addRow'),
-      addColumn: t('editor.addColumn')
+      addColumn: t('editor.addColumn'),
+      bold: t('editor.bold'),
+      italic: t('editor.italic'),
+      inlineCode: t('editor.inlineCode'),
+      link: t('editor.link'),
+      clearFormatting: t('editor.clearFormatting'),
+      bulletList: t('editor.bulletList'),
+      orderedList: t('editor.orderedList'),
+      checklist: t('editor.checklist')
     }),
     [t]
   )
@@ -412,17 +430,24 @@ export function NoteEditor({ note }: NoteEditorProps) {
   }
 
   const visual = (
-    <CrepeEditor
-      key={`${note.id}:${doc.version}`}
-      ref={crepeRef}
-      defaultValue={doc.content}
-      placeholder={t('notes.notePlaceholder')}
-      onChange={(markdown) => onContentChange(markdown, 'visual')}
-      uploadImage={uploadImage}
-      resolveImage={resolveImage}
-      onCreateTask={createTask}
-      labels={slashLabels}
-    />
+    <EditorContextMenu
+      onCommand={runCommand}
+      onEditAction={runEditAction}
+      onCreateTask={() => createTask(crepeRef.current?.getSelectionText() ?? '')}
+      hasSelection={() => crepeRef.current?.hasSelection() ?? false}
+    >
+      <CrepeEditor
+        key={`${note.id}:${doc.version}`}
+        ref={crepeRef}
+        defaultValue={doc.content}
+        placeholder={t('notes.notePlaceholder')}
+        onChange={(markdown) => onContentChange(markdown, 'visual')}
+        uploadImage={uploadImage}
+        resolveImage={resolveImage}
+        onCreateTask={createTask}
+        labels={slashLabels}
+      />
+    </EditorContextMenu>
   )
   const source = (
     <SourceEditor

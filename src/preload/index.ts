@@ -71,6 +71,7 @@ const notelyApi = {
     toggleMaximize: methodNoInput('window:toggle-maximize'),
     close: methodNoInput('window:close'),
     getState: methodNoInput('window:get-state'),
+    editAction: method('window:edit-action'),
     onStateChanged: (listener: (payload: IpcEventPayload<'window:state-changed'>) => void) =>
       subscribe('window:state-changed', listener)
   },

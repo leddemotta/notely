@@ -40,6 +40,7 @@ function createFallbackApi(): NotelyApi {
       toggleMaximize: async () => ({ isMaximized: false, isFullScreen: false, isFocused: true }),
       close: async () => undefined,
       getState: async () => ({ isMaximized: false, isFullScreen: false, isFocused: true }),
+      editAction: async () => undefined,
       onStateChanged: noop
     },
     settings: {

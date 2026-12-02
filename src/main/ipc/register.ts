@@ -129,6 +129,12 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
 
   register('window:get-state', () => getWindowState(deps.getMainWindow()))
 
+  register('window:edit-action', (action) => {
+    const contents = deps.getMainWindow()?.webContents
+    if (!contents || contents.isDestroyed()) return
+    contents[action]()
+  })
+
   register('settings:get', () => deps.settings.current)
   register('settings:update', (patch) => deps.settings.update(patch))
   register('settings:reset', () => deps.settings.reset())

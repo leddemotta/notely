@@ -81,6 +81,13 @@ export const SHORTCUTS: ShortcutDefinition[] = [
     scope: 'editor',
     customizable: false
   },
+  {
+    id: 'clear-formatting',
+    keys: 'Ctrl+\\',
+    action: 'shortcut.clearFormatting',
+    scope: 'editor',
+    customizable: false
+  },
   { id: 'undo', keys: 'Ctrl+Z', action: 'shortcut.undo', scope: 'editor', customizable: false },
   {
     id: 'redo',

@@ -145,6 +145,9 @@ export const windowStateSchema = z.object({
 })
 export type WindowState = z.infer<typeof windowStateSchema>
 
+export const windowEditActionSchema = z.enum(['cut', 'copy', 'paste', 'pasteAndMatchStyle'])
+export type WindowEditAction = z.infer<typeof windowEditActionSchema>
+
 /** Named locations that the renderer may ask the main process to open. No arbitrary paths. */
 export const openableLocationSchema = z.enum(['dataRoot', 'logs', 'backups', 'templates'])
 export type OpenableLocation = z.infer<typeof openableLocationSchema>
@@ -162,6 +165,7 @@ export const ipcContracts = {
   'window:toggle-maximize': { input: noInput, output: windowStateSchema },
   'window:close': { input: noInput, output: z.void() },
   'window:get-state': { input: noInput, output: windowStateSchema },
+  'window:edit-action': { input: windowEditActionSchema, output: z.void() },
   'settings:get': { input: noInput, output: settingsSchema },
   'settings:update': { input: rendererSettingsPatchSchema, output: settingsSchema },
   'settings:reset': { input: noInput, output: settingsSchema },

@@ -199,7 +199,9 @@ export function EditorToolbar({
         disabled={disabled}
         onPick={(color) => run(setBgColorCommand, color)}
       />
-      {button('editor.clearFormatting', <EraserIcon />, () => run(clearFormattingCommand))}
+      {button('editor.clearFormatting', <EraserIcon />, () => run(clearFormattingCommand), {
+        shortcut: 'Ctrl+\\'
+      })}
       <Divider />
       {button('editor.bulletList', <ListIcon />, () => run(toggleBulletListCommand))}
       {button('editor.orderedList', <ListOrderedIcon />, () => run(toggleOrderedListCommand))}

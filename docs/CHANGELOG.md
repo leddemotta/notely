@@ -4,6 +4,21 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.6.1] — 2026-12-02 — Note editor context menu, floating selection toolbar and Clear formatting shortcut
+
+### Added
+
+- Note editor right-click context menu (`components/editor/editor-context-menu.tsx`) with Cut, Copy, Paste, Paste as plain text, Format submenu (bold, italic, underline, strikethrough, highlight, inline code), **Clear formatting**, Create task, Undo and Redo. New IPC channel `window:edit-action` for native Chromium clipboard actions (`cut`, `copy`, `paste`, `pasteAndMatchStyle`).
+- Keyboard shortcut `Ctrl+\` for **Clear formatting** (`Mod-\` in the Milkdown keymap, shown on the toolbar tooltip, in the floating selection toolbar, in the right-click menu and in Settings › Keyboard Shortcuts, and reserved against global shortcut conflicts).
+
+### Changed
+
+- Floating selection toolbar (`components/editor/selection-toolbar.ts`): added **Clear formatting**, **Bulleted list**, **Numbered list** and **Checklist** toggles, removed **Strikethrough** and **Inline math**, and localised the button tooltips.
+
+### Fixed
+
+- **Clear formatting** now also lifts selections out of bulleted, numbered, task and nested lists as well as blockquotes (including mixed/full-document selections), instead of leaving list items wrapped.
+
 ## [1.4.0] — 2026-12-01 — To-do tasks, favourite project layouts, Passwords and API keys together
 
 ### Added

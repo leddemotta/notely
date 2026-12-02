@@ -9,6 +9,7 @@ import '@milkdown/crepe/theme/common/style.css'
 import './editor-theme.css'
 import { codeBlockTheme } from './code-theme'
 import { notelyExtensions } from './milkdown-extensions'
+import { selectionToolbarConfig, type SelectionToolbarLabels } from './selection-toolbar'
 
 export interface CrepeEditorHandle {
   /** Runs a Milkdown command by its key. */
@@ -20,6 +21,8 @@ export interface CrepeEditorHandle {
   /** Replaces the whole document (used by split view and external reloads). */
   replace: (markdown: string) => void
   focus: () => void
+  /** True when the editor currently has a non-empty text selection. */
+  hasSelection: () => boolean
   /** Text of the current selection, or of the block under the cursor when nothing is selected. */
   getSelectionText: () => string
 }
@@ -40,7 +43,7 @@ export interface CrepeEditorProps {
   labels: CrepeEditorLabels
 }
 
-export interface CrepeEditorLabels {
+export interface CrepeEditorLabels extends SelectionToolbarLabels {
   /** Slash menu group and its "Create task" entry. */
   group: string
   createTask: string
@@ -133,6 +136,7 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
           inlineOnUpload: (file) => latest.current.uploadImage(file),
           proxyDomURL: (url) => latest.current.resolveImage(url)
         },
+        [Crepe.Feature.Toolbar]: selectionToolbarConfig(labels),
         [Crepe.Feature.BlockEdit]: {
           buildMenu: (builder) => {
             builder.addGroup('notely', labels.group).addItem('create-task', {
@@ -214,6 +218,9 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
       focus: () => {
         crepeRef.current?.editor.action((ctx) => ctx.get(editorViewCtx).focus())
       },
+      hasSelection: () =>
+        crepeRef.current?.editor.action((ctx) => !ctx.get(editorViewCtx).state.selection.empty) ??
+        false,
       getSelectionText: () => crepeRef.current?.editor.action(selectionText) ?? ''
     }),
     []

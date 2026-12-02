@@ -237,6 +237,12 @@
   border: 1px solid var(--border);
 }
 
+/* Stroke-based icons in Crepe's floating selection toolbar (Crepe defaults toolbar SVGs to filled). */
+.milkdown .milkdown-toolbar .toolbar-item[data-toolbar-item='clear-formatting'] svg {
+  fill: none;
+  padding: 2px;
+}
+
 /*
  * Hide the left block handle (the "+" add button and the drag grip). The BlockEdit feature stays
  * enabled because it also powers the "/" slash menu (including "Create task").

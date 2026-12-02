@@ -11,9 +11,10 @@ import type { Ctx } from '@milkdown/kit/ctx'
 import { commandsCtx } from '@milkdown/kit/core'
 import { $command, $markSchema, $prose, $remark } from '@milkdown/kit/utils'
 import { keymap } from '@milkdown/kit/prose/keymap'
-import { toggleMark } from '@milkdown/kit/prose/commands'
+import { lift, setBlockType, toggleMark } from '@milkdown/kit/prose/commands'
 import { InputRule, inputRules } from '@milkdown/kit/prose/inputrules'
 import { TextSelection, type Command, type EditorState } from '@milkdown/kit/prose/state'
+import type { EditorView } from '@milkdown/kit/prose/view'
 import type {
   DOMOutputSpec,
   Mark,
@@ -26,7 +27,6 @@ import {
   liftListItemCommand,
   orderedListSchema,
   paragraphSchema,
-  turnIntoTextCommand,
   wrapInBulletListCommand,
   wrapInOrderedListCommand
 } from '@milkdown/kit/preset/commonmark'
@@ -316,25 +316,114 @@ export const setBgColorCommand = $command(
   (ctx) => (color?: string) => setColorCommand(ctx, bgColorSchema.type(ctx), color ?? null)
 )
 
-/** Removes every mark in the selection and turns the block back into a paragraph. */
-export const clearFormattingCommand = $command(
-  'ClearFormatting',
-  (ctx) => () => (state, dispatch, view) => {
-    const { from, to, empty } = state.selection
-    let tr = state.tr
-    if (!empty) {
-      Object.values(state.schema.marks).forEach((markType) => {
-        tr = tr.removeMark(from, to, markType)
-      })
-      tr = tr.setStoredMarks([])
+const WRAPPER_NODES = new Set(['bullet_list', 'ordered_list', 'blockquote'])
+
+/**
+ * Lifts the selection out of lists (bullet, ordered, task, nested) and blockquotes.
+ * Handles both selections inside a list/quote and mixed selections spanning multiple blocks.
+ */
+function liftWrappersInSelection(ctx: Ctx, view: EditorView): void {
+  const commands = ctx.get(commandsCtx)
+
+  const liftAtCurrentSelection = (): boolean => {
+    let lifted = false
+    for (let step = 0; step < 20; step++) {
+      if (commands.call(liftListItemCommand.key)) {
+        lifted = true
+      } else if (lift(view.state, view.dispatch)) {
+        lifted = true
+      } else {
+        break
+      }
     }
-    dispatch?.(tr)
-    if (view) ctx.get(commandsCtx).call(turnIntoTextCommand.key)
+    return lifted
+  }
+
+  liftAtCurrentSelection()
+
+  const initial = view.state.selection
+  if (initial.empty) return
+
+  let rangeFrom = initial.from
+  let rangeTo = initial.to
+  let mixedLifted = false
+
+  for (let pass = 0; pass < 50; pass++) {
+    const { doc } = view.state
+    let targetPos: number | null = null
+    doc.nodesBetween(rangeFrom, rangeTo, (node, pos) => {
+      if (targetPos !== null) return false
+      if (!WRAPPER_NODES.has(node.type.name)) return true
+      node.nodesBetween(
+        Math.max(0, rangeFrom - pos - 1),
+        Math.min(node.content.size, rangeTo - pos - 1),
+        (inner, innerOffset) => {
+          if (targetPos !== null) return false
+          if (inner.isTextblock) {
+            targetPos = pos + 1 + innerOffset + 1
+            return false
+          }
+          return true
+        }
+      )
+      return targetPos === null
+    })
+    if (targetPos === null) break
+
+    const beforeDoc = view.state.doc
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(beforeDoc, targetPos)))
+    const lifted = liftAtCurrentSelection()
+    if (!lifted || view.state.doc === beforeDoc) break
+
+    mixedLifted = true
+    const sizeDelta = view.state.doc.content.size - beforeDoc.content.size
+    rangeTo = Math.max(rangeFrom, Math.min(view.state.doc.content.size, rangeTo + sizeDelta))
+    rangeFrom = Math.min(rangeFrom, rangeTo)
+  }
+
+  if (mixedLifted) {
+    const maxPos = view.state.doc.content.size
+    const clampedFrom = Math.max(0, Math.min(rangeFrom, maxPos))
+    const clampedTo = Math.max(clampedFrom, Math.min(rangeTo, maxPos))
+    const restored = TextSelection.between(
+      view.state.doc.resolve(clampedFrom),
+      view.state.doc.resolve(clampedTo)
+    )
+    view.dispatch(view.state.tr.setSelection(restored))
+  }
+}
+
+/**
+ * Removes every inline mark in the selection, lifts out of lists and blockquotes,
+ * and turns headings/code blocks back into plain paragraphs.
+ */
+function clearFormatting(ctx: Ctx): Command {
+  return (state, dispatch, view) => {
+    const { from, to, empty } = state.selection
+    if (dispatch) {
+      let tr = state.tr
+      if (!empty) {
+        Object.values(state.schema.marks).forEach((markType) => {
+          tr = tr.removeMark(from, to, markType)
+        })
+      }
+      tr = tr.setStoredMarks([])
+      dispatch(tr)
+      if (view) {
+        liftWrappersInSelection(ctx, view)
+        setBlockType(paragraphSchema.type(ctx))(view.state, view.dispatch)
+      }
+    }
     return true
   }
+}
+
+export const clearFormattingCommand = $command(
+  'ClearFormatting',
+  (ctx) => () => clearFormatting(ctx)
 )
 
-type ListKind = 'bullet' | 'ordered' | 'task'
+export type ListKind = 'bullet' | 'ordered' | 'task'
 
 interface ListAtSelection {
   node: ProseNode
@@ -357,6 +446,11 @@ function listAtSelection(state: EditorState): ListAtSelection | null {
     return { node, pos: $from.before(depth), kind }
   }
   return null
+}
+
+/** Returns which list type wraps the current selection, or null outside a list. */
+export function activeListKind(state: EditorState): ListKind | null {
+  return listAtSelection(state)?.kind ?? null
 }
 
 /**
@@ -461,7 +555,8 @@ export const notelyKeymap = $prose((ctx) =>
     'Mod-u': toggleMark(underlineSchema.type(ctx)),
     'Mod-Shift-h': toggleMark(highlightSchema.type(ctx)),
     'Mod-.': toggleMark(superscriptSchema.type(ctx)),
-    'Mod-,': toggleMark(subscriptSchema.type(ctx))
+    'Mod-,': toggleMark(subscriptSchema.type(ctx)),
+    'Mod-\\': clearFormatting(ctx)
   })
 )
 
