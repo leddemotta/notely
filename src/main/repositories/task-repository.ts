@@ -126,6 +126,16 @@ export class TaskRepository {
     return pending.length
   }
 
+  /** Gives every task without a project to `projectId` (the General project). */
+  adoptOrphans(projectId: string): number {
+    const result = this.db
+      .update(tasks)
+      .set({ projectId, updatedAt: new Date() })
+      .where(isNull(tasks.projectId))
+      .run()
+    return result.changes
+  }
+
   /**
    * A `todo` task only shows inside its project; when it loses the project (the project was
    * deleted) it becomes a doing task again so it is never hidden. Returns how many changed.

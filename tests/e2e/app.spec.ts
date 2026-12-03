@@ -15,6 +15,15 @@ import { join, resolve } from 'node:path'
  */
 
 let userData: string
+
+/** Fixed id of the built-in General project (see src/shared/constants/projects.ts). */
+const GENERAL_PROJECT_ID = '00000000-0000-4000-8000-000000000001'
+
+/** Directories of the projects created by the tests, without the built-in General project. */
+async function userProjectIds(): Promise<string[]> {
+  const ids = await fs.readdir(join(userData, 'projects'))
+  return ids.filter((id) => id !== GENERAL_PROJECT_ID)
+}
 /** Recovery key shown when the e2e vault is created (used by the recovery and reset tests). */
 let recoveryKey = ''
 let app: ElectronApplication
@@ -126,7 +135,8 @@ test('creates a project and a note whose Markdown file lands on disk', async () 
   await page.keyboard.type('# From e2e\n\nWritten by autosave.')
 
   const projectsDir = join(userData, 'projects')
-  const projectIds = await fs.readdir(projectsDir)
+  // The built-in General project has its own directory; the test looks at the created one.
+  const projectIds = await userProjectIds()
   expect(projectIds).toHaveLength(1)
   const noteFiles = await fs.readdir(join(projectsDir, projectIds[0], 'notes'))
   expect(noteFiles).toEqual(['Untitled.md'])
@@ -271,12 +281,20 @@ test('adds a bookmark without fetching metadata and keeps it after a restart', a
     .getByRole('checkbox', { name: 'Fetch title, description and icon from the website' })
     .click()
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByText('Example guide')).toBeVisible()
+  await expect(page.getByText('Example guide', { exact: true })).toBeVisible()
+
+  // Every row has an Edit button; the dialog opens with the saved values.
+  await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
+  const titleField = page.getByRole('dialog').getByLabel('Title', { exact: true })
+  await expect(titleField).toHaveValue('Example guide')
+  await titleField.fill('Example guide (edited)')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Example guide (edited)')).toBeVisible()
 
   await app.close()
   await launch()
   await page.getByRole('link', { name: 'Bookmarks', exact: true }).first().click()
-  await expect(page.getByText('Example guide')).toBeVisible()
+  await expect(page.getByText('Example guide (edited)')).toBeVisible()
   await expect(page.getByText('docs.example.org')).toBeVisible()
 })
 
@@ -350,6 +368,8 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await page.getByLabel('Master password').fill('not the password')
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.getByText('Wrong master password.')).toBeVisible({ timeout: 15000 })
+  // The typed value stays in the field so it can be checked and corrected.
+  await expect(page.getByLabel('Master password')).toHaveValue('not the password')
   await page.getByLabel('Master password').fill(master)
   await page.getByRole('button', { name: 'Unlock' }).click()
   await expect(page.getByRole('cell', { name: /Example sandbox/ })).toBeVisible({ timeout: 15000 })
@@ -390,7 +410,7 @@ test('creates a note from a built-in template with its placeholders filled', asy
   await dialog.getByLabel('Note title').fill('Kickoff meeting')
   await dialog.getByRole('button', { name: 'Create note' }).click()
   const projectsDir = join(userData, 'projects')
-  const [projectId] = await fs.readdir(projectsDir)
+  const [projectId] = await userProjectIds()
   const file = join(projectsDir, projectId, 'notes', 'Kickoff meeting.md')
   await expect
     .poll(() => fs.readFile(file, 'utf8').catch(() => ''), { timeout: 10000 })
@@ -424,7 +444,7 @@ test('closing the window keeps Notely running in the tray, off the taskbar', asy
 
 test('deletes a project with notes while the file watcher is running', async () => {
   const projectsDir = join(userData, 'projects')
-  const [projectId] = await fs.readdir(projectsDir)
+  const [projectId] = await userProjectIds()
   await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
   // Projects are shown as a list (the grid view is switched off).
   await expect(page.getByRole('button', { name: 'Grid view' })).toHaveCount(0)

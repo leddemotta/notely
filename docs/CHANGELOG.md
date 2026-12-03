@@ -4,6 +4,23 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-02 — General project, compact three-column lists, note heading scale
+
+### Added
+
+- Built-in **General** project (`Geral` in Portuguese) for notes that do not belong to a project. It is created on startup when missing (fixed id `00000000-0000-4000-8000-000000000001`, `src/shared/constants/projects.ts`, named after the app language at the time) and listed before the other projects with a "Built-in" badge. It cannot be deleted, renamed or archived: the actions menu hides Archive and Delete, the edit dialog keeps name and status read-only, and the main process rejects such changes (`ProtectedProjectError`, IPC `FORBIDDEN`). Description, colour, logo, favourite and the other statuses can still be changed. The project DTO gains `isSystem`. Unit tests in `tests/unit/project-service.test.ts`.
+- Tasks always belong to a project: a task created without one goes to **General**, so does a task whose project is removed from it (Daily Tasks, project Tasks tab, task menu and edit dialog no longer offer "No project"; the new-task picker starts on General), and tasks left without a project (older data, deleted project) are adopted by General at startup and with the daily carry-over. The "No project" filter on Daily Tasks is gone.
+
+### Changed
+
+- Note editor headings (`components/editor/editor-theme.css`) now share one family and the semibold weight on every level, with a smaller scale that starts at the old h4 size: h1 1.75em, h2 1.5em, h3 1.3125em, h4 1.1875em, h5 1.0625em, h6 1em, with tighter top margins.
+- Favourite project logos in the sidebar sit on a chip in the sidebar accent colour (with a thin ring) instead of a fixed white square, so they follow the light, dark and primary-framed themes.
+- Completed tasks (Daily Tasks and the project Tasks tab) are struck through across the whole row, from after the checkbox to the row actions, instead of only the title text.
+- Bookmarks are listed as compact rows in up to three columns (one on narrow windows, two from `md`, three from `xl`) with the favicon, title, host and category, replacing the table-like list. Each row shows Favourite, **Edit** and Open in browser buttons; the right-click menu is unchanged. The grid-card view (still behind `GRID_VIEW_ENABLED`) also gets an Edit button.
+- Unlocking the vault with a wrong master password or PIN, and restoring a vault backup with a wrong password, no longer clears the field: what was typed stays visible so it can be checked and corrected (only a PIN that was just disabled clears it, since the form switches to the password tab).
+- Projects page lists projects as compact rows in up to three columns too (avatar, name with the favourite star, status · notes · last update, actions menu), replacing the table-like list; the status Badge is gone from the list, the description is the row tooltip.
+- Project page › Links uses the same compact rows in up to three columns as the Bookmarks page (shared `modules/bookmarks/bookmark-row.tsx`: favicon, title, host · category, Favourite, **Edit** and Open in browser), replacing the cards. Editing from the project page was not possible before (only from the right-click menu on the Bookmarks page).
+
 ## [1.6.2] — 2026-12-02 — Note editor context menu, floating selection toolbar, Clear formatting and vault throttle fix
 
 ### Added

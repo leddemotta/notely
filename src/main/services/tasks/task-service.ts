@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { GENERAL_PROJECT_ID } from '@shared/constants/projects'
 import type { CreateTaskInput, Task, TaskSummary, UpdateTaskInput } from '@shared/schemas/tasks'
 import { createTaskInputSchema, updateTaskInputSchema } from '@shared/schemas/tasks'
 import type { Task as TaskRow } from '@main/database/schemas'
@@ -50,7 +51,7 @@ export class TaskService {
       id: randomUUID(),
       title: data.title,
       description: data.description,
-      projectId: data.projectId,
+      projectId: this.resolveProject(data.projectId),
       noteId: data.noteId,
       priority: data.priority,
       scheduledDate: data.scheduledDate,
@@ -65,7 +66,9 @@ export class TaskService {
     if (!current) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
     this.assertRelations(patch.projectId ?? null, null)
     const changes: Parameters<TaskRepository['update']>[1] = { ...patch }
-    const projectId = patch.projectId !== undefined ? patch.projectId : current.projectId
+    // Removing the project sends the task to General instead of leaving it without one.
+    if (patch.projectId === null) changes.projectId = this.resolveProject(null)
+    const projectId = changes.projectId !== undefined ? changes.projectId : current.projectId
     const status = patch.status ?? current.status
     // "To do" lives only in the project's Tasks tab, so it needs a project.
     if (status === 'todo' && !projectId) {
@@ -110,7 +113,7 @@ export class TaskService {
       id: randomUUID(),
       title: source.title,
       description: source.description,
-      projectId: source.projectId,
+      projectId: this.resolveProject(source.projectId),
       noteId: source.noteId,
       priority: source.priority,
       scheduledDate: source.scheduledDate,
@@ -132,8 +135,24 @@ export class TaskService {
 
   /** Unfinished tasks from past days follow the user to today until they are completed. */
   carryOver(today: string): number {
+    this.adoptOrphans()
     this.tasks.releaseOrphanTodos()
     return this.tasks.carryOverPending(today)
+  }
+
+  /**
+   * Tasks without a project (older data, or whose project was deleted) move to the General
+   * project when it exists. Returns how many moved.
+   */
+  adoptOrphans(): number {
+    const general = this.resolveProject(null)
+    return general ? this.tasks.adoptOrphans(general) : 0
+  }
+
+  /** A task without a project belongs to General, when that project exists. */
+  private resolveProject(projectId: string | null): string | null {
+    if (projectId) return projectId
+    return this.projects.get(GENERAL_PROJECT_ID) ? GENERAL_PROJECT_ID : null
   }
 
   clearCompleted(date: string): number {

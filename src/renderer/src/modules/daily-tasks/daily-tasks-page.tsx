@@ -176,9 +176,7 @@ export function DailyTasksPage(): React.JSX.Element {
     () =>
       tasks.filter((task) => {
         if (status !== 'all' && task.status !== status) return false
-        if (projectFilter === 'none' && task.projectId !== null) return false
-        if (projectFilter !== 'all' && projectFilter !== 'none' && task.projectId !== projectFilter)
-          return false
+        if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
         if (query && !task.title.toLowerCase().includes(query.toLowerCase())) return false
         return true
       }),
@@ -191,7 +189,10 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const activeProjects = projects.filter((project) => project.status !== 'archived')
   const projectName = (id: string | null) => projects.find((project) => project.id === id)?.name
-  const selectedNewProject = projects.find((project) => project.id === newProject)
+  // New tasks go to the built-in General project unless another one is picked.
+  const generalProject = projects.find((project) => project.isSystem)
+  const effectiveNewProject = newProject ?? generalProject?.id ?? null
+  const selectedNewProject = projects.find((project) => project.id === effectiveNewProject)
 
   const renderRow = (task: Task) => (
     <TaskRow
@@ -271,7 +272,7 @@ export function DailyTasksPage(): React.JSX.Element {
         title: value,
         scheduledDate: day,
         priority: newPriority,
-        projectId: newProject
+        projectId: effectiveNewProject
       })
       setNewPriority(null)
       inputRef.current?.focus()
@@ -283,7 +284,6 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const projectItems = [
     { value: 'all', label: t('tasks.allProjects') },
-    { value: 'none', label: t('tasks.noProject') },
     ...activeProjects.map((project) => ({ value: project.id, label: project.name }))
   ]
 
@@ -499,14 +499,10 @@ export function DailyTasksPage(): React.JSX.Element {
                     <FolderIcon />
                   )}
                   <span className="max-w-28 truncate">
-                    {projectName(newProject) ?? t('tasks.noProject')}
+                    {projectName(effectiveNewProject) ?? t('tasks.noProject')}
                   </span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48">
-                  <DropdownMenuItem onClick={() => setNewProject(null)}>
-                    <span className="flex-1">{t('tasks.noProject')}</span>
-                    {newProject === null && <CheckIcon />}
-                  </DropdownMenuItem>
                   {activeProjects.map((project) => (
                     <DropdownMenuItem key={project.id} onClick={() => setNewProject(project.id)}>
                       {project.logoUrl ? (
@@ -524,7 +520,7 @@ export function DailyTasksPage(): React.JSX.Element {
                         </span>
                       )}
                       <span className="flex-1 truncate">{project.name}</span>
-                      {newProject === project.id && <CheckIcon />}
+                      {effectiveNewProject === project.id && <CheckIcon />}
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>
@@ -748,7 +744,10 @@ function TaskRow({
         render={<li ref={setNodeRef} style={style} />}
         className={cn(
           'group bg-card hover:bg-accent/40 relative flex items-center gap-2 rounded-lg border py-2 pr-3 pl-1.5 transition-colors',
-          done && 'bg-muted/40',
+          // Completed: muted text and one line struck through the whole row, from after the
+          // checkbox to before the row's action buttons.
+          done &&
+            'bg-muted/40 text-muted-foreground after:bg-muted-foreground/60 after:pointer-events-none after:absolute after:top-1/2 after:right-16 after:left-[3.75rem] after:h-px',
           isDragging && 'ring-ring/40 z-10 shadow-md ring-1'
         )}
       >
@@ -791,10 +790,7 @@ function TaskRow({
             />
           ) : (
             <div
-              className={cn(
-                'cursor-text truncate text-sm',
-                done && 'text-muted-foreground line-through'
-              )}
+              className={cn('cursor-text truncate text-sm', done && 'text-muted-foreground')}
               onDoubleClick={startEdit}
               title={task.title}
             >

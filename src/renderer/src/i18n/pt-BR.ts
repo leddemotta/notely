@@ -300,6 +300,9 @@ export const ptBR: Record<MessageKey, string> = {
   'projects.openWebsite': 'Abrir website',
   'projects.openRepository': 'Abrir repositório',
   'projects.archive': 'Arquivar',
+  'projects.builtIn': 'Padrão',
+  'projects.builtInHint':
+    'O projeto Geral faz parte do Notely: mantém o nome e o status e não pode ser excluído.',
   'projects.deleteTitle': 'Excluir “{name}”?',
   'projects.deleteDescription':
     'As notas deste projeto são excluídas. Tarefas, links e credenciais são mantidos e desvinculados. Esta ação não pode ser desfeita.',

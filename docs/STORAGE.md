@@ -55,6 +55,7 @@ All directories are created at startup (`ensureDataDirectories`). Chromium also 
 - **SQLite**: WAL mode; backups and data-directory moves use the online backup API (`db.backup()`) so WAL content is included consistently.
 - **Path safety**: file paths stored in the database are relative to their module directory; absolute paths are rebuilt with the current data root, and `isInsideDirectory` rejects anything escaping it.
 - **External edits** to Markdown files are detected by a `chokidar` watcher on `projects/*/notes` plus a content-hash check on every save; Notely never overwrites a file that changed on disk without asking (reload / keep mine).
+- **General project**: the built-in project for notes outside any project lives at `projects/00000000-0000-4000-8000-000000000001/` (fixed id, `src/shared/constants/projects.ts`). It is re-created on startup when missing and can never be deleted, renamed or archived.
 - **Notes**: `projects/{id}/notes/<folders>/<Title>.md`. Folder and file names derive from the user's titles (`toSafeName`), duplicates get ` (2)`, renames rename the file, moves rewrite relative links. The database keeps `file_path` relative to `notes/`.
 - **Assets**: images pasted into notes go to `projects/{id}/assets/` and are referenced with note-relative paths; DOCX imports extract media to `assets/{uuid}/`. Imported originals are copied to `originals/`.
 - **History**: `history/{noteId}/{timestamp}-{reason}.md`, up to 100 versions per note; autosave snapshots are coalesced to one every 2 minutes.

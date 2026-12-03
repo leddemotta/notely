@@ -54,19 +54,19 @@ function TaskEditForm({
   const update = useTasksStore((state) => state.update)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description ?? '')
-  const [projectId, setProjectId] = useState(task.projectId ?? 'none')
+  const [projectId, setProjectId] = useState(
+    task.projectId ?? projects.find((project) => project.isSystem)?.id ?? 'none'
+  )
   const [priority, setPriority] = useState(task.priority ?? 'none')
   const [date, setDate] = useState(task.scheduledDate)
   const [saving, setSaving] = useState(false)
 
   const projectItems = useMemo(
-    () => [
-      { value: 'none', label: t('tasks.noProject') },
-      ...projects
+    () =>
+      projects
         .filter((project) => project.status !== 'archived' || project.id === task.projectId)
-        .map((project) => ({ value: project.id, label: project.name }))
-    ],
-    [projects, t, task.projectId]
+        .map((project) => ({ value: project.id, label: project.name })),
+    [projects, task.projectId]
   )
   const priorityItems = [
     { value: 'none', label: t('priority.none') },

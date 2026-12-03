@@ -1,5 +1,9 @@
 import { dialog, type BrowserWindow } from 'electron'
-import { ProjectNotFoundError, type ProjectService } from '@main/services/projects/project-service'
+import {
+  ProjectNotFoundError,
+  ProtectedProjectError,
+  type ProjectService
+} from '@main/services/projects/project-service'
 import { IpcHandlerError } from '@main/ipc/create-handler'
 import type { RegisterFn } from '@main/ipc/types'
 
@@ -13,6 +17,8 @@ export function registerProjectHandlers(
     } catch (error) {
       if (error instanceof ProjectNotFoundError)
         throw new IpcHandlerError('NOT_FOUND', error.message)
+      if (error instanceof ProtectedProjectError)
+        throw new IpcHandlerError('FORBIDDEN', error.message)
       throw error
     }
   }

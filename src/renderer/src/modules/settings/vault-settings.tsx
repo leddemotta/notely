@@ -270,10 +270,11 @@ export function VaultBackupButtons({ disabled }: { disabled: boolean }): React.J
       apply(await notely.vault.status())
       toast.success(t('security.backupRestored', { count: result.imported }))
       setRestorePath(null)
+      setPassword('')
     } catch (failure) {
+      // The password stays in the field so a typo can be corrected.
       setError(failure instanceof Error ? failure.message : t('settings.saveFailed'))
     } finally {
-      setPassword('')
       setPending(false)
     }
   }

@@ -89,11 +89,15 @@ function UnlockForm({ moduleName, onForgot }: VaultLockedStateProps & { onForgot
     setError(null)
     try {
       const result = effectiveMode === 'pin' ? await unlockWithPin(value) : await unlock(value)
-      setValue('')
       if (result.error) {
+        // Keep what was typed so it can be checked and corrected; only a disabled PIN clears it.
         setError(attemptErrorMessage(t, result.error, result.status.retryAfterMs))
-        if (result.error === 'PIN_DISABLED') setMode('password')
+        if (result.error === 'PIN_DISABLED') {
+          setMode('password')
+          setValue('')
+        }
       } else {
+        setValue('')
         toast.success(t('vault.unlocked'))
       }
     } catch (failure) {

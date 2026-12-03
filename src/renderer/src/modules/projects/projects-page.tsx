@@ -205,13 +205,15 @@ export function ProjectsPage(): React.JSX.Element {
         ) : loading ? (
           <div
             className={cn(
-              view === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-2'
+              view === 'grid'
+                ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3'
+                : 'grid gap-2 md:grid-cols-2 xl:grid-cols-3'
             )}
           >
-            {Array.from({ length: 4 }).map((_, index) => (
+            {Array.from({ length: 6 }).map((_, index) => (
               <Skeleton
                 key={index}
-                className={view === 'grid' ? 'h-36 rounded-xl' : 'h-14 rounded-lg'}
+                className={view === 'grid' ? 'h-36 rounded-xl' : 'h-12 rounded-lg'}
               />
             ))}
           </div>
@@ -271,38 +273,44 @@ export function ProjectsPage(): React.JSX.Element {
             ))}
           </div>
         ) : (
-          <div role="list" className="flex flex-col divide-y rounded-lg border">
+          <div role="list" className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
             {visible.map((project) => (
               <div
                 key={project.id}
                 role="listitem"
-                className="hover:bg-accent/30 flex items-center gap-3 px-3 py-2 transition-colors"
+                className="group bg-card hover:bg-accent/30 flex items-center gap-2.5 rounded-lg border py-1.5 pr-1.5 pl-2.5 transition-colors"
               >
                 <ProjectAvatar project={project} size="sm" />
-                <Link
-                  to={`/projects/${project.id}`}
-                  className="w-48 shrink-0 truncate text-sm font-medium hover:underline xl:w-60"
-                >
-                  {project.name}
-                </Link>
-                <span
-                  className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
-                  title={project.description ?? undefined}
-                >
-                  {project.description || '—'}
-                </span>
-                {project.isFavorite && (
-                  <StarIcon className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />
-                )}
-                <Badge variant={STATUS_BADGE[project.status]}>
-                  {t(STATUS_KEYS[project.status])}
-                </Badge>
-                <span className="text-muted-foreground w-24 text-right text-xs">
-                  {t('projects.notesCount', { count: project.counts.notes })}
-                </span>
-                <span className="text-muted-foreground w-24 text-right text-xs">
-                  {formatRelativeDate(new Date(project.updatedAt).toISOString(), locale)}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <Link
+                      to={`/projects/${project.id}`}
+                      className="truncate text-sm font-medium hover:underline"
+                      title={project.description ?? undefined}
+                    >
+                      {project.name}
+                    </Link>
+                    {project.isFavorite && (
+                      <StarIcon className="size-3.5 shrink-0 fill-amber-400 text-amber-400" />
+                    )}
+                    {project.isSystem && (
+                      <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                        {t('projects.builtIn')}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs">
+                    <span className="truncate">{t(STATUS_KEYS[project.status])}</span>
+                    <span aria-hidden>·</span>
+                    <span className="shrink-0">
+                      {t('projects.notesCount', { count: project.counts.notes })}
+                    </span>
+                    <span aria-hidden>·</span>
+                    <span className="truncate">
+                      {formatRelativeDate(new Date(project.updatedAt).toISOString(), locale)}
+                    </span>
+                  </div>
+                </div>
                 <ProjectMenu {...menuProps(project)} />
               </div>
             ))}
@@ -459,15 +467,19 @@ export function ProjectMenu({
             <ExternalLinkIcon className="text-muted-foreground ml-auto size-3" />
           </DropdownMenuItem>
         )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onArchive} disabled={project.status === 'archived'}>
-          <ArchiveIcon />
-          {t('projects.archive')}
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onClick={onDelete}>
-          <Trash2Icon />
-          {t('common.delete')}
-        </DropdownMenuItem>
+        {!project.isSystem && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={onArchive} disabled={project.status === 'archived'}>
+              <ArchiveIcon />
+              {t('projects.archive')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <Trash2Icon />
+              {t('common.delete')}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

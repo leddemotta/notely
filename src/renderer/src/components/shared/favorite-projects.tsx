@@ -167,9 +167,11 @@ function favoriteSummary(t: Translate, project: Project, open: number): string {
 }
 
 /**
- * A project's logo on a white chip, or its initials on the project color; size comes from
- * `className`. The chip's padding is a fixed size in `logoClassName`: percentage padding would be
- * measured against the parent's width and squeeze the logo to nothing inside a wide menu button.
+ * A project's logo on a chip in the sidebar's accent colour (so it follows the light, dark and
+ * primary-framed themes instead of a fixed white), or its initials on the project color; size
+ * comes from `className`. The chip's padding is a fixed size in `logoClassName`: percentage padding
+ * would be measured against the parent's width and squeeze the logo to nothing inside a wide menu
+ * button.
  */
 function ProjectMark({
   project,
@@ -187,7 +189,7 @@ function ProjectMark({
       <span
         aria-hidden
         className={cn(
-          'flex shrink-0 items-center justify-center overflow-hidden bg-white shadow-2xs',
+          'bg-sidebar-accent ring-sidebar-foreground/15 flex shrink-0 items-center justify-center overflow-hidden shadow-2xs ring-1',
           className,
           logoClassName
         )}

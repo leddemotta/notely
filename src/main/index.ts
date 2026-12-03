@@ -13,6 +13,7 @@ import { ProjectRepository } from '@main/repositories/project-repository'
 import { FolderRepository } from '@main/repositories/folder-repository'
 import { NoteRepository } from '@main/repositories/note-repository'
 import { ProjectService } from '@main/services/projects/project-service'
+import { GENERAL_PROJECT_NAMES } from '@shared/constants/projects'
 import { FolderService } from '@main/services/notes/folder-service'
 import { NoteHistoryService } from '@main/services/notes/note-history-service'
 import { NotePaths } from '@main/services/notes/note-paths'
@@ -113,10 +114,12 @@ async function bootstrap(): Promise<void> {
   const folders = new FolderService(folderRepository, notePaths)
   const notes = new NoteService(noteRepository, folderRepository, folders, history, notePaths)
   const projects = new ProjectService(projectRepository, noteRepository, notePaths)
+  await projects.ensureGeneral(GENERAL_PROJECT_NAMES[settings.current.general.language])
   const assets = new AssetService(notePaths, notes)
   const pandoc = new Pandoc()
   const conversion = new ConversionService(pandoc, notes, notePaths, paths)
   const tasks = new TaskService(new TaskRepository(database.db), projectRepository, noteRepository)
+  tasks.adoptOrphans()
   void pandoc.detect()
 
   const bookmarks = new BookmarkService(

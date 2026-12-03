@@ -36,6 +36,25 @@ afterEach(async () => {
 })
 
 describe('task service', () => {
+  it('sends tasks without a project to General once it exists', async () => {
+    // Without the General project a task can still have no project.
+    expect(tasks.create({ title: 'Loose', scheduledDate: TODAY }).projectId).toBeNull()
+
+    const general = await projects.ensureGeneral('General')
+    const created = tasks.create({ title: 'Default home', scheduledDate: TODAY })
+    expect(created.projectId).toBe(general.id)
+
+    const other = await projects.create({ name: 'P' })
+    const moved = tasks.create({ title: 'Elsewhere', projectId: other.id, scheduledDate: TODAY })
+    expect(tasks.update({ id: moved.id, patch: { projectId: null } }).projectId).toBe(general.id)
+    expect(tasks.duplicate(created.id).projectId).toBe(general.id)
+
+    // Older tasks without a project are adopted (at startup and with the daily carry-over).
+    expect(tasks.adoptOrphans()).toBe(1)
+    expect(tasks.list({ projectId: general.id, limit: 100 })).toHaveLength(4)
+    expect(tasks.adoptOrphans()).toBe(0)
+  })
+
   it('creates tasks with sequential order per day and lists them', () => {
     const a = tasks.create({ title: 'First', scheduledDate: TODAY })
     const b = tasks.create({ title: 'Second', scheduledDate: TODAY, priority: 'high' })

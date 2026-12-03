@@ -89,6 +89,10 @@
   color: var(--primary-foreground);
 }
 
+/*
+ * Headings: one family, one semibold weight and a compact scale that
+ * starts where Crepe's h4 used to be (1.75em) so titles stay in proportion with the body text.
+ */
 .milkdown .ProseMirror h1,
 .milkdown .ProseMirror h2,
 .milkdown .ProseMirror h3,
@@ -96,6 +100,32 @@
 .milkdown .ProseMirror h5,
 .milkdown .ProseMirror h6 {
   font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.milkdown .ProseMirror h1 {
+  font-size: 1.75em;
+  margin-top: 24px;
+}
+.milkdown .ProseMirror h2 {
+  font-size: 1.5em;
+  margin-top: 20px;
+}
+.milkdown .ProseMirror h3 {
+  font-size: 1.3125em;
+  margin-top: 18px;
+}
+.milkdown .ProseMirror h4 {
+  font-size: 1.1875em;
+  margin-top: 16px;
+}
+.milkdown .ProseMirror h5 {
+  font-size: 1.0625em;
+  margin-top: 14px;
+}
+.milkdown .ProseMirror h6 {
+  font-size: 1em;
+  margin-top: 12px;
 }
 
 .milkdown .ProseMirror mark,

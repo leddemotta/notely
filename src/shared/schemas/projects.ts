@@ -53,6 +53,8 @@ export const projectSchema = z.object({
   color: z.string().nullable(),
   status: projectStatusSchema,
   isFavorite: z.boolean(),
+  /** Built-in project (General): cannot be deleted, renamed or archived. */
+  isSystem: z.boolean(),
   sortOrder: z.number().int(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),

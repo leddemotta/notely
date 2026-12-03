@@ -171,8 +171,11 @@ function ProjectTaskRow({
       <ContextMenuTrigger
         render={<li />}
         className={cn(
-          'group bg-card hover:bg-accent/40 flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors',
-          done && 'bg-muted/40'
+          'group bg-card hover:bg-accent/40 relative flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors',
+          // Completed: muted text and one line struck through the whole row, from after the
+          // checkbox to before the actions button.
+          done &&
+            'bg-muted/40 text-muted-foreground after:bg-muted-foreground/60 after:pointer-events-none after:absolute after:top-1/2 after:right-10 after:left-10 after:h-px'
         )}
       >
         <Checkbox
@@ -186,7 +189,7 @@ function ProjectTaskRow({
           title={task.title}
           className={cn(
             'min-w-0 flex-1 cursor-default truncate text-left text-sm',
-            done && 'text-muted-foreground line-through'
+            done && 'text-muted-foreground'
           )}
         >
           {task.title}

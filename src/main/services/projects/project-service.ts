@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { GENERAL_PROJECT_ID, isGeneralProject } from '@shared/constants/projects'
 import { PROJECT_SUBDIRECTORIES } from '@shared/constants/storage'
 import type { CreateProjectInput, Project, UpdateProjectInput } from '@shared/schemas/projects'
 import { createProjectInputSchema, updateProjectInputSchema } from '@shared/schemas/projects'
@@ -15,6 +16,14 @@ export class ProjectNotFoundError extends Error {
   constructor(id: string) {
     super(`Project ${id} not found`)
     this.name = 'ProjectNotFoundError'
+  }
+}
+
+/** Thrown when a change is not allowed on the built-in General project. */
+export class ProtectedProjectError extends Error {
+  constructor(action: 'delete' | 'rename' | 'archive') {
+    super(`The General project cannot be ${action}d`)
+    this.name = 'ProtectedProjectError'
   }
 }
 
@@ -61,15 +70,46 @@ export class ProjectService {
     return this.toDto(row)
   }
 
+  /**
+   * Makes sure the built-in General project exists (created on first start with the given name,
+   * listed before the other projects). Its directories are re-created when missing.
+   */
+  async ensureGeneral(name: string): Promise<Project> {
+    await this.ensureDirectories(GENERAL_PROJECT_ID)
+    const existing = this.projects.get(GENERAL_PROJECT_ID)
+    if (existing) return this.toDto(existing)
+    const row = this.projects.insert({
+      id: GENERAL_PROJECT_ID,
+      name,
+      description: null,
+      websiteUrl: null,
+      repositoryUrl: null,
+      color: null,
+      status: 'active',
+      isFavorite: false,
+      sortOrder: -1
+    })
+    logger.info('General project created')
+    return this.toDto(row)
+  }
+
   update(input: UpdateProjectInput): Project {
     const { id, patch } = updateProjectInputSchema.parse(input)
-    if (!this.projects.get(id)) throw new ProjectNotFoundError(id)
+    const current = this.projects.get(id)
+    if (!current) throw new ProjectNotFoundError(id)
+    if (isGeneralProject(id)) {
+      if (patch.name !== undefined && patch.name !== current.name) {
+        throw new ProtectedProjectError('rename')
+      }
+      if (patch.status === 'archived') throw new ProtectedProjectError('archive')
+    }
     const row = this.projects.update(id, patch)!
     return this.toDto(row)
   }
 
   /** Moves the whole project directory to the trash and removes database rows (cascade). */
   async delete(id: string): Promise<void> {
+    if (isGeneralProject(id)) throw new ProtectedProjectError('delete')
     const project = this.projects.get(id)
     if (!project) throw new ProjectNotFoundError(id)
     const noteIds = [
@@ -142,6 +182,7 @@ export class ProjectService {
       color: row.color,
       status: row.status,
       isFavorite: row.isFavorite,
+      isSystem: isGeneralProject(row.id),
       sortOrder: row.sortOrder,
       createdAt: row.createdAt.getTime(),
       updatedAt: row.updatedAt.getTime(),

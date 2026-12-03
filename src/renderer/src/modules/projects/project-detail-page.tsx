@@ -12,6 +12,7 @@ import {
   StarIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
+import type { Bookmark } from '@shared/schemas/bookmarks'
 import type { Task } from '@shared/schemas/tasks'
 import { displayHost } from '@shared/utils/url'
 import { Badge } from '@/components/ui/badge'
@@ -21,7 +22,6 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { CountBadge } from '@/components/shared/count-badge'
 import { EmptyState } from '@/components/shared/empty-state'
-import { Favicon } from '@/components/shared/favicon'
 import { PageShell } from '@/components/shared/page-shell'
 import { RouteError } from '@/components/shared/route-error'
 import { useLocale, useT } from '@/i18n'
@@ -30,6 +30,7 @@ import { notely } from '@/lib/notely-api'
 import { STATUS_KEYS } from '@/lib/project-status'
 import { cn } from '@/lib/utils'
 import { BookmarkDialog } from '@/modules/bookmarks/bookmark-dialog'
+import { BOOKMARK_GRID, BookmarkRow } from '@/modules/bookmarks/bookmark-row'
 import { useVaultEntries } from '@/modules/vault/use-vault-entries'
 import { useBookmarksStore } from '@/stores/bookmarks-store'
 import { useMediaStore } from '@/stores/media-store'
@@ -65,8 +66,12 @@ export function ProjectDetailPage(): React.JSX.Element {
   const bookmarks = useBookmarksStore((state) => state.bookmarks)
   const categories = useBookmarksStore((state) => state.categories)
   const loadBookmarks = useBookmarksStore((state) => state.load)
+  const toggleBookmarkFavorite = useBookmarksStore((state) => state.toggleFavorite)
   const projects = useProjectsStore((state) => state.projects)
-  const [addingBookmark, setAddingBookmark] = useState(false)
+  const [bookmarkDialog, setBookmarkDialog] = useState<{
+    open: boolean
+    bookmark: Bookmark | null
+  }>({ open: false, bookmark: null })
   const projectTasks = useTasksStore((state) =>
     projectId ? (state.projectTasks[projectId] ?? NO_TASKS) : NO_TASKS
   )
@@ -238,7 +243,7 @@ export function ProjectDetailPage(): React.JSX.Element {
       {section === 'bookmarks' && (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
           <div className="flex justify-end">
-            <Button size="sm" onClick={() => setAddingBookmark(true)}>
+            <Button size="sm" onClick={() => setBookmarkDialog({ open: true, bookmark: null })}>
               <PlusIcon />
               {t('bookmarks.add')}
             </Button>
@@ -246,36 +251,32 @@ export function ProjectDetailPage(): React.JSX.Element {
           {projectBookmarks.length === 0 ? (
             <EmptyState icon={LinkIcon} title={t('detail.noBookmarks')} />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={BOOKMARK_GRID}>
               {projectBookmarks.map((bookmark) => (
-                <Card key={bookmark.id} size="sm">
-                  <CardContent className="flex items-start gap-3">
-                    <Favicon bookmark={bookmark} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{bookmark.title}</div>
-                      <div className="text-muted-foreground truncate text-xs">{bookmark.url}</div>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-7"
-                      aria-label={t('common.open')}
-                      onClick={() => openUrl(bookmark.url)}
-                    >
-                      <ExternalLinkIcon className="size-3.5" />
-                    </Button>
-                  </CardContent>
-                </Card>
+                <BookmarkRow
+                  key={bookmark.id}
+                  bookmark={bookmark}
+                  category={categories.find((item) => item.id === bookmark.categoryId)?.name}
+                  onOpen={() => openUrl(bookmark.url)}
+                  onEdit={() => setBookmarkDialog({ open: true, bookmark })}
+                  onToggleFavorite={() =>
+                    void toggleBookmarkFavorite(bookmark.id).catch((failure: unknown) =>
+                      toast.error(
+                        failure instanceof Error ? failure.message : t('settings.saveFailed')
+                      )
+                    )
+                  }
+                />
               ))}
             </div>
           )}
           <BookmarkDialog
-            open={addingBookmark}
-            bookmark={null}
+            open={bookmarkDialog.open}
+            bookmark={bookmarkDialog.bookmark}
             categories={categories}
             projects={projects}
             defaultProjectId={project.id}
-            onClose={() => setAddingBookmark(false)}
+            onClose={() => setBookmarkDialog({ open: false, bookmark: null })}
           />
         </div>
       )}

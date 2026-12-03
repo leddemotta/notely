@@ -305,6 +305,9 @@ export const en = {
   'projects.openWebsite': 'Open website',
   'projects.openRepository': 'Open repository',
   'projects.archive': 'Archive',
+  'projects.builtIn': 'Built-in',
+  'projects.builtInHint':
+    'The General project is part of Notely: it keeps its name and status and cannot be deleted.',
   'projects.deleteTitle': 'Delete “{name}”?',
   'projects.deleteDescription':
     'Notes of this project are deleted. Tasks, bookmarks and credentials are kept and unlinked from the project. This cannot be undone.',

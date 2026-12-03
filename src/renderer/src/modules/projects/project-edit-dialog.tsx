@@ -40,12 +40,15 @@ export function ProjectFormFields({
   form,
   t,
   idPrefix,
-  showStatus
+  showStatus,
+  locked = false
 }: {
   form: ReturnType<typeof useForm<ProjectFormValues>>
   t: Translate
   idPrefix: string
   showStatus: boolean
+  /** Built-in General project: name and status are read-only. */
+  locked?: boolean
 }) {
   const color = useWatch({ control: form.control, name: 'color' })
   const status = useWatch({ control: form.control, name: 'status' })
@@ -61,11 +64,16 @@ export function ProjectFormFields({
         <FieldLabel htmlFor={`${idPrefix}-name`}>{t('project.name')}</FieldLabel>
         <Input
           id={`${idPrefix}-name`}
-          autoFocus
+          autoFocus={!locked}
+          readOnly={locked}
           {...form.register('name')}
           aria-invalid={!!errors.name}
         />
-        <FieldError errors={[errors.name]} />
+        {locked ? (
+          <FieldDescription>{t('projects.builtInHint')}</FieldDescription>
+        ) : (
+          <FieldError errors={[errors.name]} />
+        )}
       </Field>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-description`}>{t('project.description')}</FieldLabel>
@@ -162,6 +170,7 @@ export function ProjectFormFields({
             <Select
               items={statusItems}
               value={status}
+              disabled={locked}
               onValueChange={(value) =>
                 form.setValue('status', value as ProjectStatus, { shouldDirty: true })
               }
@@ -229,12 +238,12 @@ function ProjectEditForm({
       await update({
         id: project.id,
         patch: {
-          name: values.name,
+          // The built-in General project keeps its name and status.
+          ...(project.isSystem ? {} : { name: values.name, status: values.status }),
           description: values.description || null,
           color: values.color,
           websiteUrl: normalizeWebUrl(values.websiteUrl),
-          repositoryUrl: normalizeWebUrl(values.repositoryUrl),
-          status: values.status
+          repositoryUrl: normalizeWebUrl(values.repositoryUrl)
         }
       })
       toast.success(t('project.saved'))
@@ -285,7 +294,13 @@ function ProjectEditForm({
           </div>
         </div>
       </div>
-      <ProjectFormFields form={form} t={t} idPrefix="edit-project" showStatus />
+      <ProjectFormFields
+        form={form}
+        t={t}
+        idPrefix="edit-project"
+        showStatus
+        locked={project.isSystem}
+      />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {t('common.cancel')}

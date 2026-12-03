@@ -48,7 +48,6 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageShell } from '@/components/shared/page-shell'
 import { useT, type Translate } from '@/i18n'
@@ -60,6 +59,7 @@ import { GRID_VIEW_ENABLED } from '@/lib/view-mode'
 import { useUiStore } from '@/stores/ui-store'
 import { Favicon } from '@/components/shared/favicon'
 import { BookmarkDialog } from './bookmark-dialog'
+import { BOOKMARK_GRID, BookmarkRow, BookmarkRowAction } from './bookmark-row'
 import { CategoriesDialog } from './categories-dialog'
 
 const FAVORITES = '__favorites'
@@ -255,7 +255,7 @@ export function BookmarksPage(): React.JSX.Element {
         ) : loading ? (
           <div
             className={cn(
-              view === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : 'flex flex-col gap-2'
+              view === 'grid' ? 'grid gap-3 sm:grid-cols-2 xl:grid-cols-3' : BOOKMARK_GRID
             )}
           >
             {Array.from({ length: 6 }).map((_, index) => (
@@ -305,6 +305,9 @@ export function BookmarksPage(): React.JSX.Element {
                         active={bookmark.isFavorite}
                         onClick={actions(bookmark).favorite}
                       />
+                      <BookmarkRowAction label={t('common.edit')} onClick={actions(bookmark).edit}>
+                        <PencilIcon className="size-3.5" />
+                      </BookmarkRowAction>
                     </div>
                     <p className="text-muted-foreground line-clamp-2 min-h-8 flex-1 text-xs">
                       {bookmark.description ?? ''}
@@ -323,46 +326,16 @@ export function BookmarksPage(): React.JSX.Element {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col divide-y rounded-lg border">
+          <div className={BOOKMARK_GRID}>
             {visible.map((bookmark) => (
               <BookmarkMenu key={bookmark.id} t={t} bookmark={bookmark} actions={actions(bookmark)}>
-                <div className="hover:bg-accent/30 flex items-center gap-3 px-3 py-2">
-                  <Favicon bookmark={bookmark} size="sm" />
-                  <button
-                    type="button"
-                    className="w-48 shrink-0 truncate text-left text-sm font-medium hover:underline xl:w-60"
-                    onClick={() => openUrl(bookmark.url)}
-                    title={bookmark.url}
-                  >
-                    {bookmark.title}
-                  </button>
-                  <span
-                    className="text-muted-foreground min-w-0 flex-1 truncate text-xs"
-                    title={bookmark.description ?? undefined}
-                  >
-                    {bookmark.description || '—'}
-                  </span>
-                  <span className="text-muted-foreground w-44 shrink-0 truncate text-xs">
-                    {displayHost(bookmark.url)}
-                  </span>
-                  {categoryName(bookmark.categoryId) && (
-                    <Badge variant="secondary">{categoryName(bookmark.categoryId)}</Badge>
-                  )}
-                  <FavoriteButton
-                    t={t}
-                    active={bookmark.isFavorite}
-                    onClick={actions(bookmark).favorite}
-                  />
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7"
-                    aria-label={t('bookmarks.openBrowser')}
-                    onClick={() => openUrl(bookmark.url)}
-                  >
-                    <ExternalLinkIcon className="size-3.5" />
-                  </Button>
-                </div>
+                <BookmarkRow
+                  bookmark={bookmark}
+                  category={categoryName(bookmark.categoryId)}
+                  onOpen={actions(bookmark).open}
+                  onEdit={actions(bookmark).edit}
+                  onToggleFavorite={actions(bookmark).favorite}
+                />
               </BookmarkMenu>
             ))}
           </div>
@@ -475,21 +448,8 @@ function FavoriteButton({
 }) {
   const label = active ? t('bookmarks.removeFavorite') : t('bookmarks.favorite')
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={label}
-            onClick={onClick}
-          />
-        }
-      >
-        <StarIcon className={cn('size-3.5', active && 'fill-amber-400 text-amber-400')} />
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <BookmarkRowAction label={label} onClick={onClick}>
+      <StarIcon className={cn('size-3.5', active && 'fill-amber-400 text-amber-400')} />
+    </BookmarkRowAction>
   )
 }

@@ -152,12 +152,9 @@ export function TaskActionItems({
         </M.SubTrigger>
         <M.SubContent className="w-48">
           <M.RadioGroup
-            value={task.projectId ?? 'none'}
-            onValueChange={(value) => onSetProject(value === 'none' ? null : String(value))}
+            value={task.projectId ?? ''}
+            onValueChange={(value) => onSetProject(String(value))}
           >
-            <M.RadioItem value="none" closeOnClick>
-              {t('tasks.noProject')}
-            </M.RadioItem>
             {projects.map((project) => (
               <M.RadioItem key={project.id} value={project.id} closeOnClick>
                 <span className="truncate">{project.name}</span>
