@@ -60,6 +60,7 @@ export function SettingsPage(): React.JSX.Element {
     <PageShell title={t('settings.title')} description={t('settings.description')} scroll={false}>
       <div className="flex h-full min-h-0">
         <nav
+          data-slot="settings-nav"
           className="w-56 shrink-0 overflow-y-auto border-r p-3"
           aria-label={t('settings.sections')}
         >

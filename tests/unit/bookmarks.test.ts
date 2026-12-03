@@ -144,7 +144,8 @@ describe('bookmark service', () => {
   it('seeds the default categories', () => {
     const names = service.listCategories().map((category) => category.name)
     expect(names).toContain('Development')
-    expect(names).toHaveLength(15)
+    expect(names).toContain('Repositories')
+    expect(names).toHaveLength(16)
   })
 
   it('creates a bookmark without fetching, detects duplicates and allows forcing', async () => {

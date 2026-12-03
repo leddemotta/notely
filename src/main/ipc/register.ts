@@ -19,6 +19,7 @@ import type { NotePaths } from '@main/services/notes/note-paths'
 import type { AssetService } from '@main/services/assets/asset-service'
 import type { ConversionService } from '@main/services/conversion/conversion-service'
 import type { TaskService } from '@main/services/tasks/task-service'
+import type { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import type { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import type { MediaService } from '@main/services/media/media-service'
 import type { VaultService } from '@main/services/vault/vault-service'
@@ -31,6 +32,7 @@ import { registerProjectHandlers } from './handlers/projects'
 import { registerNoteHandlers } from './handlers/notes'
 import { registerDocumentHandlers } from './handlers/documents'
 import { registerTaskHandlers } from './handlers/tasks'
+import { registerQuickNoteHandlers } from './handlers/quick-notes'
 import { registerBookmarkHandlers } from './handlers/bookmarks'
 import { registerMediaHandlers } from './handlers/media'
 import { registerVaultHandlers } from './handlers/vault'
@@ -50,6 +52,7 @@ export interface IpcDependencies {
   assets: AssetService
   conversion: ConversionService
   tasks: TaskService
+  quickNotes: QuickNoteService
   bookmarks: BookmarkService
   media: MediaService
   vault: VaultService
@@ -194,6 +197,7 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     history: deps.history
   })
   registerTaskHandlers(register, { tasks: deps.tasks })
+  registerQuickNoteHandlers(register, { quickNotes: deps.quickNotes })
   registerBookmarkHandlers(register, { bookmarks: deps.bookmarks })
   registerMediaHandlers(register, { media: deps.media, getMainWindow: deps.getMainWindow })
   registerVaultHandlers(register, { vault: deps.vault, getMainWindow: deps.getMainWindow })

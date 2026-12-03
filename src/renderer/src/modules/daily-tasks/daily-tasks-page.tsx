@@ -33,6 +33,7 @@ import {
   ListChecksIcon,
   PlusIcon,
   SearchIcon,
+  StickyNoteIcon,
   Trash2Icon,
   TriangleAlertIcon
 } from 'lucide-react'
@@ -69,6 +70,7 @@ import {
   InputGroupInput
 } from '@/components/ui/input-group'
 import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import {
   Select,
   SelectContent,
@@ -85,6 +87,7 @@ import { useLocale, useT, type Translate } from '@/i18n'
 import { formatDay, formatLongDay, shiftDay, todayIso } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
+import { useSettingsStore } from '@/stores/settings-store'
 import { useTasksStore } from '@/stores/tasks-store'
 import {
   PRIORITY_KEYS,
@@ -96,6 +99,7 @@ import { readableTextColor } from '@/lib/color'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { TaskActionItems } from './task-actions-menu'
 import { TaskEditDialog } from './task-edit-dialog'
+import { QuickNotesPanel } from './quick-notes-panel'
 
 type StatusFilter = 'all' | 'pending' | 'completed'
 
@@ -107,6 +111,8 @@ export function DailyTasksPage(): React.JSX.Element {
   const locale = useLocale()
   const [searchParams, setSearchParams] = useSearchParams()
   const projects = useProjectsStore((state) => state.projects)
+  const showQuickNotes = useSettingsStore((state) => state.settings.appearance.showQuickNotes)
+  const updateSettings = useSettingsStore((state) => state.update)
   const {
     day,
     tasks,
@@ -302,12 +308,223 @@ export function DailyTasksPage(): React.JSX.Element {
       </DropdownMenuItem>
     ))
 
+  const tasksColumn = (
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-5">
+      <Progress value={progress} className="gap-2">
+        <ProgressLabel>{t('tasks.progress')}</ProgressLabel>
+        <ProgressValue>
+          {() => t('tasks.progressValue', { done: completed, total: tasks.length })}
+        </ProgressValue>
+      </Progress>
+
+      <form onSubmit={(event) => void submit(event)}>
+        <InputGroup>
+          <InputGroupAddon>
+            <PlusIcon />
+          </InputGroupAddon>
+          <InputGroupInput
+            ref={inputRef}
+            placeholder={t('tasks.addPlaceholder', { day: dayLabel(day).toLowerCase() })}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+          <InputGroupAddon align="inline-end" className="gap-1">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <InputGroupButton
+                    variant="ghost"
+                    className={cn(newPriority && PRIORITY_STYLES[newPriority])}
+                    title={t('tasks.priority')}
+                  />
+                }
+              >
+                <FlagIcon />
+                {priorityLabel(t, newPriority)}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40">
+                {PRIORITY_OPTIONS.map((option) => (
+                  <DropdownMenuItem key={option ?? 'none'} onClick={() => setNewPriority(option)}>
+                    <FlagIcon className={cn(option && PRIORITY_STYLES[option])} />
+                    <span className="flex-1">{priorityLabel(t, option)}</span>
+                    {option === newPriority && <CheckIcon />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<InputGroupButton variant="ghost" title={t('tasks.project')} />}
+              >
+                {selectedNewProject?.logoUrl ? (
+                  <img
+                    src={selectedNewProject.logoUrl}
+                    alt=""
+                    className="size-4 shrink-0 rounded-sm border object-cover"
+                  />
+                ) : (
+                  <FolderIcon />
+                )}
+                <span className="max-w-28 truncate">
+                  {projectName(effectiveNewProject) ?? t('tasks.noProject')}
+                </span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {activeProjects.map((project) => (
+                  <DropdownMenuItem key={project.id} onClick={() => setNewProject(project.id)}>
+                    {project.logoUrl ? (
+                      <img
+                        src={project.logoUrl}
+                        alt=""
+                        className="size-4 shrink-0 rounded-sm border object-cover"
+                      />
+                    ) : (
+                      <span className="flex size-4 shrink-0 items-center justify-center">
+                        <span
+                          className="size-2.5 rounded-full"
+                          style={{ backgroundColor: project.color ?? undefined }}
+                        />
+                      </span>
+                    )}
+                    <span className="flex-1 truncate">{project.name}</span>
+                    {effectiveNewProject === project.id && <CheckIcon />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <InputGroupButton
+              type="submit"
+              variant="secondary"
+              disabled={title.trim().length === 0}
+            >
+              {t('common.add')}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+      </form>
+
+      {error ? (
+        <EmptyState
+          icon={TriangleAlertIcon}
+          title={t('tasks.loadFailed')}
+          description={error}
+          action={
+            <Button variant="outline" onClick={() => void load()}>
+              {t('common.retry')}
+            </Button>
+          }
+        />
+      ) : loading && tasks.length === 0 ? (
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+              <Skeleton className="size-4 rounded-sm" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-5 w-16" />
+            </div>
+          ))}
+        </div>
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon={tasks.length === 0 ? ListChecksIcon : CheckCircle2Icon}
+          title={tasks.length === 0 ? t('tasks.emptyTitle') : t('tasks.noMatchTitle')}
+          description={
+            tasks.length === 0 ? t('tasks.emptyDescription') : t('tasks.noMatchDescription')
+          }
+        />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={(event) => void onDragEnd(event)}
+        >
+          {pendingVisible.length > 0 ? (
+            <SortableContext
+              items={pendingVisible.map((task) => task.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <ul className="flex flex-col gap-1.5">{pendingVisible.map(renderRow)}</ul>
+            </SortableContext>
+          ) : (
+            status === 'all' && (
+              <p className="text-muted-foreground flex items-center gap-2 px-1 py-2 text-sm">
+                <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
+                {t('tasks.allDone')}
+              </p>
+            )
+          )}
+          {doneVisible.length > 0 && (
+            <section aria-labelledby="completed-tasks-heading" className="flex flex-col gap-1.5">
+              {status === 'all' && (
+                <h2 id="completed-tasks-heading" className="mt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-muted-foreground hover:text-foreground -ml-2 gap-1.5 px-2 text-xs font-medium tracking-wide uppercase"
+                    aria-expanded={showCompleted}
+                    aria-controls="completed-tasks-list"
+                    onClick={() => setShowCompleted((value) => !value)}
+                  >
+                    <ChevronRightIcon
+                      className={cn('size-3.5 transition-transform', showCompleted && 'rotate-90')}
+                    />
+                    {t('tasks.completedSection')}
+                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                      {doneVisible.length}
+                    </Badge>
+                  </Button>
+                </h2>
+              )}
+              {(showCompleted || status !== 'all') && (
+                <SortableContext
+                  items={doneVisible.map((task) => task.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ul id="completed-tasks-list" className="flex flex-col gap-1.5">
+                    {doneVisible.map(renderRow)}
+                  </ul>
+                </SortableContext>
+              )}
+            </section>
+          )}
+        </DndContext>
+      )}
+      {!loading && visible.length > 0 && (
+        <p className="text-muted-foreground text-xs">{t('tasks.editHint')}</p>
+      )}
+    </div>
+  )
+
   return (
     <PageShell
       title={dayLabel(day)}
       description={formatLongDay(day, locale)}
+      scroll={false}
       actions={
         <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant={showQuickNotes ? 'secondary' : 'outline'}
+                  size="sm"
+                  aria-pressed={showQuickNotes}
+                  onClick={() =>
+                    void updateSettings({ appearance: { showQuickNotes: !showQuickNotes } }).catch(
+                      errorToast(t)
+                    )
+                  }
+                />
+              }
+            >
+              <StickyNoteIcon />
+              {t('quickNotes.toggle')}
+            </TooltipTrigger>
+            <TooltipContent>
+              {showQuickNotes ? t('quickNotes.hide') : t('quickNotes.show')}
+            </TooltipContent>
+          </Tooltip>
           {/* Refresh on open: tasks added to other days since the page loaded must be listed. */}
           <DropdownMenu onOpenChange={(open) => open && void loadDays()}>
             <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
@@ -442,194 +659,23 @@ export function DailyTasksPage(): React.JSX.Element {
         </>
       }
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-5">
-        <Progress value={progress} className="gap-2">
-          <ProgressLabel>{t('tasks.progress')}</ProgressLabel>
-          <ProgressValue>
-            {() => t('tasks.progressValue', { done: completed, total: tasks.length })}
-          </ProgressValue>
-        </Progress>
-
-        <form onSubmit={(event) => void submit(event)}>
-          <InputGroup>
-            <InputGroupAddon>
-              <PlusIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              ref={inputRef}
-              placeholder={t('tasks.addPlaceholder', { day: dayLabel(day).toLowerCase() })}
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-            <InputGroupAddon align="inline-end" className="gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <InputGroupButton
-                      variant="ghost"
-                      className={cn(newPriority && PRIORITY_STYLES[newPriority])}
-                      title={t('tasks.priority')}
-                    />
-                  }
-                >
-                  <FlagIcon />
-                  {priorityLabel(t, newPriority)}
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40">
-                  {PRIORITY_OPTIONS.map((option) => (
-                    <DropdownMenuItem key={option ?? 'none'} onClick={() => setNewPriority(option)}>
-                      <FlagIcon className={cn(option && PRIORITY_STYLES[option])} />
-                      <span className="flex-1">{priorityLabel(t, option)}</span>
-                      {option === newPriority && <CheckIcon />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={<InputGroupButton variant="ghost" title={t('tasks.project')} />}
-                >
-                  {selectedNewProject?.logoUrl ? (
-                    <img
-                      src={selectedNewProject.logoUrl}
-                      alt=""
-                      className="size-4 shrink-0 rounded-sm border object-cover"
-                    />
-                  ) : (
-                    <FolderIcon />
-                  )}
-                  <span className="max-w-28 truncate">
-                    {projectName(effectiveNewProject) ?? t('tasks.noProject')}
-                  </span>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
-                  {activeProjects.map((project) => (
-                    <DropdownMenuItem key={project.id} onClick={() => setNewProject(project.id)}>
-                      {project.logoUrl ? (
-                        <img
-                          src={project.logoUrl}
-                          alt=""
-                          className="size-4 shrink-0 rounded-sm border object-cover"
-                        />
-                      ) : (
-                        <span className="flex size-4 shrink-0 items-center justify-center">
-                          <span
-                            className="size-2.5 rounded-full"
-                            style={{ backgroundColor: project.color ?? undefined }}
-                          />
-                        </span>
-                      )}
-                      <span className="flex-1 truncate">{project.name}</span>
-                      {effectiveNewProject === project.id && <CheckIcon />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <InputGroupButton
-                type="submit"
-                variant="secondary"
-                disabled={title.trim().length === 0}
-              >
-                {t('common.add')}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-        </form>
-
-        {error ? (
-          <EmptyState
-            icon={TriangleAlertIcon}
-            title={t('tasks.loadFailed')}
-            description={error}
-            action={
-              <Button variant="outline" onClick={() => void load()}>
-                {t('common.retry')}
-              </Button>
-            }
-          />
-        ) : loading && tasks.length === 0 ? (
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div key={index} className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
-                <Skeleton className="size-4 rounded-sm" />
-                <Skeleton className="h-4 flex-1" />
-                <Skeleton className="h-5 w-16" />
-              </div>
-            ))}
-          </div>
-        ) : visible.length === 0 ? (
-          <EmptyState
-            icon={tasks.length === 0 ? ListChecksIcon : CheckCircle2Icon}
-            title={tasks.length === 0 ? t('tasks.emptyTitle') : t('tasks.noMatchTitle')}
-            description={
-              tasks.length === 0 ? t('tasks.emptyDescription') : t('tasks.noMatchDescription')
-            }
-          />
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={(event) => void onDragEnd(event)}
+      {showQuickNotes ? (
+        <ResizablePanelGroup orientation="horizontal" className="h-full min-h-0">
+          <ResizablePanel defaultSize="50%" minSize="32%" className="min-h-0 overflow-y-auto">
+            {tasksColumn}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel
+            defaultSize="50%"
+            minSize="28%"
+            className="bg-muted/20 min-h-0 overflow-y-auto"
           >
-            {pendingVisible.length > 0 ? (
-              <SortableContext
-                items={pendingVisible.map((task) => task.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <ul className="flex flex-col gap-1.5">{pendingVisible.map(renderRow)}</ul>
-              </SortableContext>
-            ) : (
-              status === 'all' && (
-                <p className="text-muted-foreground flex items-center gap-2 px-1 py-2 text-sm">
-                  <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
-                  {t('tasks.allDone')}
-                </p>
-              )
-            )}
-            {doneVisible.length > 0 && (
-              <section aria-labelledby="completed-tasks-heading" className="flex flex-col gap-1.5">
-                {status === 'all' && (
-                  <h2 id="completed-tasks-heading" className="mt-3">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground hover:text-foreground -ml-2 gap-1.5 px-2 text-xs font-medium tracking-wide uppercase"
-                      aria-expanded={showCompleted}
-                      aria-controls="completed-tasks-list"
-                      onClick={() => setShowCompleted((value) => !value)}
-                    >
-                      <ChevronRightIcon
-                        className={cn(
-                          'size-3.5 transition-transform',
-                          showCompleted && 'rotate-90'
-                        )}
-                      />
-                      {t('tasks.completedSection')}
-                      <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                        {doneVisible.length}
-                      </Badge>
-                    </Button>
-                  </h2>
-                )}
-                {(showCompleted || status !== 'all') && (
-                  <SortableContext
-                    items={doneVisible.map((task) => task.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    <ul id="completed-tasks-list" className="flex flex-col gap-1.5">
-                      {doneVisible.map(renderRow)}
-                    </ul>
-                  </SortableContext>
-                )}
-              </section>
-            )}
-          </DndContext>
-        )}
-        {!loading && visible.length > 0 && (
-          <p className="text-muted-foreground text-xs">{t('tasks.editHint')}</p>
-        )}
-      </div>
+            <QuickNotesPanel day={day} dayLabel={dayLabel(day)} />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        <div className="h-full overflow-y-auto">{tasksColumn}</div>
+      )}
 
       <TaskEditDialog task={editingTask} projects={projects} onClose={() => setEditingTask(null)} />
 
@@ -741,6 +787,7 @@ function TaskRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger
+        data-slot="task-row"
         render={<li ref={setNodeRef} style={style} />}
         className={cn(
           'group bg-card hover:bg-accent/40 relative flex items-center gap-2 rounded-lg border py-2 pr-3 pl-1.5 transition-colors',

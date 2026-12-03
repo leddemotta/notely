@@ -71,6 +71,13 @@ import {
   updateTaskInputSchema
 } from '../schemas/tasks'
 import {
+  createQuickNoteInputSchema,
+  quickNoteSchema,
+  transferQuickNoteToNoteInputSchema,
+  transferQuickNoteToNoteResultSchema,
+  updateQuickNoteInputSchema
+} from '../schemas/quick-notes'
+import {
   addMediaSourceInputSchema,
   mediaFileRefSchema,
   mediaScanResultSchema,
@@ -219,6 +226,16 @@ export const ipcContracts = {
   'tasks:days': {
     input: z.object({ today: isoDaySchema }),
     output: z.object({ past: z.array(isoDaySchema), upcoming: z.array(isoDaySchema) })
+  },
+
+  // Quick notes (scratchpad inbox on the home page)
+  'quick-notes:list': { input: noInput, output: z.array(quickNoteSchema) },
+  'quick-notes:create': { input: createQuickNoteInputSchema, output: quickNoteSchema },
+  'quick-notes:update': { input: updateQuickNoteInputSchema, output: quickNoteSchema },
+  'quick-notes:delete': { input: idInput, output: z.void() },
+  'quick-notes:transfer-to-note': {
+    input: transferQuickNoteToNoteInputSchema,
+    output: transferQuickNoteToNoteResultSchema
   },
 
   // Bookmarks

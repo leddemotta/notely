@@ -196,6 +196,31 @@
   height: auto;
 }
 
+/* Checked task list items: strike through the item's entire line and fade it, leaving nested sublists untouched. */
+.milkdown .milkdown-list-item-block > .list-item > .children > .content-dom > :not(ul):not(ol) {
+  transition:
+    color 0.15s ease,
+    opacity 0.15s ease;
+}
+.milkdown
+  .milkdown-list-item-block
+  > .list-item:has(> .label-wrapper > .checked)
+  > .children
+  > .content-dom
+  > :not(ul):not(ol) {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklch, var(--muted-foreground) 75%, transparent);
+  opacity: 0.65;
+}
+.milkdown
+  .milkdown-list-item-block
+  > .list-item:has(> .label-wrapper > .checked)
+  > .label-wrapper
+  > .checked {
+  opacity: 0.75;
+}
+
 /* Focus mode fills the window with the editor and keeps the text at a readable measure. */
 .notely-focus-mode .milkdown .ProseMirror {
   max-width: 44rem;

@@ -1,6 +1,7 @@
 export * from './projects'
 export * from './notes'
 export * from './tasks'
+export * from './quick-notes'
 export * from './bookmarks'
 export * from './media'
 export * from './vault'

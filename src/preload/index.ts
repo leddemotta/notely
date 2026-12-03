@@ -140,6 +140,13 @@ const notelyApi = {
     summary: method('tasks:summary'),
     days: method('tasks:days')
   },
+  quickNotes: {
+    list: methodNoInput('quick-notes:list'),
+    create: method('quick-notes:create'),
+    update: method('quick-notes:update'),
+    delete: method('quick-notes:delete'),
+    transferToNote: method('quick-notes:transfer-to-note')
+  },
   search: {
     global: method('search:global')
   },

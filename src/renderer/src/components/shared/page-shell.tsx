@@ -27,6 +27,7 @@ export function PageShell({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div
+        data-slot="page-header"
         className={cn(
           'flex shrink-0 flex-col border-b',
           compact ? 'gap-2 px-4 pt-2 pb-2' : 'gap-3 px-6 pt-4 pb-4'
@@ -48,7 +49,12 @@ export function PageShell({
         </div>
         {toolbar && <div className="flex flex-wrap items-center gap-2">{toolbar}</div>}
       </div>
-      <div className={cn('min-h-0 flex-1', scroll && 'overflow-y-auto', className)}>{children}</div>
+      <div
+        data-slot="page-content"
+        className={cn('min-h-0 flex-1', scroll && 'overflow-y-auto', className)}
+      >
+        {children}
+      </div>
     </div>
   )
 }
@@ -65,7 +71,7 @@ export function PageSection({
   className?: string
 }): React.JSX.Element {
   return (
-    <section className={cn('px-6 py-5', className)}>
+    <section data-slot="page-section" className={cn('px-6 py-5', className)}>
       {(title || description) && (
         <div className="mb-3">
           {title && <h2 className="font-heading text-sm font-semibold">{title}</h2>}

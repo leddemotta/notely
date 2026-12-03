@@ -24,6 +24,8 @@ import { Pandoc } from '@main/services/conversion/pandoc'
 import { ConversionService } from '@main/services/conversion/conversion-service'
 import { TaskRepository } from '@main/repositories/task-repository'
 import { TaskService } from '@main/services/tasks/task-service'
+import { QuickNoteRepository } from '@main/repositories/quick-note-repository'
+import { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import { BookmarkRepository } from '@main/repositories/bookmark-repository'
 import { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import { MediaRepository } from '@main/repositories/media-repository'
@@ -120,6 +122,11 @@ async function bootstrap(): Promise<void> {
   const conversion = new ConversionService(pandoc, notes, notePaths, paths)
   const tasks = new TaskService(new TaskRepository(database.db), projectRepository, noteRepository)
   tasks.adoptOrphans()
+  const quickNotes = new QuickNoteService(
+    new QuickNoteRepository(database.db),
+    projectRepository,
+    notes
+  )
   void pandoc.detect()
 
   const bookmarks = new BookmarkService(
@@ -250,6 +257,7 @@ async function bootstrap(): Promise<void> {
     assets,
     conversion,
     tasks,
+    quickNotes,
     bookmarks,
     media,
     vault,

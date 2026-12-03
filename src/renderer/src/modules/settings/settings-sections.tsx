@@ -57,6 +57,7 @@ function SettingsRow({
 }) {
   return (
     <div
+      data-slot="settings-row"
       role="group"
       aria-label={label}
       className={cn('flex items-center justify-between gap-6 py-3', className)}
@@ -78,11 +79,13 @@ function SettingsRow({
 
 function SettingsGroup({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
-    <div className="mb-6">
+    <div data-slot="settings-group" className="mb-6">
       {title && (
         <h3 className="text-muted-foreground mb-1 text-xs font-medium uppercase">{title}</h3>
       )}
-      <div className="divide-y rounded-lg border px-4">{children}</div>
+      <div data-slot="settings-group-body" className="divide-y rounded-lg border px-4">
+        {children}
+      </div>
     </div>
   )
 }

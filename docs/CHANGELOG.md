@@ -4,6 +4,21 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-03 — Quick notes scratchpad, Repositories category, checklist styling and compact density
+
+### Added
+
+- **Quick notes** scratchpad panel on the home page (Daily Tasks), split 50/50 with a resizable divider and a persistent header toggle (`appearance.showQuickNotes`) so Daily Tasks expands to 100% when hidden. Backed by a new `quick_notes` SQLite table (migration `0003_colorful_sprite.sql`), `QuickNoteService`, and typed IPC channels (`quick-notes:list`, `quick-notes:create`, `quick-notes:update`, `quick-notes:delete`, `quick-notes:transfer-to-note`). Each block is an auto-growing, auto-saving textarea that can be linked to a project, dispatched to an existing or newly created project note (with an option to remove after transferring, enabled by default), or converted into a daily task. Unit tests in `tests/unit/quick-note-service.test.ts`.
+- Default **Repositories** bookmark category seeded alongside the built-in categories in `src/main/database/client.ts`.
+
+### Changed
+
+- Checked task list items in the note editor (`components/editor/editor-theme.css`) now render with a full-line strikethrough and muted/faded text while leaving nested sublists untouched.
+
+### Fixed
+
+- **Interface density** (`comfortable` / `compact` in Settings › Appearance) now actually tightens paddings, gaps and row heights across the app shell, page headers, settings, sidebar, cards, tables, task/bookmark/quick-note rows, dialogs and editor via `:root[data-density='compact']` rules in `styles/globals.css`.
+
 ## [1.7.0] — 2026-12-02 — General project, compact three-column lists, note heading scale
 
 ### Added

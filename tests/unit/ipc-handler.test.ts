@@ -160,4 +160,15 @@ describe('createIpcHandler', () => {
     const bad = await handler(fakeEvent('http://localhost:5173/'), 'deleteEverything')
     expect(bad).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } })
   })
+
+  it('validates quick-notes:transfer-to-note payloads', async () => {
+    const implementation = vi.fn()
+    const handler = createIpcHandler('quick-notes:transfer-to-note', implementation, { origins })
+    const bad = await handler(fakeEvent('http://localhost:5173/'), {
+      id: '',
+      projectId: ''
+    })
+    expect(bad).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } })
+    expect(implementation).not.toHaveBeenCalled()
+  })
 })

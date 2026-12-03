@@ -80,6 +80,10 @@ function createFallbackApi(): NotelyApi {
       summary: async () => ({ pendingToday: 0, completedToday: 0, overdue: 0, openByProject: {} }),
       days: async () => ({ past: [], upcoming: [] })
     },
+    quickNotes: {
+      ...unavailable<NotelyApi['quickNotes']>('quickNotes'),
+      list: async () => []
+    },
     search: {
       global: async () => ({ notes: [], projects: [], tasks: [], bookmarks: [] })
     },

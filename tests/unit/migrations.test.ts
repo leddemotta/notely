@@ -14,6 +14,7 @@ const EXPECTED_TABLES = [
   'notes',
   'note_versions',
   'tasks',
+  'quick_notes',
   'bookmarks',
   'categories',
   'media_sources',
@@ -76,7 +77,7 @@ describe('database migrations', () => {
     const categories = handle.sqlite.prepare('SELECT COUNT(*) AS count FROM categories').get() as {
       count: number
     }
-    expect(categories.count).toBe(15)
+    expect(categories.count).toBe(16)
     const info = handle.info()
     expect(info.fts5).toBe(true)
     expect(info.appliedMigrations).toBeGreaterThanOrEqual(1)

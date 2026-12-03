@@ -32,6 +32,7 @@ const DEFAULT_CATEGORIES = [
   'UI/UX',
   'Design',
   'Development',
+  'Repositories',
   'Frameworks',
   'Components',
   'Artificial Intelligence',

@@ -38,7 +38,8 @@ export const appearanceSettingsSchema = z.object({
   showFavoriteProjects: z.boolean().default(true),
   favoriteProjectsView: z.enum(FAVORITE_PROJECTS_VIEWS).default('list'),
   mediaTileSize: z.enum(MEDIA_TILE_SIZES).default('medium'),
-  mediaView: z.enum(MEDIA_VIEWS).default('grid')
+  mediaView: z.enum(MEDIA_VIEWS).default('grid'),
+  showQuickNotes: z.boolean().default(true)
 })
 
 export const editorSettingsSchema = z.object({

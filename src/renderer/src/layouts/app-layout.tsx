@@ -72,7 +72,10 @@ export function AppLayout(): React.JSX.Element {
       className="bg-primary has-data-[variant=inset]:bg-primary h-svh min-h-0 overflow-hidden"
     >
       <AppSidebar />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col py-3 pr-3 max-md:pl-3">
+      <div
+        data-slot="app-inset-frame"
+        className="flex min-h-0 min-w-0 flex-1 flex-col py-3 pr-3 max-md:pl-3"
+      >
         <SidebarInset className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl shadow-xs">
           <TitleBar />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

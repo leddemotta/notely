@@ -32,7 +32,10 @@ export function BookmarkRow({
     ? t('bookmarks.removeFavorite')
     : t('bookmarks.favorite')
   return (
-    <div className="group bg-card hover:bg-accent/30 flex items-center gap-2.5 rounded-lg border py-1.5 pr-1.5 pl-2.5 transition-colors">
+    <div
+      data-slot="bookmark-row"
+      className="group bg-card hover:bg-accent/30 flex items-center gap-2.5 rounded-lg border py-1.5 pr-1.5 pl-2.5 transition-colors"
+    >
       <Favicon bookmark={bookmark} size="sm" />
       <div className="min-w-0 flex-1">
         <button
