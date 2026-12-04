@@ -12,7 +12,9 @@ export interface MediaSourceInsert {
   sortOrder: number
 }
 
-export type MediaSourcePatch = Partial<Pick<MediaSourceInsert, 'label' | 'recursive' | 'sortOrder'>>
+export type MediaSourcePatch = Partial<
+  Pick<MediaSourceInsert, 'label' | 'recursive' | 'sortOrder' | 'path'>
+>
 
 export class MediaRepository {
   constructor(private readonly db: NotelyDatabase) {}

@@ -25,6 +25,11 @@ export interface CrepeEditorHandle {
   hasSelection: () => boolean
   /** Text of the current selection, or of the block under the cursor when nothing is selected. */
   getSelectionText: () => string
+  /**
+   * Types `text` at the cursor (replacing any selection), adding a space when it would otherwise
+   * stick to the previous word. Used by voice transcription.
+   */
+  insertText: (text: string) => void
 }
 
 export interface CrepeEditorProps {
@@ -221,7 +226,22 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
       hasSelection: () =>
         crepeRef.current?.editor.action((ctx) => !ctx.get(editorViewCtx).state.selection.empty) ??
         false,
-      getSelectionText: () => crepeRef.current?.editor.action(selectionText) ?? ''
+      getSelectionText: () => crepeRef.current?.editor.action(selectionText) ?? '',
+      insertText: (text) => {
+        const crepe = crepeRef.current
+        if (!crepe || !readyRef.current || text.length === 0) return
+        crepe.editor.action((ctx) => {
+          const view = ctx.get(editorViewCtx)
+          const { state } = view
+          const { from, to, $from } = state.selection
+          const before = $from.parentOffset > 0 ? state.doc.textBetween(from - 1, from) : ''
+          const after = state.doc.textBetween(to, Math.min(to + 1, $from.end()))
+          const prefix = before && !/\s/.test(before) ? ' ' : ''
+          const suffix = after && !/\s/.test(after) ? ' ' : ''
+          view.dispatch(state.tr.insertText(`${prefix}${text}${suffix}`).scrollIntoView())
+          view.focus()
+        })
+      }
     }),
     []
   )

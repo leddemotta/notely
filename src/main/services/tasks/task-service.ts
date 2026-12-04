@@ -25,6 +25,46 @@ export function localToday(now = new Date()): string {
   return `${year}-${month}-${day}`
 }
 
+/** Higher priorities sit higher in a day's list; no priority sorts last. */
+const PRIORITY_RANK: Record<NonNullable<TaskRow['priority']>, number> = {
+  high: 3,
+  medium: 2,
+  low: 1
+}
+
+export function priorityRank(priority: TaskRow['priority']): number {
+  return priority ? PRIORITY_RANK[priority] : 0
+}
+
+/**
+ * Where a task belongs among the other open tasks of its day when it is created or changes
+ * priority: right after the last open task of the same or a higher priority (so tasks of one
+ * priority keep their manual order and the newest goes last), otherwise before the first open
+ * task. Completed tasks are left where they are. Returns the ids of the day in their new order.
+ */
+export function placeByPriority<T extends Pick<TaskRow, 'id' | 'priority' | 'status'>>(
+  day: readonly T[],
+  task: T
+): string[] {
+  const others = day.filter((item) => item.id !== task.id)
+  const rank = priorityRank(task.priority)
+  let insertAt = -1
+  for (let index = others.length - 1; index >= 0; index -= 1) {
+    const item = others[index]
+    if (item.status !== 'completed' && priorityRank(item.priority) >= rank) {
+      insertAt = index + 1
+      break
+    }
+  }
+  if (insertAt === -1) {
+    const firstOpen = others.findIndex((item) => item.status !== 'completed')
+    insertAt = firstOpen === -1 ? others.length : firstOpen
+  }
+  const ordered = [...others]
+  ordered.splice(insertAt, 0, task)
+  return ordered.map((item) => item.id)
+}
+
 export class TaskService {
   constructor(
     private readonly tasks: TaskRepository,
@@ -57,7 +97,14 @@ export class TaskService {
       scheduledDate: data.scheduledDate,
       sortOrder: this.tasks.nextSortOrder(data.scheduledDate)
     })
-    return toDto(row)
+    return toDto(this.sortIntoDay(row))
+  }
+
+  /** Moves a doing task to its priority group within the day and returns the refreshed row. */
+  private sortIntoDay(row: TaskRow): TaskRow {
+    if (row.status !== 'pending') return row
+    this.tasks.setOrders(placeByPriority(this.tasks.listByDate(row.scheduledDate), row))
+    return this.tasks.get(row.id) ?? row
   }
 
   update(input: UpdateTaskInput): Task {
@@ -84,7 +131,10 @@ export class TaskService {
     if (day !== current.scheduledDate || (current.status === 'todo' && nextStatus !== 'todo')) {
       changes.sortOrder = this.tasks.nextSortOrder(day)
     }
-    return toDto(this.tasks.update(id, changes)!)
+    const updated = this.tasks.update(id, changes)!
+    // A new priority moves the task to its group so the day stays sorted high to low.
+    const priorityChanged = patch.priority !== undefined && patch.priority !== current.priority
+    return toDto(priorityChanged ? this.sortIntoDay(updated) : updated)
   }
 
   toggle(id: string): Task {
@@ -105,17 +155,33 @@ export class TaskService {
     this.tasks.delete(id)
   }
 
-  duplicate(id: string): Task {
+  /**
+   * Copies a task. On the same day the copy sits right after the source; on another day it is a
+   * new "Doing" task placed by priority like any other, so a "To do" copy becomes "Doing" there.
+   */
+  duplicate(id: string, scheduledDate?: string): Task {
     const source = this.tasks.get(id)
     if (!source) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
-    this.tasks.shiftAfter(source.scheduledDate, source.sortOrder)
-    const row = this.tasks.insert({
+    const base = {
       id: randomUUID(),
       title: source.title,
       description: source.description,
       projectId: this.resolveProject(source.projectId),
       noteId: source.noteId,
-      priority: source.priority,
+      priority: source.priority
+    }
+    if (scheduledDate !== undefined && scheduledDate !== source.scheduledDate) {
+      const row = this.tasks.insert({
+        ...base,
+        scheduledDate,
+        sortOrder: this.tasks.nextSortOrder(scheduledDate),
+        status: 'pending'
+      })
+      return toDto(this.sortIntoDay(row))
+    }
+    this.tasks.shiftAfter(source.scheduledDate, source.sortOrder)
+    const row = this.tasks.insert({
+      ...base,
       scheduledDate: source.scheduledDate,
       sortOrder: source.sortOrder + 1,
       status: source.status === 'todo' ? 'todo' : 'pending'

@@ -15,9 +15,14 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,drizzle.config.ts,vitest.config.ts,playwright.config.ts,components.json}'
   - '!{test-results,release,build}/**'
   - '!**/*.tsbuildinfo'
+  # onnxruntime-node (offline speech-to-text) ships binaries for every platform; keep win32-x64.
+  - '!**/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
+  - '!**/onnxruntime-node/bin/napi-v6/win32/arm64/**'
 asarUnpack:
   - resources/**
   - '**/*.node'
+  # The ONNX runtime DLLs must sit next to their .node binding on disk.
+  - '**/onnxruntime-node/bin/**'
 win:
   executableName: Notely
   target:

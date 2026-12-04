@@ -122,7 +122,12 @@ function createFallbackApi(): NotelyApi {
         recoveryKeyEnabled: false
       }),
       activity: async () => undefined,
+      listIndex: async () => ({ available: false, entries: [] }),
       onStateChanged: () => () => undefined
+    },
+    speech: {
+      ...unavailable<NotelyApi['speech']>('speech'),
+      modelStatus: async () => ({ modelId: 'n/a', downloaded: false, loaded: false })
     },
     bookmarks: { ...unavailable<NotelyApi['bookmarks']>('bookmarks'), list: async () => [] },
     categories: { ...unavailable<NotelyApi['categories']>('categories'), list: async () => [] },

@@ -368,12 +368,22 @@ export function ProjectAvatar({
         ? 'size-9 text-xs'
         : 'size-12 text-base'
   if (project.logoUrl) {
+    // Same treatment as the sidebar favourites: the logo covers the tile inside a 4px padding.
     return (
-      <img
-        src={project.logoUrl}
-        alt=""
-        className={cn('shrink-0 rounded-lg border object-cover', dimension)}
-      />
+      <span
+        aria-hidden
+        className={cn(
+          'bg-card flex shrink-0 items-center justify-center overflow-hidden rounded-lg border p-1',
+          dimension
+        )}
+      >
+        <img
+          src={project.logoUrl}
+          alt=""
+          draggable={false}
+          className="size-full min-h-0 min-w-0 rounded-[inherit] object-cover"
+        />
+      </span>
     )
   }
   return (

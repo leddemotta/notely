@@ -46,6 +46,7 @@ import { EditorContextMenu } from '@/components/editor/editor-context-menu'
 import { SourceEditor, type SourceEditorHandle } from '@/components/editor/source-editor'
 import { EditorToolbar } from '@/components/editor/editor-toolbar'
 import { EditorStatusBar } from '@/components/editor/editor-status-bar'
+import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { countWords } from '@/lib/markdown-stats'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
@@ -125,6 +126,7 @@ export function NoteEditor({ note }: NoteEditorProps) {
   const savingRef = useRef<Promise<void> | null>(null)
   const crepeRef = useRef<CrepeEditorHandle | null>(null)
   const sourceRef = useRef<SourceEditorHandle | null>(null)
+  const voiceRef = useRef<VoiceRecorderHandle | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [sourceValue, setSourceValue] = useState('')
   const [counts, setCounts] = useState({ words: 0, characters: 0 })
@@ -175,6 +177,12 @@ export function NoteEditor({ note }: NoteEditorProps) {
       if (timerRef.current) {
         clearTimeout(timerRef.current)
         timerRef.current = null
+      }
+      // Saving by hand while dictating finishes the recording first so the text is included
+      // (the last segments are inserted into the editor before `stop` resolves).
+      if (reason === 'manual' && voiceRef.current?.isActive()) {
+        await voiceRef.current.stop()
+        await new Promise((resolve) => setTimeout(resolve, 50))
       }
       if (!dirtyRef.current && reason === 'autosave' && !force) return
       if (savingRef.current) await savingRef.current
@@ -320,6 +328,17 @@ export function NoteEditor({ note }: NoteEditorProps) {
   )
 
   const pickImage = () => fileInputRef.current?.click()
+
+  // ---- Voice ----
+
+  /** Dictated text goes where the cursor is, in whichever editor is in use. */
+  const insertTranscript = useCallback(
+    (text: string) => {
+      if (mode === 'source') sourceRef.current?.insertText(text)
+      else crepeRef.current?.insertText(text)
+    },
+    [mode]
+  )
 
   const runCommand = useCallback(<T,>(command: $Command<T>, payload?: T) => {
     crepeRef.current?.run(command, payload)
@@ -491,6 +510,7 @@ export function NoteEditor({ note }: NoteEditorProps) {
         >
           {note.title}
         </h2>
+        <VoiceRecorder compact recorderRef={voiceRef} onAppendTranscript={insertTranscript} />
         <Tooltip>
           <TooltipTrigger
             render={

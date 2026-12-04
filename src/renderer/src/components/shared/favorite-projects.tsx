@@ -73,7 +73,6 @@ export function FavoriteProjects({ projects }: { projects: Project[] }): React.J
                   <ProjectMark
                     project={project}
                     className="size-7 rounded-[8px] text-xs group-data-[collapsible=icon]:size-6 group-data-[collapsible=icon]:rounded-[7px] group-data-[collapsible=icon]:text-[10px]"
-                    logoClassName="p-1 group-data-[collapsible=icon]:p-0.5"
                   />
                   <span className="flex min-w-0 flex-col gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
                     <span className="truncate font-semibold">{project.name}</span>
@@ -129,7 +128,6 @@ function FavoriteGrid({
                     isActive(project) &&
                       'ring-sidebar-foreground ring-offset-sidebar ring-2 ring-offset-2'
                   )}
-                  logoClassName="p-1.5 group-data-[collapsible=icon]:p-1"
                   letters={2}
                 />
               </TooltipTrigger>
@@ -167,11 +165,10 @@ function favoriteSummary(t: Translate, project: Project, open: number): string {
 }
 
 /**
- * A project's logo on a chip in the sidebar's accent colour (so it follows the light, dark and
- * primary-framed themes instead of a fixed white), or its initials on the project color; size
- * comes from `className`. The chip's padding is a fixed size in `logoClassName`: percentage padding
- * would be measured against the parent's width and squeeze the logo to nothing inside a wide menu
- * button.
+ * A project's logo filling a chip in the sidebar's accent colour (so it follows the light, dark
+ * and primary-framed themes instead of a fixed white), or its initials on the project color; size
+ * comes from `className`. The logo covers the chip (portrait and landscape images are cropped to
+ * the square rather than letterboxed) inside a fixed 4px padding; `logoClassName` can override it.
  */
 function ProjectMark({
   project,
@@ -189,7 +186,7 @@ function ProjectMark({
       <span
         aria-hidden
         className={cn(
-          'bg-sidebar-accent ring-sidebar-foreground/15 flex shrink-0 items-center justify-center overflow-hidden shadow-2xs ring-1',
+          'bg-sidebar-accent ring-sidebar-foreground/15 flex shrink-0 items-center justify-center overflow-hidden p-1 shadow-2xs ring-1',
           className,
           logoClassName
         )}
@@ -198,7 +195,7 @@ function ProjectMark({
           src={project.logoUrl}
           alt=""
           draggable={false}
-          className="size-full min-h-0 min-w-0 object-contain"
+          className="size-full min-h-0 min-w-0 rounded-[inherit] object-cover"
         />
       </span>
     )

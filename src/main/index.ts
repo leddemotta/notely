@@ -30,6 +30,7 @@ import { BookmarkRepository } from '@main/repositories/bookmark-repository'
 import { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import { MediaRepository } from '@main/repositories/media-repository'
 import { MediaService } from '@main/services/media/media-service'
+import { TranscriptionService } from '@main/services/speech/transcription-service'
 import { VaultRepository } from '@main/repositories/vault-repository'
 import { VaultService } from '@main/services/vault/vault-service'
 import { SearchService } from '@main/services/search/search-service'
@@ -135,6 +136,11 @@ async function bootstrap(): Promise<void> {
     paths
   )
   const media = new MediaService(new MediaRepository(database.db), projectRepository)
+  // The speech model lives under userData (not the data root): it is a download, not user data.
+  const speech = new TranscriptionService({
+    cacheDir: join(app.getPath('userData'), 'models', 'whisper'),
+    onProgress: (progress) => sendToRenderer(mainWindow, 'speech:model-progress', progress)
+  })
 
   const settingsService = settings
   vault = new VaultService({
@@ -260,6 +266,7 @@ async function bootstrap(): Promise<void> {
     quickNotes,
     bookmarks,
     media,
+    speech,
     vault,
     search: new SearchService(database.db),
     updates,

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { promises as fs, type Dirent } from 'node:fs'
-import { basename, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { MediaSource as MediaSourceRow } from '@main/database/schemas'
 import type { MediaRepository } from '@main/repositories/media-repository'
 import type { ProjectRepository } from '@main/repositories/project-repository'
@@ -13,12 +13,15 @@ import {
   type MediaScanResult,
   type MediaSource,
   type MediaSourceKind,
+  type RenameMediaFileItem,
+  type RenameMediaFilesResult,
   type UpdateMediaSourceInput
 } from '@shared/schemas/media'
 import {
   classifyMediaFile,
   fileExtension,
   hasThumbnail,
+  isValidFileName,
   SKIPPED_DIRECTORIES
 } from '@shared/utils/media'
 
@@ -143,6 +146,58 @@ export class MediaService {
     const stat = await fs.stat(absolute).catch(() => null)
     if (!stat || !stat.isFile()) throw new MediaError('FILE_NOT_FOUND', 'File not found')
     return absolute
+  }
+
+  /**
+   * Renames files in place (same folder, new name). Every path is re-resolved against its source,
+   * names are checked against Windows rules and an existing file is never overwritten; failures
+   * are reported per file so one bad name does not stop the batch. A single-file source keeps
+   * pointing at the renamed file.
+   */
+  async renameFiles(items: readonly RenameMediaFileItem[]): Promise<RenameMediaFilesResult> {
+    const result: RenameMediaFilesResult = { renamed: 0, failed: [] }
+    const fail = (
+      item: RenameMediaFileItem,
+      reason: RenameMediaFilesResult['failed'][number]['reason']
+    ) => result.failed.push({ ref: item.ref, newName: item.newName, reason })
+    for (const item of items) {
+      if (!isValidFileName(item.newName)) {
+        fail(item, 'INVALID_NAME')
+        continue
+      }
+      const row = this.sources.get(item.ref.sourceId)
+      const absolute = row ? resolveInsideSource(row, item.ref.relativePath) : null
+      if (!row || !absolute) {
+        fail(item, 'NOT_FOUND')
+        continue
+      }
+      const stat = await fs.stat(absolute).catch(() => null)
+      if (!stat || !stat.isFile()) {
+        fail(item, 'NOT_FOUND')
+        continue
+      }
+      const target = join(dirname(absolute), item.newName)
+      if (target === absolute) {
+        result.renamed += 1
+        continue
+      }
+      // Windows paths are case-insensitive: a case-only change must not read as "already exists".
+      const caseChange = target.toLowerCase() === absolute.toLowerCase()
+      if (!caseChange && (await fs.stat(target).catch(() => null))) {
+        fail(item, 'TARGET_EXISTS')
+        continue
+      }
+      try {
+        await fs.rename(absolute, target)
+        if (row.kind === 'file') this.sources.update(row.id, { path: target })
+        result.renamed += 1
+      } catch (error) {
+        logger.warn('Media rename failed', { error: String(error) })
+        fail(item, 'FAILED')
+      }
+    }
+    if (result.renamed > 0) logger.info('Media files renamed', { count: result.renamed })
+    return result
   }
 
   /** Synchronous variant for the asset protocol; only image files are ever served. */

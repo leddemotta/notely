@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   CalendarDaysIcon,
   CopyIcon,
+  EyeIcon,
   FlagIcon,
   FolderIcon,
   ListTodoIcon,
@@ -62,8 +63,11 @@ export interface TaskActionsProps {
   task: Task
   day: string
   projects: Project[]
+  /** Read-only view of the whole task (long titles and descriptions). */
+  onView: () => void
   onOpenDialog: () => void
-  onDuplicate: () => void
+  /** Copy the task; `day` puts the copy on that day instead of right after the source. */
+  onDuplicate: (day?: string) => void
   onDelete: () => void
   onMove: (day: string) => void
   onSetPriority: (priority: TaskPriority | null) => void
@@ -78,6 +82,7 @@ export function TaskActionItems({
   task,
   day,
   projects,
+  onView,
   onOpenDialog,
   onDuplicate,
   onDelete,
@@ -90,6 +95,10 @@ export function TaskActionItems({
   const [customDate, setCustomDate] = useState(day)
   return (
     <>
+      <M.Item onClick={onView}>
+        <EyeIcon />
+        {t('tasks.view')}
+      </M.Item>
       <M.Item onClick={onOpenDialog}>
         <PencilIcon />
         {t('common.edit')}
@@ -172,6 +181,7 @@ export function TaskActionItems({
           <M.Item onClick={() => onMove(todayIso())} disabled={task.scheduledDate === todayIso()}>
             {t('tasks.today')}
           </M.Item>
+          <M.Item onClick={() => onMove(shiftDay(day, -1))}>{t('tasks.yesterday')}</M.Item>
           <M.Item onClick={() => onMove(shiftDay(day, 1))}>{t('tasks.tomorrow')}</M.Item>
           <M.Item onClick={() => onMove(shiftDay(day, 7))}>{t('tasks.nextWeek')}</M.Item>
           <M.Separator />
@@ -198,10 +208,25 @@ export function TaskActionItems({
           </div>
         </M.SubContent>
       </M.Sub>
-      <M.Item onClick={onDuplicate}>
-        <CopyIcon />
-        {t('common.duplicate')}
-      </M.Item>
+      <M.Sub>
+        <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+          <CopyIcon />
+          {t('common.duplicate')}
+        </M.SubTrigger>
+        <M.SubContent className="w-48">
+          <M.Item onClick={() => onDuplicate()}>{t('tasks.duplicateSameDay')}</M.Item>
+          <M.Separator />
+          <M.Item
+            onClick={() => onDuplicate(todayIso())}
+            disabled={task.scheduledDate === todayIso()}
+          >
+            {t('tasks.today')}
+          </M.Item>
+          <M.Item onClick={() => onDuplicate(shiftDay(day, -1))}>{t('tasks.yesterday')}</M.Item>
+          <M.Item onClick={() => onDuplicate(shiftDay(day, 1))}>{t('tasks.tomorrow')}</M.Item>
+          <M.Item onClick={() => onDuplicate(shiftDay(day, 7))}>{t('tasks.nextWeek')}</M.Item>
+        </M.SubContent>
+      </M.Sub>
       <M.Separator />
       <M.Item variant="destructive" onClick={onDelete}>
         <Trash2Icon />

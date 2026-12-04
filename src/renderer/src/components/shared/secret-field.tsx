@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CopyIcon, EyeIcon, EyeOffIcon } from 'lucide-react'
+import { CopyIcon, EyeIcon, EyeOffIcon, LockIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -36,6 +36,7 @@ export function SecretField({
   const t = useT()
   const label = t(labelKey)
   const locked = useVaultStore((state) => state.locked)
+  const requestUnlock = useVaultStore((state) => state.requestUnlock)
   const [value, setValue] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const revealed = value !== null && !locked
@@ -48,6 +49,10 @@ export function SecretField({
   }, [value, revealSeconds])
 
   const toggle = async () => {
+    if (locked) {
+      requestUnlock()
+      return
+    }
     if (revealed) {
       setValue(null)
       return
@@ -64,6 +69,10 @@ export function SecretField({
   }
 
   const copy = async () => {
+    if (locked) {
+      requestUnlock()
+      return
+    }
     try {
       const { clearsInSeconds } = await notely.vault.copy({ id: entryId })
       toast.success(t('secret.copied', { label, seconds: clearsInSeconds }))
@@ -129,5 +138,29 @@ export function SecretField({
         <TooltipContent>{t('common.copy')}</TooltipContent>
       </Tooltip>
     </div>
+  )
+}
+
+/**
+ * Placeholder for a field hidden while the vault is locked (login identifier, notes…). Clicking
+ * it opens the unlock dialog.
+ */
+export function LockedValue({ className }: { className?: string }): React.JSX.Element {
+  const t = useT()
+  const requestUnlock = useVaultStore((state) => state.requestUnlock)
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      onClick={() => requestUnlock()}
+      className={cn(
+        'text-muted-foreground hover:text-foreground -ml-2 gap-1 font-normal',
+        className
+      )}
+    >
+      <LockIcon className="size-3" />
+      {t('vault.unlockToSee')}
+    </Button>
   )
 }

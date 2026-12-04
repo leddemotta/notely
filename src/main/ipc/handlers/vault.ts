@@ -80,6 +80,7 @@ export function registerVaultHandlers(
   register('vault:pin-enable', ({ pin }) => guard(() => vault.enablePin(pin)))
   register('vault:pin-disable', () => guard(() => vault.disablePin()))
   register('vault:list', () => guard(() => vault.list()))
+  register('vault:list-index', () => vault.listIndex())
   register('vault:create', (input) => guard(() => vault.create(input)))
   register('vault:update', (input) => guard(() => vault.update(input)))
   register('vault:delete', ({ id }) => guard(() => vault.delete(id)))

@@ -83,3 +83,37 @@ export const mediaFileRefSchema = z.object({
   relativePath: z.string().max(4096)
 })
 export type MediaFileRef = z.infer<typeof mediaFileRefSchema>
+
+/** Limits of one batch rename. */
+export const MEDIA_RENAME_LIMITS = { maxFiles: 2000, maxBaseNameLength: 120 } as const
+
+/** One file to rename: where it is now and the file name (no folders) it should get. */
+export const renameMediaFileItemSchema = z.object({
+  ref: mediaFileRefSchema,
+  newName: z.string().min(1).max(255)
+})
+export type RenameMediaFileItem = z.infer<typeof renameMediaFileItemSchema>
+
+export const renameMediaFilesInputSchema = z.object({
+  items: z.array(renameMediaFileItemSchema).min(1).max(MEDIA_RENAME_LIMITS.maxFiles)
+})
+export type RenameMediaFilesInput = z.infer<typeof renameMediaFilesInputSchema>
+
+export const MEDIA_RENAME_FAILURE_REASONS = [
+  'INVALID_NAME',
+  'TARGET_EXISTS',
+  'NOT_FOUND',
+  'FAILED'
+] as const
+
+export const renameMediaFilesResultSchema = z.object({
+  renamed: z.number().int().nonnegative(),
+  failed: z.array(
+    z.object({
+      ref: mediaFileRefSchema,
+      newName: z.string(),
+      reason: z.enum(MEDIA_RENAME_FAILURE_REASONS)
+    })
+  )
+})
+export type RenameMediaFilesResult = z.infer<typeof renameMediaFilesResultSchema>

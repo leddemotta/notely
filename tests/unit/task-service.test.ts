@@ -8,7 +8,7 @@ import { NoteRepository } from '@main/repositories/note-repository'
 import { TaskRepository } from '@main/repositories/task-repository'
 import { ProjectService } from '@main/services/projects/project-service'
 import { NotePaths } from '@main/services/notes/note-paths'
-import { TaskService, localToday } from '@main/services/tasks/task-service'
+import { TaskService, localToday, placeByPriority } from '@main/services/tasks/task-service'
 import { buildDataPaths, ensureDataDirectories } from '@main/services/storage/data-paths'
 
 let root: string
@@ -57,12 +57,43 @@ describe('task service', () => {
 
   it('creates tasks with sequential order per day and lists them', () => {
     const a = tasks.create({ title: 'First', scheduledDate: TODAY })
-    const b = tasks.create({ title: 'Second', scheduledDate: TODAY, priority: 'high' })
+    const b = tasks.create({ title: 'Second', scheduledDate: TODAY })
     tasks.create({ title: 'Elsewhere', scheduledDate: TOMORROW })
     const list = tasks.list({ date: TODAY, limit: 100 })
     expect(list.map((task) => task.id)).toEqual([a.id, b.id])
-    expect(list[1].priority).toBe('high')
     expect(list[0].status).toBe('pending')
+  })
+
+  it('places new tasks by priority, high first, keeping the manual order inside a level', () => {
+    const low = tasks.create({ title: 'Low', scheduledDate: TODAY, priority: 'low' })
+    const plain = tasks.create({ title: 'Plain', scheduledDate: TODAY })
+    const high = tasks.create({ title: 'High', scheduledDate: TODAY, priority: 'high' })
+    const medium = tasks.create({ title: 'Medium', scheduledDate: TODAY, priority: 'medium' })
+    const high2 = tasks.create({ title: 'High 2', scheduledDate: TODAY, priority: 'high' })
+    const titles = () => tasks.list({ date: TODAY, limit: 100 }).map((task) => task.title)
+    expect(titles()).toEqual(['High', 'High 2', 'Medium', 'Low', 'Plain'])
+    expect([low.id, plain.id, high.id, medium.id, high2.id]).toHaveLength(5)
+
+    // Changing a priority re-places the task among the open ones; completed tasks do not move.
+    tasks.toggle(high.id)
+    tasks.update({ id: plain.id, patch: { priority: 'high' } })
+    expect(titles()).toEqual(['High', 'High 2', 'Plain', 'Medium', 'Low'])
+    tasks.update({ id: plain.id, patch: { priority: null } })
+    expect(titles()).toEqual(['High', 'High 2', 'Medium', 'Low', 'Plain'])
+  })
+
+  it('computes the priority placement without touching completed tasks', () => {
+    const row = (id: string, priority: 'high' | 'medium' | 'low' | null, done = false) => ({
+      id,
+      priority,
+      status: done ? ('completed' as const) : ('pending' as const)
+    })
+    const day = [row('a', 'high'), row('b', null), row('done', 'high', true)]
+    expect(placeByPriority(day, row('new', 'medium'))).toEqual(['a', 'new', 'b', 'done'])
+    expect(placeByPriority(day, row('new', 'high'))).toEqual(['a', 'new', 'b', 'done'])
+    expect(placeByPriority(day, row('new', null))).toEqual(['a', 'b', 'new', 'done'])
+    expect(placeByPriority([row('done', null, true)], row('new', 'low'))).toEqual(['done', 'new'])
+    expect(placeByPriority([], row('new', 'low'))).toEqual(['new'])
   })
 
   it('toggles completion and tracks completedAt', () => {
@@ -123,6 +154,27 @@ describe('task service', () => {
     tasks.delete(copy.id)
     expect(tasks.list({ date: TODAY, limit: 10 })).toHaveLength(3)
     expect(() => tasks.delete(copy.id)).toThrow(/not found/)
+  })
+
+  it('duplicates onto another day as a Doing task placed by priority', async () => {
+    const project = await projects.create({ name: 'Backlog' })
+    const todo = tasks.create({
+      title: 'Later',
+      projectId: project.id,
+      scheduledDate: TODAY,
+      priority: 'high'
+    })
+    tasks.update({ id: todo.id, patch: { status: 'todo' } })
+    tasks.create({ title: 'Tomorrow low', scheduledDate: TOMORROW, priority: 'low' })
+    const copy = tasks.duplicate(todo.id, TOMORROW)
+    expect(copy).toMatchObject({ scheduledDate: TOMORROW, status: 'pending', priority: 'high' })
+    expect(tasks.list({ date: TOMORROW, limit: 10 }).map((task) => task.title)).toEqual([
+      'Later',
+      'Tomorrow low'
+    ])
+    // The source is untouched and a same-day target behaves like the plain duplicate.
+    expect(tasks.get(todo.id)?.status).toBe('todo')
+    expect(tasks.duplicate(todo.id, TODAY).status).toBe('todo')
   })
 
   it('moves pending tasks to another day and clears completed ones', () => {

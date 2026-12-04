@@ -119,6 +119,79 @@ export const vaultEntrySummarySchema = z.discriminatedUnion('kind', [
 ])
 export type VaultEntrySummary = z.infer<typeof vaultEntrySummarySchema>
 
+// ---- Index (what can be listed while the vault is locked) ----
+
+/**
+ * The non-sensitive part of each entry, kept in `vault/index.enc` under device-bound encryption
+ * (Windows DPAPI) so the lists can be shown before the master password is typed. Login
+ * identifiers, notes, descriptions and secrets are never part of it.
+ */
+export const apiKeyIndexEntrySchema = z.object({
+  ...summaryBase,
+  kind: z.literal('api_key'),
+  name: z.string(),
+  websiteUrl: z.string().nullable(),
+  category: z.string(),
+  credentialType: z.enum(CREDENTIAL_TYPES),
+  environment: z.enum(ENVIRONMENTS),
+  expirationDate: isoDay.nullable()
+})
+export type ApiKeyIndexEntry = z.infer<typeof apiKeyIndexEntrySchema>
+
+export const passwordIndexEntrySchema = z.object({
+  ...summaryBase,
+  kind: z.literal('password'),
+  name: z.string(),
+  websiteUrl: z.string().nullable(),
+  category: z.string()
+})
+export type PasswordIndexEntry = z.infer<typeof passwordIndexEntrySchema>
+
+export const vaultIndexEntrySchema = z.discriminatedUnion('kind', [
+  apiKeyIndexEntrySchema,
+  passwordIndexEntrySchema
+])
+export type VaultIndexEntry = z.infer<typeof vaultIndexEntrySchema>
+
+export const vaultIndexSchema = z.object({
+  /** False when device-bound encryption is unavailable or the index was never written. */
+  available: z.boolean(),
+  entries: z.array(vaultIndexEntrySchema)
+})
+export type VaultIndex = z.infer<typeof vaultIndexSchema>
+
+/** Builds the index entry of a summary (drops everything that could hint at the secret). */
+export function toIndexEntry(summary: VaultEntrySummary): VaultIndexEntry {
+  const base = {
+    id: summary.id,
+    projectId: summary.projectId,
+    createdAt: summary.createdAt,
+    updatedAt: summary.updatedAt,
+    name: summary.name,
+    websiteUrl: summary.websiteUrl,
+    category: summary.category
+  }
+  if (summary.kind === 'api_key') {
+    return {
+      ...base,
+      kind: 'api_key',
+      credentialType: summary.credentialType,
+      environment: summary.environment,
+      expirationDate: summary.expirationDate
+    }
+  }
+  return { ...base, kind: 'password' }
+}
+
+/**
+ * Turns an index entry back into the summary shape with the hidden fields blank, so the vault
+ * pages can render the same rows while locked (they mask the blank fields).
+ */
+export function indexEntryToSummary(entry: VaultIndexEntry): VaultEntrySummary {
+  if (entry.kind === 'api_key') return { ...entry, description: null }
+  return { ...entry, loginIdentifier: '', identifierType: 'other', notes: null }
+}
+
 // ---- Status ----
 
 export const VAULT_LOCK_REASONS = [

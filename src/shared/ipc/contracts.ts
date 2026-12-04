@@ -15,6 +15,7 @@ import {
   pinSchema,
   updateVaultEntryInputSchema,
   vaultEntrySummarySchema,
+  vaultIndexSchema,
   vaultStateEventSchema,
   vaultAttemptResultSchema,
   vaultStatusSchema
@@ -67,6 +68,7 @@ import {
   reorderTasksInputSchema,
   taskListQuerySchema,
   taskSchema,
+  duplicateTaskInputSchema,
   taskSummarySchema,
   updateTaskInputSchema
 } from '../schemas/tasks'
@@ -82,8 +84,16 @@ import {
   mediaFileRefSchema,
   mediaScanResultSchema,
   mediaSourceSchema,
+  renameMediaFilesInputSchema,
+  renameMediaFilesResultSchema,
   updateMediaSourceInputSchema
 } from '../schemas/media'
+import {
+  speechModelProgressSchema,
+  speechModelStatusSchema,
+  transcribeAudioInputSchema,
+  transcriptionResultSchema
+} from '../schemas/speech'
 import {
   conversionStatusSchema,
   exportDocumentInputSchema,
@@ -217,7 +227,7 @@ export const ipcContracts = {
   'tasks:update': { input: updateTaskInputSchema, output: taskSchema },
   'tasks:toggle': { input: idInput, output: taskSchema },
   'tasks:delete': { input: idInput, output: z.void() },
-  'tasks:duplicate': { input: idInput, output: taskSchema },
+  'tasks:duplicate': { input: duplicateTaskInputSchema, output: taskSchema },
   'tasks:reorder': { input: reorderTasksInputSchema, output: z.void() },
   'tasks:move-pending': { input: movePendingInputSchema, output: countResultSchema },
   'tasks:carry-over': { input: z.object({ today: isoDaySchema }), output: countResultSchema },
@@ -273,6 +283,15 @@ export const ipcContracts = {
   'media:open-file': { input: mediaFileRefSchema, output: z.void() },
   'media:reveal-file': { input: mediaFileRefSchema, output: z.void() },
   'media:open-source': { input: idInput, output: z.void() },
+  /** Renames files on disk (same folder, new file name); each path is re-validated in main. */
+  'media:rename-files': {
+    input: renameMediaFilesInputSchema,
+    output: renameMediaFilesResultSchema
+  },
+
+  // Offline speech-to-text (local Whisper model in the main process)
+  'speech:model-status': { input: noInput, output: speechModelStatusSchema },
+  'speech:transcribe': { input: transcribeAudioInputSchema, output: transcriptionResultSchema },
 
   // Backup, data directory, templates
   'backup:overview': { input: noInput, output: backupOverviewSchema },
@@ -336,6 +355,8 @@ export const ipcContracts = {
   'vault:pin-enable': { input: z.object({ pin: pinSchema }), output: vaultStatusSchema },
   'vault:pin-disable': { input: noInput, output: vaultStatusSchema },
   'vault:list': { input: noInput, output: z.array(vaultEntrySummarySchema) },
+  /** Names and categories only, readable while locked (device-bound encryption). */
+  'vault:list-index': { input: noInput, output: vaultIndexSchema },
   'vault:create': { input: createVaultEntryInputSchema, output: vaultEntrySummarySchema },
   'vault:update': { input: updateVaultEntryInputSchema, output: vaultEntrySummarySchema },
   'vault:delete': { input: idInput, output: z.void() },
@@ -376,6 +397,7 @@ export const ipcEvents = {
   'notes:external-change': externalChangeEventSchema,
   'vault:state-changed': vaultStateEventSchema,
   'updates:state-changed': updateStateSchema,
+  'speech:model-progress': speechModelProgressSchema,
   'app:command': z.object({ command: z.enum(['new-task', 'open-settings']) })
 } as const
 

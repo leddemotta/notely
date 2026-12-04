@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import {
   InfoIcon,
   KeyRoundIcon,
@@ -39,8 +39,18 @@ export function VaultLockedState({ moduleName }: VaultLockedStateProps): React.J
   return initialized ? <LockedView moduleName={moduleName} /> : <SetupForm />
 }
 
+/**
+ * True when the forms render inside a dialog (see `UnlockVaultDialog`): the dialog already
+ * provides the frame, so the card drops its own border and centring wrapper.
+ */
+const EmbeddedContext = createContext(false)
+
+export function VaultFormsEmbedded({ children }: { children: React.ReactNode }): React.JSX.Element {
+  return <EmbeddedContext.Provider value={true}>{children}</EmbeddedContext.Provider>
+}
+
 /** Unlock, or (forgotten master password) recover with the recovery key, or erase the vault. */
-function LockedView({ moduleName }: VaultLockedStateProps) {
+export function LockedView({ moduleName }: VaultLockedStateProps): React.JSX.Element {
   const recoveryKeyEnabled = useVaultStore((state) => state.status.recoveryKeyEnabled)
   const [view, setView] = useState<'unlock' | 'recover' | 'reset'>('unlock')
   if (view === 'recover' && recoveryKeyEnabled) {
@@ -62,6 +72,14 @@ function Card({
   children: React.ReactNode
   onSubmit: (event: React.FormEvent) => void
 }) {
+  const embedded = useContext(EmbeddedContext)
+  if (embedded) {
+    return (
+      <form onSubmit={onSubmit} className="flex flex-col">
+        {children}
+      </form>
+    )
+  }
   return (
     <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
       <form onSubmit={onSubmit} className="bg-card w-full max-w-sm rounded-xl border p-6 shadow-xs">

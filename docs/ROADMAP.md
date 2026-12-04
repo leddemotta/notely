@@ -102,6 +102,15 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 9 — Voice, locked lists, media tools ✅ (2026-12-04)
+
+- [x] Offline voice-to-text with `@huggingface/transformers` + `onnx-community/whisper-base` in the main process (one-time model download into `<userData>/models/whisper`, progress events, audio processed in memory only), `VoiceRecorder` component in the note editor, Daily Tasks, task dialog and quick notes; audio-only `media` permission; unit tests (`tests/unit/speech.test.ts`).
+- [x] Passwords and API keys listed while the vault is locked through a device-bound index (`vault/index.enc`, DPAPI), access data masked until the Unlock vault dialog; `vault:list-index`; unit and e2e tests.
+- [x] Read-only "View task" dialog from the task menus and the truncated description.
+- [x] Tasks placed by priority (high first) when created or re-prioritised, manual order kept inside a level.
+- [x] Media tab: progressive rendering while scrolling, selection mode, bulk rename with base name + sequence number (`media:rename-files`, Windows name validation, no overwrites), single-file rename.
+- [x] Favourite project logos cover their tile.
+
 ## Phase 8 — Project media ✅ (2026-12-01)
 
 - [x] Link folders and single files from anywhere on the local disk to a project (`media_sources` table, migration `0002_media_sources`; paths are referenced, never copied; backups carry the references only).

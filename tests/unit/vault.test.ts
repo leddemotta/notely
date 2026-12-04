@@ -17,6 +17,7 @@ import {
 import { ClipboardGuard, type ClipboardAccess } from '@main/services/vault/clipboard-guard'
 import {
   CREDENTIALS_FILE,
+  INDEX_FILE,
   KEYRING_FILE,
   MAX_PIN_FAILURES,
   PIN_FILE,
@@ -476,6 +477,84 @@ describe('vault service', () => {
     expect(await service.importBackup(JSON.parse(copy), PASSWORD)).toBe(1)
     expect(service.list()[0]).toMatchObject({ name: 'Example sandbox' })
     expect(service.status().recoveryKeyEnabled).toBe(true)
+  })
+
+  it('lists names from the device-bound index while locked, never login data or secrets', async () => {
+    expect(service.listIndex()).toEqual({ available: false, entries: [] })
+    await service.setup(PASSWORD)
+    const key = await createKey()
+    const password = await service.create({
+      kind: 'password',
+      name: 'Staging admin',
+      loginIdentifier: 'admin@example.com',
+      identifierType: 'email',
+      secret: 'fictional-pass-000',
+      category: 'Servers',
+      notes: 'rotate monthly'
+    })
+    service.lock()
+
+    const locked = service.listIndex()
+    expect(locked.available).toBe(true)
+    expect(locked.entries.map((entry) => entry.name).sort()).toEqual([
+      'Example sandbox',
+      'Staging admin'
+    ])
+    const serialized = JSON.stringify(locked)
+    for (const hidden of [
+      'sk_test_fictional_value',
+      'fictional-pass-000',
+      'admin@example.com',
+      'rotate monthly'
+    ]) {
+      expect(serialized).not.toContain(hidden)
+    }
+    // On disk the index is device-protected (not plain JSON) and still has no sensitive data.
+    const onDisk = await fs.readFile(join(root, 'vault', INDEX_FILE), 'utf8')
+    expect(onDisk).not.toContain('Example sandbox')
+    expect(onDisk).not.toContain('admin@example.com')
+
+    // The index survives a restart and follows edits and deletions.
+    const reopened = build()
+    await reopened.init()
+    expect(reopened.listIndex().entries).toHaveLength(2)
+    await reopened.unlock(PASSWORD)
+    await reopened.update({
+      id: key.id,
+      record: {
+        kind: 'api_key',
+        name: 'Renamed sandbox',
+        credentialType: 'secret_key',
+        environment: 'testing',
+        category: 'Payments'
+      }
+    })
+    await reopened.delete(password.id)
+    reopened.lock()
+    expect(reopened.listIndex().entries.map((entry) => entry.name)).toEqual(['Renamed sandbox'])
+    reopened.dispose()
+  })
+
+  it('offers no locked index without device protection and removes it on reset', async () => {
+    service.dispose()
+    service = build(fakeDevice(false))
+    await service.init()
+    await service.setup(PASSWORD)
+    await createKey()
+    service.lock()
+    expect(service.listIndex()).toEqual({ available: false, entries: [] })
+    await expect(fs.access(join(root, 'vault', INDEX_FILE))).rejects.toThrow()
+
+    service.dispose()
+    service = build()
+    await service.init()
+    await service.unlock(PASSWORD)
+    service.lock()
+    expect(service.listIndex().entries).toHaveLength(1)
+    await service.reset()
+    expect(service.listIndex()).toEqual({ available: false, entries: [] })
+    const files = await fs.readdir(join(root, 'vault'))
+    expect(files).not.toContain(INDEX_FILE)
   })
 
   it('requires an unlocked vault to remove the PIN', async () => {

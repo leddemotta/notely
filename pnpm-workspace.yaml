@@ -4,5 +4,9 @@ allowBuilds:
   electron: true
   electron-winstaller: true
   esbuild: true
+  # onnxruntime-node's install script only fetches CUDA libraries on Linux (no-op on Windows).
+  onnxruntime-node: true
+  # protobufjs's postinstall only writes a version file.
+  protobufjs: false
 minimumReleaseAgeExclude:
   - '@codemirror/lang-markdown@6.5.3'

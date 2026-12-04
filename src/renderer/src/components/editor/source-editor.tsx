@@ -27,6 +27,8 @@ export interface SourceEditorHandle {
   focus: () => void
   openSearch: (replace?: boolean) => void
   getValue: () => string
+  /** Types `text` at the cursor, replacing any selection. */
+  insertText: (text: string) => void
 }
 
 export interface SourceEditorProps {
@@ -151,7 +153,18 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         const view = viewRef.current
         if (view) openSearchPanel(view)
       },
-      getValue: () => viewRef.current?.state.doc.toString() ?? ''
+      getValue: () => viewRef.current?.state.doc.toString() ?? '',
+      insertText: (text) => {
+        const view = viewRef.current
+        if (!view || text.length === 0) return
+        const { from, to } = view.state.selection.main
+        const before = from > 0 ? view.state.sliceDoc(from - 1, from) : ''
+        const after = view.state.sliceDoc(to, to + 1)
+        const prefix = before && !/\s/.test(before) ? ' ' : ''
+        const suffix = after && !/\s/.test(after) ? ' ' : ''
+        view.dispatch(view.state.replaceSelection(`${prefix}${text}${suffix}`))
+        view.focus()
+      }
     }),
     []
   )

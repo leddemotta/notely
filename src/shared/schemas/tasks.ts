@@ -60,6 +60,13 @@ export const updateTaskInputSchema = z.object({
 })
 export type UpdateTaskInput = z.input<typeof updateTaskInputSchema>
 
+/** Copy a task; without `scheduledDate` the copy lands right after the source on the same day. */
+export const duplicateTaskInputSchema = z.object({
+  id: z.string().uuid(),
+  scheduledDate: isoDaySchema.optional()
+})
+export type DuplicateTaskInput = z.infer<typeof duplicateTaskInputSchema>
+
 export const taskListQuerySchema = z.object({
   /** Tasks scheduled on this day. */
   date: isoDaySchema.optional(),

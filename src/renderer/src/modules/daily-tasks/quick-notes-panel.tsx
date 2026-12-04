@@ -45,7 +45,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
+import { VoiceRecorder } from '@/components/shared/voice-recorder'
 import { useT, type Translate } from '@/i18n'
+import { appendTranscript } from '@/lib/audio'
 import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
@@ -171,6 +173,14 @@ export function QuickNotesPanel({ day, dayLabel }: QuickNotesPanelProps): React.
             projects={activeProjects}
             selected={selectedNewProject ?? null}
             onSelect={setNewProjectId}
+          />
+          <div className="flex-1" />
+          <VoiceRecorder
+            compact
+            onAppendTranscript={(text) => {
+              setDraft((current) => appendTranscript(current, text))
+              composerRef.current?.focus()
+            }}
           />
           <Button
             type="button"

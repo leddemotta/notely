@@ -52,7 +52,9 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await app?.close()
-  await fs.rm(userData, { recursive: true, force: true })
+  // NOTELY_E2E_KEEP=1 leaves the user-data folder behind so a failure can be inspected.
+  if (!process.env.NOTELY_E2E_KEEP) await fs.rm(userData, { recursive: true, force: true })
+  else console.log(`[e2e] user data kept at ${userData}`)
 })
 
 test('starts on Daily Tasks with a hardened renderer', async () => {
@@ -267,7 +269,9 @@ test('opens the task actions from the row menu button', async () => {
   const rows = page.getByRole('listitem').filter({ hasText: 'Task with menu' })
   await expect(rows).toHaveCount(1)
   await rows.first().getByRole('button', { name: 'Task actions' }).click()
+  // Duplicate is a submenu: "Same day" copies right below, the other items copy to another day.
   await page.getByRole('menuitem', { name: 'Duplicate' }).click()
+  await page.getByRole('menuitem', { name: 'Same day' }).click()
   await expect(rows).toHaveCount(2)
 })
 
@@ -364,18 +368,27 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await app.close()
   await launch()
   await openApiKeys()
-  await expect(page.getByText('Vault is locked')).toBeVisible()
-  await page.getByLabel('Master password').fill('not the password')
-  await page.getByRole('button', { name: 'Unlock' }).click()
+  // Locked, the list still shows the names (device-bound index) but no secret or description.
+  await expect(page.getByRole('cell', { name: /Example sandbox/ })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByText(secret)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Reveal API key' }).click()
+  const unlockDialog = page.getByRole('dialog')
+  await expect(unlockDialog.getByText('Vault is locked')).toBeVisible()
+  await unlockDialog.getByLabel('Master password').fill('not the password')
+  await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click()
   await expect(page.getByText('Wrong master password.')).toBeVisible({ timeout: 15000 })
   // The typed value stays in the field so it can be checked and corrected.
-  await expect(page.getByLabel('Master password')).toHaveValue('not the password')
-  await page.getByLabel('Master password').fill(master)
-  await page.getByRole('button', { name: 'Unlock' }).click()
-  await expect(page.getByRole('cell', { name: /Example sandbox/ })).toBeVisible({ timeout: 15000 })
+  await expect(unlockDialog.getByLabel('Master password')).toHaveValue('not the password')
+  await unlockDialog.getByLabel('Master password').fill(master)
+  await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click()
+  await expect(unlockDialog).toHaveCount(0, { timeout: 15000 })
+  await page.getByRole('button', { name: 'Reveal API key' }).click()
+  await expect(page.getByText(secret)).toBeVisible()
 
   await page.keyboard.press('Control+Shift+L')
-  await expect(page.getByText('Vault is locked')).toBeVisible()
+  await expect(page.getByText(secret)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Unlock vault' }).click()
+  await expect(page.getByRole('dialog').getByText('Vault is locked')).toBeVisible()
 
   // Forgotten master password: the recovery key sets a new one and keeps every credential.
   await page.getByRole('button', { name: 'Forgot your master password?' }).click()
@@ -383,9 +396,10 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await page.getByLabel('New master password').fill('e2e recovered password 43')
   await page.getByLabel('Confirm password').fill('e2e recovered password 43')
   await page.getByRole('button', { name: 'Recover vault' }).click()
-  await expect(page.getByRole('cell', { name: /Example sandbox/ })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15000 })
+  await expect(page.getByRole('button', { name: 'Lock', exact: true })).toBeVisible()
   await page.keyboard.press('Control+Shift+L')
-  await expect(page.getByText('Vault is locked')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Unlock vault' })).toBeVisible()
 })
 
 test('finds notes and projects through the global search in the command palette', async () => {
@@ -563,7 +577,8 @@ test('moves a project task to "To do", out of Daily Tasks, and back to "Doing"',
 
 test('erases a vault whose master password is forgotten and starts over', async () => {
   await openApiKeys()
-  await expect(page.getByText('Vault is locked')).toBeVisible({ timeout: 15000 })
+  await page.getByRole('button', { name: 'Unlock vault' }).click({ timeout: 15000 })
+  await expect(page.getByRole('dialog').getByText('Vault is locked')).toBeVisible()
   await page.getByRole('button', { name: 'Forgot your master password?' }).click()
   await page.getByRole('button', { name: "I don't have the recovery key" }).click()
   const erase = page.getByRole('button', { name: 'Erase vault' })

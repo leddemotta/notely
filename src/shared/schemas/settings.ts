@@ -18,6 +18,9 @@ export type FavoriteProjectsView = (typeof FAVORITE_PROJECTS_VIEWS)[number]
 export const EDITOR_MODES = ['visual', 'source', 'split'] as const
 export type EditorMode = (typeof EDITOR_MODES)[number]
 export const STARTUP_PAGES = ['tasks', 'projects', 'bookmarks'] as const
+/** Order of the Daily Tasks list: the saved manual order, or a derived one (drag disabled). */
+export const TASK_SORTS = ['manual', 'priority', 'title', 'newest'] as const
+export type TaskSort = (typeof TASK_SORTS)[number]
 export const LOCALES = ['en', 'pt-BR'] as const
 export const localeSchema = z.enum(LOCALES)
 export type Locale = z.infer<typeof localeSchema>
@@ -27,7 +30,8 @@ export const generalSettingsSchema = z.object({
   startWithWindows: z.boolean().default(false),
   /** Closing the window hides it to the tray (off the taskbar) instead of quitting. */
   minimizeToTray: z.boolean().default(true),
-  startupPage: z.enum(STARTUP_PAGES).default('tasks')
+  startupPage: z.enum(STARTUP_PAGES).default('tasks'),
+  taskSort: z.enum(TASK_SORTS).default('manual')
 })
 
 export const appearanceSettingsSchema = z.object({

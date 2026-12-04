@@ -6,6 +6,7 @@ import { TitleBar } from '@/components/shared/title-bar'
 import { CommandPalette } from '@/components/shared/command-palette'
 import { NewProjectDialog } from '@/components/shared/new-project-dialog'
 import { RecoveryKeyDialog } from '@/components/shared/recovery-key-dialog'
+import { UnlockVaultDialog } from '@/components/shared/unlock-vault-dialog'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useProjectsStore } from '@/stores/projects-store'
@@ -86,6 +87,7 @@ export function AppLayout(): React.JSX.Element {
       <CommandPalette />
       <NewProjectDialog />
       <RecoveryKeyDialog />
+      <UnlockVaultDialog />
     </SidebarProvider>
   )
 }

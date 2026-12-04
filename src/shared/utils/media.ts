@@ -67,3 +67,58 @@ export const SKIPPED_DIRECTORIES = new Set([
   '$RECYCLE.BIN',
   'System Volume Information'
 ])
+
+/** Characters Windows refuses in file names (control characters are checked separately). */
+const INVALID_FILE_NAME_CHARS = /[<>:"/\\|?*]/
+const hasControlCharacter = (name: string) => [...name].some((ch) => ch.charCodeAt(0) < 32)
+
+/** Windows reserves these device names whatever the extension. */
+const RESERVED_FILE_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+
+/** A single file name (no folders) that Windows and NTFS accept. */
+export function isValidFileName(name: string): boolean {
+  if (name.length === 0 || name.length > 255) return false
+  if (name === '.' || name === '..') return false
+  if (INVALID_FILE_NAME_CHARS.test(name) || hasControlCharacter(name)) return false
+  if (RESERVED_FILE_NAMES.test(name)) return false
+  // Explorer silently drops trailing dots and spaces, which would make the name ambiguous.
+  return !/[. ]$/.test(name)
+}
+
+export type SequenceNumberPosition = 'suffix' | 'prefix'
+
+export interface SequentialNameOptions {
+  /** Text shared by every file, e.g. "Trip to Rio". */
+  baseName: string
+  /** Original file names; the extension of each one is kept. */
+  fileNames: readonly string[]
+  /** First number of the sequence (default 1). */
+  start?: number
+  /** Where the number goes relative to the base name (default after it). */
+  position?: SequenceNumberPosition
+  /** Separator between the base name and the number (default "-"). */
+  separator?: string
+}
+
+/**
+ * New names for a batch rename: `<base><sep><number>.<ext>` (or the number first), numbers
+ * zero-padded to the width of the largest one (at least two digits). A single file gets the base
+ * name alone, since a sequence number would not tell it apart from anything.
+ */
+export function buildSequentialNames(options: SequentialNameOptions): string[] {
+  const base = options.baseName.trim()
+  const start = Math.max(0, Math.floor(options.start ?? 1))
+  const position = options.position ?? 'suffix'
+  const separator = options.separator ?? '-'
+  const count = options.fileNames.length
+  const width = Math.max(2, String(start + Math.max(count - 1, 0)).length)
+  return options.fileNames.map((fileName, index) => {
+    const extension = fileExtension(fileName)
+    const suffix = extension ? `.${extension}` : ''
+    if (count === 1) return `${base}${suffix}`
+    const number = String(start + index).padStart(width, '0')
+    const stem =
+      position === 'prefix' ? `${number}${separator}${base}` : `${base}${separator}${number}`
+    return `${stem}${suffix}`
+  })
+}

@@ -29,7 +29,8 @@ interface TasksState {
   update: (input: UpdateTaskInput) => Promise<Task>
   toggle: (id: string) => Promise<void>
   remove: (id: string) => Promise<void>
-  duplicate: (id: string) => Promise<void>
+  /** Copies a task, on its day (right after it) or onto another day. */
+  duplicate: (id: string, day?: string) => Promise<Task>
   reorder: (orderedIds: string[]) => Promise<void>
   /** Moves a task to another day; a "To do" task scheduled on a day becomes "Doing". */
   moveToDay: (id: string, day: string) => Promise<void>
@@ -160,9 +161,11 @@ export const useTasksStore = create<TasksState>((set, get) => {
       await refreshAll([before?.projectId])
     },
 
-    duplicate: async (id) => {
-      const task = await notely.tasks.duplicate({ id })
+    duplicate: async (id, day) => {
+      const task = await notely.tasks.duplicate({ id, scheduledDate: day })
       await refreshAll([task.projectId])
+      if (day) void get().loadDays()
+      return task
     },
 
     reorder: async (orderedIds) => {

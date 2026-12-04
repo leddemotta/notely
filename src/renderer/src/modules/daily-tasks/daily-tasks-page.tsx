@@ -18,6 +18,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import {
   ArrowRightIcon,
+  ArrowUpDownIcon,
   CalendarIcon,
   CalendarDaysIcon,
   CheckCircle2Icon,
@@ -60,6 +61,8 @@ import {
   DropdownMenuItem,
   DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
@@ -82,8 +85,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
+import { VoiceRecorder } from '@/components/shared/voice-recorder'
 import { PageShell } from '@/components/shared/page-shell'
-import { useLocale, useT, type Translate } from '@/i18n'
+import { useLocale, useT, type MessageKey, type Translate } from '@/i18n'
 import { formatDay, formatLongDay, shiftDay, todayIso } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
@@ -99,9 +103,27 @@ import { readableTextColor } from '@/lib/color'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { TaskActionItems } from './task-actions-menu'
 import { TaskEditDialog } from './task-edit-dialog'
+import { TaskViewDialog } from './task-view-dialog'
+import { TASK_SORTS, type TaskSort } from '@shared/schemas/settings'
+import { appendTranscript } from '@/lib/audio'
 import { QuickNotesPanel } from './quick-notes-panel'
 
 type StatusFilter = 'all' | 'pending' | 'completed'
+
+const PRIORITY_WEIGHT: Record<string, number> = { high: 3, medium: 2, low: 1 }
+const TASK_SORT_KEYS: Record<TaskSort, MessageKey> = {
+  manual: 'tasks.sortManual',
+  priority: 'tasks.sortPriority',
+  title: 'tasks.sortTitle',
+  newest: 'tasks.sortNewest'
+}
+/** Derived orders; `Array.prototype.sort` is stable, so ties keep the manual order. */
+const TASK_COMPARATORS: Record<Exclude<TaskSort, 'manual'>, (a: Task, b: Task) => number> = {
+  priority: (a, b) =>
+    (PRIORITY_WEIGHT[b.priority ?? ''] ?? 0) - (PRIORITY_WEIGHT[a.priority ?? ''] ?? 0),
+  title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
+  newest: (a, b) => b.createdAt - a.createdAt
+}
 
 const errorToast = (t: Translate) => (error: unknown) =>
   toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
@@ -138,12 +160,17 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const [status, setStatus] = useState<StatusFilter>('all')
   const [projectFilter, setProjectFilter] = useState<string>('all')
+  const sort = useSettingsStore((state) => state.settings.general.taskSort)
+  const setSort = (next: TaskSort) =>
+    void updateSettings({ general: { taskSort: next } }).catch(errorToast(t))
+  const manualOrder = sort === 'manual'
   const [query, setQuery] = useState('')
   const [title, setTitle] = useState('')
   const [newPriority, setNewPriority] = useState<TaskPriority | null>(null)
   const [newProject, setNewProject] = useState<string | null>(null)
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [viewingTask, setViewingTask] = useState<Task | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -178,16 +205,16 @@ export function DailyTasksPage(): React.JSX.Element {
   const progress = tasks.length === 0 ? 0 : Math.round((completed / tasks.length) * 100)
   const pendingCount = tasks.length - completed
 
-  const visible = useMemo(
-    () =>
-      tasks.filter((task) => {
-        if (status !== 'all' && task.status !== status) return false
-        if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
-        if (query && !task.title.toLowerCase().includes(query.toLowerCase())) return false
-        return true
-      }),
-    [tasks, status, projectFilter, query]
-  )
+  const visible = useMemo(() => {
+    const filtered = tasks.filter((task) => {
+      if (status !== 'all' && task.status !== status) return false
+      if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
+      if (query && !task.title.toLowerCase().includes(query.toLowerCase())) return false
+      return true
+    })
+    // Derived sorts are stable: ties keep the saved manual order.
+    return sort === 'manual' ? filtered : [...filtered].sort(TASK_COMPARATORS[sort])
+  }, [tasks, status, projectFilter, query, sort])
   // Checked tasks drop into the "Completed" section below the pending ones.
   const pendingVisible = visible.filter((task) => task.status !== 'completed')
   const doneVisible = visible.filter((task) => task.status === 'completed')
@@ -209,6 +236,7 @@ export function DailyTasksPage(): React.JSX.Element {
       projects={activeProjects}
       project={projects.find((project) => project.id === task.projectId)}
       editingTitle={editingTitleId === task.id}
+      dragDisabled={!manualOrder}
       onStartEdit={() => setEditingTitleId(task.id)}
       onCommitEdit={(value) => {
         setEditingTitleId(null)
@@ -219,6 +247,7 @@ export function DailyTasksPage(): React.JSX.Element {
         }
       }}
       onCancelEdit={() => setEditingTitleId(null)}
+      onView={() => setViewingTask(task)}
       onOpenDialog={() => setEditingTask(task)}
       onToggle={() => void toggle(task.id).catch(errorToast(t))}
       onDelete={() =>
@@ -226,7 +255,13 @@ export function DailyTasksPage(): React.JSX.Element {
           .then(() => toast.success(t('tasks.deleted')))
           .catch(errorToast(t))
       }
-      onDuplicate={() => void duplicate(task.id).catch(errorToast(t))}
+      onDuplicate={(target) =>
+        void duplicate(task.id, target)
+          .then(() => {
+            if (target) toast.success(t('tasks.duplicatedTo', { day: dayLabel(target) }))
+          })
+          .catch(errorToast(t))
+      }
       onMove={(target) =>
         void moveToDay(task.id, target)
           .then(() => toast.success(t('tasks.movedTo', { day: dayLabel(target) })))
@@ -252,8 +287,16 @@ export function DailyTasksPage(): React.JSX.Element {
     />
   )
 
+  /** Writes the priority order (high first, ties by current order) into the manual order. */
+  const applyPriorityOrder = async () => {
+    const ids = [...tasks].sort(TASK_COMPARATORS.priority).map((task) => task.id)
+    await reorder(ids)
+      .then(() => toast.success(t('tasks.priorityOrderApplied')))
+      .catch(errorToast(t))
+  }
+
   const onDragEnd = async ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return
+    if (!over || !manualOrder || active.id === over.id) return
     const source = tasks.find((task) => task.id === active.id)
     const target = tasks.find((task) => task.id === over.id)
     // Pending and completed tasks live in separate sections; dragging only reorders within one.
@@ -329,6 +372,13 @@ export function DailyTasksPage(): React.JSX.Element {
             onChange={(event) => setTitle(event.target.value)}
           />
           <InputGroupAddon align="inline-end" className="gap-1">
+            <VoiceRecorder
+              compact
+              onAppendTranscript={(text) => {
+                setTitle((current) => appendTranscript(current, text))
+                inputRef.current?.focus()
+              }}
+            />
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -491,7 +541,9 @@ export function DailyTasksPage(): React.JSX.Element {
         </DndContext>
       )}
       {!loading && visible.length > 0 && (
-        <p className="text-muted-foreground text-xs">{t('tasks.editHint')}</p>
+        <p className="text-muted-foreground text-xs">
+          {manualOrder ? t('tasks.editHint') : t('tasks.sortLocked')}
+        </p>
       )}
     </div>
   )
@@ -625,6 +677,41 @@ export function DailyTasksPage(): React.JSX.Element {
               onChange={(event) => setQuery(event.target.value)}
             />
           </InputGroup>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant={manualOrder ? 'ghost' : 'secondary'}
+                  size="sm"
+                  title={t('tasks.sort')}
+                />
+              }
+            >
+              <ArrowUpDownIcon />
+              {t(TASK_SORT_KEYS[sort])}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-64">
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(value) => setSort(value as TaskSort)}
+              >
+                {TASK_SORTS.map((option) => (
+                  <DropdownMenuRadioItem key={option} value={option}>
+                    {t(TASK_SORT_KEYS[option])}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={pendingCount < 2}
+                onClick={() => void applyPriorityOrder()}
+                title={t('tasks.applyPriorityOrderHint')}
+              >
+                <FlagIcon />
+                {t('tasks.applyPriorityOrder')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div className="flex-1" />
           {summary.overdue > 0 && day === todayIso() && (
             <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
@@ -678,6 +765,15 @@ export function DailyTasksPage(): React.JSX.Element {
       )}
 
       <TaskEditDialog task={editingTask} projects={projects} onClose={() => setEditingTask(null)} />
+      <TaskViewDialog
+        task={viewingTask}
+        projects={projects}
+        onClose={() => setViewingTask(null)}
+        onEdit={(task) => {
+          setViewingTask(null)
+          setEditingTask(task)
+        }}
+      />
 
       <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
         <AlertDialogContent size="sm">
@@ -713,13 +809,16 @@ interface TaskRowProps {
   projects: Project[]
   project?: Project
   editingTitle: boolean
+  /** True under a derived sort, when dragging would be meaningless. */
+  dragDisabled: boolean
   onStartEdit: () => void
   onCommitEdit: (value: string) => void
   onCancelEdit: () => void
+  onView: () => void
   onOpenDialog: () => void
   onToggle: () => void
   onDelete: () => void
-  onDuplicate: () => void
+  onDuplicate: (day?: string) => void
   onMove: (day: string) => void
   onSetPriority: (priority: TaskPriority | null) => void
   onSetProject: (projectId: string | null) => void
@@ -733,9 +832,11 @@ function TaskRow({
   projects,
   project,
   editingTitle,
+  dragDisabled,
   onStartEdit,
   onCommitEdit,
   onCancelEdit,
+  onView,
   onOpenDialog,
   onToggle,
   onDelete,
@@ -755,7 +856,7 @@ function TaskRow({
     transform,
     transition,
     isDragging
-  } = useSortable({ id: task.id, disabled: editingTitle })
+  } = useSortable({ id: task.id, disabled: editingTitle || dragDisabled })
   const style: React.CSSProperties = { transform: CSS.Translate.toString(transform), transition }
 
   const commit = () => {
@@ -775,6 +876,7 @@ function TaskRow({
     task,
     day,
     projects,
+    onView,
     onOpenDialog,
     onDuplicate,
     onDelete,
@@ -803,9 +905,13 @@ function TaskRow({
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          aria-label={t('tasks.dragHandle')}
-          title={t('tasks.dragHandle')}
-          className="text-muted-foreground hover:text-foreground flex size-6 cursor-grab touch-none items-center justify-center rounded-md opacity-50 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
+          disabled={dragDisabled}
+          aria-label={dragDisabled ? t('tasks.sortLocked') : t('tasks.dragHandle')}
+          title={dragDisabled ? t('tasks.sortLocked') : t('tasks.dragHandle')}
+          className={cn(
+            'text-muted-foreground hover:text-foreground flex size-6 cursor-grab touch-none items-center justify-center rounded-md opacity-50 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing',
+            dragDisabled && 'cursor-default opacity-20 group-hover:opacity-20'
+          )}
         >
           <GripVerticalIcon className="size-4" />
         </button>
@@ -845,7 +951,14 @@ function TaskRow({
             </div>
           )}
           {task.description && !editingTitle && (
-            <div className="text-muted-foreground truncate text-xs">{task.description}</div>
+            <button
+              type="button"
+              onClick={onView}
+              title={t('tasks.view')}
+              className="text-muted-foreground hover:text-foreground block w-full cursor-pointer truncate text-left text-xs"
+            >
+              {task.description}
+            </button>
           )}
         </div>
         {task.noteId && task.projectId && (

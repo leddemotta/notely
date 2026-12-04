@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CheckSquareIcon,
   ChevronsUpDownIcon,
   CopyIcon,
   EllipsisIcon,
@@ -22,6 +23,7 @@ import {
   LayoutGridIcon,
   ListIcon,
   PencilIcon,
+  PencilLineIcon,
   PenToolIcon,
   RefreshCwIcon,
   SearchIcon,
@@ -46,6 +48,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -89,6 +92,7 @@ import { MEDIA_GROUP_KEYS } from '@/lib/media-labels'
 import { cn } from '@/lib/utils'
 import { useMediaStore, useProjectMedia } from '@/stores/media-store'
 import { useSettingsStore } from '@/stores/settings-store'
+import { MediaRenameDialog } from './media-rename-dialog'
 
 type GroupFilter = MediaGroup | 'all'
 
@@ -103,6 +107,15 @@ const DEFAULT_SORT: SortState = { key: 'modified', direction: 'desc' }
 /** Stable empty lists so memoized selectors do not recompute on every render. */
 const NO_SOURCES: MediaSource[] = []
 const NO_FILES: MediaFile[] = []
+
+/**
+ * Files are rendered progressively: this many at first, the same again each time the sentinel
+ * at the bottom scrolls into view. Thumbnails of a big folder then decode as you scroll instead
+ * of all at once.
+ */
+const PAGE_SIZE = 60
+
+const fileKey = (file: MediaFile) => `${file.sourceId}/${file.relativePath}`
 
 /** Minimum tile width per size; the grid auto-fills as many columns as fit. */
 const TILE_MIN_WIDTH: Record<MediaTileSize, string> = {
@@ -176,6 +189,18 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
   const [renaming, setRenaming] = useState<MediaSource | null>(null)
   const [label, setLabel] = useState('')
   const [removing, setRemoving] = useState<MediaSource | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [renameTargets, setRenameTargets] = useState<MediaFile[] | null>(null)
+  /**
+   * Rendering budget, remembered together with what it was granted for: a different filter,
+   * sort or view starts again from the first page without an effect.
+   */
+  const [budget, setBudget] = useState<{ scope: readonly unknown[]; limit: number }>({
+    scope: [],
+    limit: PAGE_SIZE
+  })
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (media.status === 'idle') void scan(projectId)
@@ -231,6 +256,73 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
         .sort((a, b) => sign * compare[sort.key](a, b))
     })).filter((section) => section.files.length > 0)
   }, [visible, sort, sourcesById])
+  /** Every visible file in display order; the batch rename follows this order. */
+  const ordered = useMemo(() => sections.flatMap((section) => section.files), [sections])
+
+  const scope = useMemo(() => [visible, sort, view] as const, [visible, sort, view])
+  const sameScope = scope.every((item, index) => item === budget.scope[index])
+  const limit = sameScope ? budget.limit : PAGE_SIZE
+  const showMore = useCallback(
+    () =>
+      setBudget((current) => {
+        const base = scope.every((item, index) => item === current.scope[index])
+          ? current.limit
+          : PAGE_SIZE
+        return { scope, limit: base + PAGE_SIZE }
+      }),
+    [scope]
+  )
+  const shown = Math.min(limit, ordered.length)
+  const hasMore = shown < ordered.length
+  /** Sections cut to the rendering budget, in order, so the first ones fill up first. */
+  const limitedSections = useMemo(() => {
+    let budget = shown
+    const result: typeof sections = []
+    for (const section of sections) {
+      if (budget <= 0) break
+      result.push({ group: section.group, files: section.files.slice(0, budget) })
+      budget -= section.files.length
+    }
+    return result
+  }, [sections, shown])
+  useEffect(() => {
+    const sentinel = sentinelRef.current
+    if (!sentinel || !hasMore) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) showMore()
+      },
+      { rootMargin: '600px 0px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [hasMore, shown, showMore])
+
+  // Selection only counts files that still exist, so a rescan silently drops stale keys.
+  const selected = useMemo(() => {
+    if (selectedKeys.size === 0) return selectedKeys
+    return new Set(files.map(fileKey).filter((key) => selectedKeys.has(key)))
+  }, [files, selectedKeys])
+  const toggleSelected = useCallback((file: MediaFile) => {
+    setSelectedKeys((current) => {
+      const next = new Set(current)
+      const key = fileKey(file)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+  const selectAllVisible = () => setSelectedKeys(new Set(ordered.map(fileKey)))
+  const clearSelection = () => setSelectedKeys(new Set())
+  const stopSelecting = () => {
+    setSelecting(false)
+    clearSelection()
+  }
+  const selectedFiles = useMemo(
+    () => ordered.filter((file) => selected.has(fileKey(file))),
+    [ordered, selected]
+  )
+
   const toggleSort = (key: SortKey) =>
     setSort((current) =>
       current.key === key
@@ -400,7 +492,46 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                   />
                 ))}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {selecting ? (
+                  <div
+                    role="toolbar"
+                    aria-label={t('media.select')}
+                    className="bg-muted/60 flex h-8 items-center gap-1 rounded-md pr-1 pl-3 text-xs"
+                  >
+                    <span className="font-medium tabular-nums">
+                      {t('media.selected', { count: selected.size })}
+                    </span>
+                    <Button size="xs" variant="ghost" onClick={selectAllVisible}>
+                      {t('media.selectAll')}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={clearSelection}
+                      disabled={selected.size === 0}
+                    >
+                      {t('media.selectNone')}
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="secondary"
+                      disabled={selectedFiles.length === 0}
+                      onClick={() => setRenameTargets(selectedFiles)}
+                    >
+                      <PencilLineIcon />
+                      {t('media.renameSelected')}
+                    </Button>
+                    <Button size="xs" variant="ghost" onClick={stopSelecting}>
+                      {t('media.selectDone')}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setSelecting(true)}>
+                    <CheckSquareIcon />
+                    {t('media.select')}
+                  </Button>
+                )}
                 <InputGroup className="w-56">
                   <InputGroupAddon>
                     <SearchIcon />
@@ -497,16 +628,17 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
             />
           ) : (
             <div className="flex flex-col gap-6">
-              {sections.map((section) => {
+              {limitedSections.map((section) => {
                 const SectionIcon = GROUP_ICONS[section.group]
                 const label = t(MEDIA_GROUP_KEYS[section.group])
+                const total = sections.find((item) => item.group === section.group)?.files.length
                 return (
                   <section key={section.group} aria-label={label} className="flex flex-col gap-2">
                     <h3 className="flex items-center gap-2 text-sm font-semibold">
                       <SectionIcon className="text-muted-foreground size-4" />
                       {label}
                       <span className="text-muted-foreground font-normal">
-                        {section.files.length}
+                        {total ?? section.files.length}
                       </span>
                     </h3>
                     {view === 'list' ? (
@@ -514,6 +646,7 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                         <Table aria-label={label}>
                           <TableHeader>
                             <TableRow>
+                              {selecting && <TableHead className="w-8" />}
                               <TableHead className="w-12" />
                               <SortableHead
                                 label={t('media.colName')}
@@ -562,6 +695,10 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                                 onOpen={() => open(file)}
                                 onReveal={() => reveal(file)}
                                 onCopyPath={() => copyPath(file)}
+                                onRename={() => setRenameTargets([file])}
+                                selecting={selecting}
+                                selected={selected.has(fileKey(file))}
+                                onToggleSelected={() => toggleSelected(file)}
                               />
                             ))}
                           </TableBody>
@@ -587,6 +724,10 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                             onOpen={() => open(file)}
                             onReveal={() => reveal(file)}
                             onCopyPath={() => copyPath(file)}
+                            onRename={() => setRenameTargets([file])}
+                            selecting={selecting}
+                            selected={selected.has(fileKey(file))}
+                            onToggleSelected={() => toggleSelected(file)}
                           />
                         ))}
                       </ul>
@@ -594,6 +735,19 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                   </section>
                 )
               })}
+              {hasMore && (
+                <div
+                  ref={sentinelRef}
+                  className="text-muted-foreground flex flex-col items-center gap-2 py-4 text-xs"
+                >
+                  <span aria-live="polite">
+                    {t('media.showing', { shown, total: ordered.length })}
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={showMore}>
+                    {t('media.loadingMore')}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </>
@@ -625,6 +779,16 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
           </form>
         </DialogContent>
       </Dialog>
+
+      <MediaRenameDialog
+        open={renameTargets !== null}
+        files={renameTargets ?? NO_FILES}
+        onClose={() => setRenameTargets(null)}
+        onRenamed={() => {
+          clearSelection()
+          void scan(projectId)
+        }}
+      />
 
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent size="sm">
@@ -815,10 +979,26 @@ interface FileItemProps {
   onOpen: () => void
   onReveal: () => void
   onCopyPath: () => void
+  onRename: () => void
+  /** Selection mode: a checkbox is shown and a click toggles the file instead of focusing it. */
+  selecting: boolean
+  selected: boolean
+  onToggleSelected: () => void
 }
 
 /** One table row of the list view: double-click or Enter opens, right-click and ⋯ show actions. */
-function FileRow({ file, source, modified, onOpen, onReveal, onCopyPath }: FileItemProps) {
+function FileRow({
+  file,
+  source,
+  modified,
+  onOpen,
+  onReveal,
+  onCopyPath,
+  onRename,
+  selecting,
+  selected,
+  onToggleSelected
+}: FileItemProps) {
   const t = useT()
   const [broken, setBroken] = useState(false)
   const Icon = GROUP_ICONS[file.group]
@@ -831,15 +1011,32 @@ function FileRow({ file, source, modified, onOpen, onReveal, onCopyPath }: FileI
         render={
           <TableRow
             tabIndex={0}
-            onDoubleClick={onOpen}
+            data-state={selected ? 'selected' : undefined}
+            onClick={selecting ? onToggleSelected : undefined}
+            onDoubleClick={selecting ? undefined : onOpen}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && event.target === event.currentTarget) onOpen()
+              if (event.target !== event.currentTarget) return
+              if (event.key === 'Enter') onOpen()
+              if (selecting && event.key === ' ') {
+                event.preventDefault()
+                onToggleSelected()
+              }
             }}
             title={source ? absolutePath(source, file) : file.name}
             className="focus-visible:ring-ring/50 cursor-default outline-none select-none focus-visible:ring-2 focus-visible:ring-inset"
           />
         }
       >
+        {selecting && (
+          <TableCell className="py-1.5 pr-0">
+            <Checkbox
+              checked={selected}
+              onCheckedChange={onToggleSelected}
+              onClick={(event) => event.stopPropagation()}
+              aria-label={t('media.selectFile', { name: file.name })}
+            />
+          </TableCell>
+        )}
         <TableCell className="py-1.5">
           <div className="bg-muted/60 flex size-8 items-center justify-center overflow-hidden rounded-md">
             {file.thumbnail && !broken ? (
@@ -894,6 +1091,10 @@ function FileRow({ file, source, modified, onOpen, onReveal, onCopyPath }: FileI
                 <FolderOpenIcon />
                 {t('media.reveal')}
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={onRename}>
+                <PencilLineIcon />
+                {t('media.renameFile')}
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onCopyPath}>
                 <CopyIcon />
@@ -912,6 +1113,10 @@ function FileRow({ file, source, modified, onOpen, onReveal, onCopyPath }: FileI
           <FolderOpenIcon />
           {t('media.reveal')}
         </ContextMenuItem>
+        <ContextMenuItem onClick={onRename}>
+          <PencilLineIcon />
+          {t('media.renameFile')}
+        </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem onClick={onCopyPath}>
           <CopyIcon />
@@ -928,15 +1133,12 @@ function FileTile({
   modified,
   onOpen,
   onReveal,
-  onCopyPath
-}: {
-  file: MediaFile
-  source: MediaSource | undefined
-  modified: string
-  onOpen: () => void
-  onReveal: () => void
-  onCopyPath: () => void
-}) {
+  onCopyPath,
+  onRename,
+  selecting,
+  selected,
+  onToggleSelected
+}: FileItemProps) {
   const t = useT()
   const [broken, setBroken] = useState(false)
   const Icon = GROUP_ICONS[file.group]
@@ -955,16 +1157,32 @@ function FileTile({
           render={
             <button
               type="button"
-              onDoubleClick={onOpen}
+              onClick={selecting ? onToggleSelected : undefined}
+              onDoubleClick={selecting ? undefined : onOpen}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') onOpen()
               }}
+              aria-pressed={selecting ? selected : undefined}
               title={`${file.name}\n${source ? absolutePath(source, file) : ''}\n${description}\n${modified}`}
               aria-label={`${file.name}, ${description}`}
-              className="group bg-card hover:border-primary/50 focus-visible:ring-ring/50 flex w-full flex-col gap-2 rounded-xl border p-2 text-left transition-colors outline-none focus-visible:ring-2"
+              className={cn(
+                'group bg-card hover:border-primary/50 focus-visible:ring-ring/50 relative flex w-full flex-col gap-2 rounded-xl border p-2 text-left transition-colors outline-none focus-visible:ring-2',
+                selected && 'border-primary ring-primary/30 ring-2'
+              )}
             />
           }
         >
+          {selecting && (
+            <span className="absolute top-3 left-3 z-10">
+              <Checkbox
+                checked={selected}
+                onCheckedChange={onToggleSelected}
+                onClick={(event) => event.stopPropagation()}
+                aria-label={t('media.selectFile', { name: file.name })}
+                className="bg-background/90 shadow-xs"
+              />
+            </span>
+          )}
           <div className="bg-muted/60 flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg">
             {showThumbnail ? (
               <img
@@ -998,6 +1216,10 @@ function FileTile({
           <ContextMenuItem onClick={onReveal}>
             <FolderOpenIcon />
             {t('media.reveal')}
+          </ContextMenuItem>
+          <ContextMenuItem onClick={onRename}>
+            <PencilLineIcon />
+            {t('media.renameFile')}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem onClick={onCopyPath}>

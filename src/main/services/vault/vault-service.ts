@@ -8,10 +8,14 @@ import {
   masterPasswordSchema,
   passwordMetaSchema,
   pinSchema,
+  toIndexEntry,
   updateVaultEntryInputSchema,
+  vaultIndexEntrySchema,
   type CreateVaultEntryInput,
   type UpdateVaultEntryInput,
   type VaultEntrySummary,
+  type VaultIndex,
+  type VaultIndexEntry,
   type VaultStateEvent,
   type VaultStatus
 } from '@shared/schemas/vault'
@@ -62,6 +66,14 @@ export const KEYRING_FILE = 'keyring.enc'
 export const CREDENTIALS_FILE = 'credentials.enc'
 export const PIN_FILE = 'pin.enc'
 export const THROTTLE_FILE = 'throttle.json'
+/** Names and categories under device-bound encryption, so lists show while the vault is locked. */
+export const INDEX_FILE = 'index.enc'
+
+const indexFileSchema = z.object({
+  format: z.literal('notely-index'),
+  version: z.literal(1),
+  protected: z.string()
+})
 
 const throttleSchema = z.object({
   failures: z.number().int().nonnegative(),
@@ -189,6 +201,8 @@ export class VaultService {
   private dek: Buffer | null = null
   private keyring: Keyring | null = null
   private credentials: Credentials = emptyCredentials()
+  /** Device-decrypted copy of the non-sensitive index; null when unavailable. */
+  private index: VaultIndexEntry[] | null = null
   private pinEnabled = false
   private deviceAvailable = false
   private failures = 0
@@ -229,6 +243,7 @@ export class VaultService {
     }
     const rawPin = await readJsonFile(this.file(PIN_FILE))
     this.pinEnabled = rawPin !== undefined && pinFileSchema.safeParse(rawPin).success
+    this.index = this.keyring ? await this.readIndex() : null
     // Throttling survives restarts so relaunching the app does not reset the delay.
     const throttle = throttleSchema.safeParse(
       await readJsonFile(this.file(THROTTLE_FILE)).catch(() => undefined)
@@ -352,6 +367,7 @@ export class VaultService {
     }
     this.dek = dek
     this.touch()
+    await this.writeIndex()
     logger.info('Vault created')
     this.emit('setup')
     return this.status()
@@ -381,6 +397,8 @@ export class VaultService {
     wipe(this.dek)
     this.dek = dek
     this.touch()
+    // Vaults created before the index existed get one on their first unlock.
+    await this.writeIndex()
     logger.info('Vault unlocked')
     this.emit(reason)
     return this.status()
@@ -608,12 +626,14 @@ export class VaultService {
         await fs.rm(this.file(CREDENTIALS_FILE), { force: true })
         await fs.rm(this.file(PIN_FILE), { force: true })
         await fs.rm(this.file(THROTTLE_FILE), { force: true })
+        await fs.rm(this.file(INDEX_FILE), { force: true })
       })
       this.options.repository.replaceAll([])
       wipe(this.dek)
       this.dek = null
       void this.clipboard.clearNow()
       this.keyring = null
+      this.index = null
       this.credentials = emptyCredentials()
       this.pinEnabled = false
       this.failures = 0
@@ -706,6 +726,7 @@ export class VaultService {
     }
     await this.saveRecords({ ...this.credentials.records, [id]: record })
     this.options.repository.insert({ id, kind, projectId })
+    await this.writeIndex()
     this.touch()
     return this.summary(id)
   }
@@ -729,6 +750,7 @@ export class VaultService {
     await this.saveRecords({ ...this.credentials.records, [id]: record })
     if (this.options.repository.get(id)) this.options.repository.update(id, projectId)
     else this.options.repository.insert({ id, kind, projectId })
+    await this.writeIndex()
     this.touch()
     return this.summary(id)
   }
@@ -740,7 +762,61 @@ export class VaultService {
     delete records[id]
     await this.saveRecords(records)
     this.options.repository.delete(id)
+    await this.writeIndex()
     this.touch()
+  }
+
+  // ---- Index (readable while locked) ----
+
+  /**
+   * Names, categories and types of every entry. Unlocked, it is derived from the records; locked,
+   * it comes from `index.enc`, which only this Windows account can decrypt. Never contains login
+   * identifiers, notes, descriptions or secrets.
+   */
+  listIndex(): VaultIndex {
+    if (this.dek) return { available: true, entries: this.list().map(toIndexEntry) }
+    if (!this.keyring || this.index === null) return { available: false, entries: [] }
+    return { available: true, entries: this.index }
+  }
+
+  private async readIndex(): Promise<VaultIndexEntry[] | null> {
+    if (!this.deviceAvailable) return null
+    const raw = await readJsonFile(this.file(INDEX_FILE)).catch(() => undefined)
+    const file = indexFileSchema.safeParse(raw)
+    if (!file.success) return null
+    try {
+      const plain = await this.options.device.decrypt(Buffer.from(file.data.protected, 'base64'))
+      const entries = z.array(vaultIndexEntrySchema).safeParse(JSON.parse(plain))
+      return entries.success ? entries.data : null
+    } catch (error) {
+      logger.warn('Vault index unreadable; it is rebuilt on the next unlock', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+      return null
+    }
+  }
+
+  /** Rewrites the index from the decrypted records; a no-op without device protection. */
+  private async writeIndex(): Promise<void> {
+    if (!this.deviceAvailable || !this.dek) return
+    try {
+      const entries = this.list().map(toIndexEntry)
+      const protectedValue = (await this.options.device.encrypt(JSON.stringify(entries))).toString(
+        'base64'
+      )
+      await this.persist(() =>
+        writeJsonFileAtomic(this.file(INDEX_FILE), {
+          format: 'notely-index',
+          version: 1,
+          protected: protectedValue
+        })
+      )
+      this.index = entries
+    } catch (error) {
+      logger.warn('Vault index could not be written', {
+        error: error instanceof Error ? error.message : String(error)
+      })
+    }
   }
 
   /** Decrypts one secret on demand. */

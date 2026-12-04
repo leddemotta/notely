@@ -22,6 +22,7 @@ import type { TaskService } from '@main/services/tasks/task-service'
 import type { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import type { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import type { MediaService } from '@main/services/media/media-service'
+import type { TranscriptionService } from '@main/services/speech/transcription-service'
 import type { VaultService } from '@main/services/vault/vault-service'
 import type { SearchService } from '@main/services/search/search-service'
 import type { UpdateService } from '@main/services/updates/update-service'
@@ -35,6 +36,7 @@ import { registerTaskHandlers } from './handlers/tasks'
 import { registerQuickNoteHandlers } from './handlers/quick-notes'
 import { registerBookmarkHandlers } from './handlers/bookmarks'
 import { registerMediaHandlers } from './handlers/media'
+import { registerSpeechHandlers } from './handlers/speech'
 import { registerVaultHandlers } from './handlers/vault'
 import packageJson from '../../../package.json'
 
@@ -55,6 +57,7 @@ export interface IpcDependencies {
   quickNotes: QuickNoteService
   bookmarks: BookmarkService
   media: MediaService
+  speech: TranscriptionService
   vault: VaultService
   search: SearchService
   updates: UpdateService
@@ -200,6 +203,7 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
   registerQuickNoteHandlers(register, { quickNotes: deps.quickNotes })
   registerBookmarkHandlers(register, { bookmarks: deps.bookmarks })
   registerMediaHandlers(register, { media: deps.media, getMainWindow: deps.getMainWindow })
+  registerSpeechHandlers(register, { speech: deps.speech })
   registerVaultHandlers(register, { vault: deps.vault, getMainWindow: deps.getMainWindow })
   register('search:global', (input) => deps.search.search(input))
   register('updates:get-state', () => deps.updates.current)

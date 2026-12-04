@@ -22,7 +22,9 @@ export function registerTaskHandlers(register: RegisterFn, services: { tasks: Ta
   register('tasks:update', (input) => guard(() => services.tasks.update(input)))
   register('tasks:toggle', ({ id }) => guard(() => services.tasks.toggle(id)))
   register('tasks:delete', ({ id }) => guard(() => services.tasks.delete(id)))
-  register('tasks:duplicate', ({ id }) => guard(() => services.tasks.duplicate(id)))
+  register('tasks:duplicate', ({ id, scheduledDate }) =>
+    guard(() => services.tasks.duplicate(id, scheduledDate))
+  )
   register('tasks:reorder', ({ date, orderedIds }) => services.tasks.reorder(date, orderedIds))
   register('tasks:move-pending', ({ from, to }) => ({
     count: services.tasks.movePending(from, to)

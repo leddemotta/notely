@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowRightIcon, CopyIcon, KeyRoundIcon, PlusIcon, ShieldIcon } from 'lucide-react'
+import {
+  ArrowRightIcon,
+  CopyIcon,
+  KeyRoundIcon,
+  LockOpenIcon,
+  PlusIcon,
+  ShieldIcon
+} from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project } from '@shared/schemas/projects'
 import { Badge } from '@/components/ui/badge'
@@ -8,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
-import { SecretField } from '@/components/shared/secret-field'
+import { LockedValue, SecretField } from '@/components/shared/secret-field'
 import { VaultLockedState } from '@/components/shared/vault-locked-state'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
@@ -42,9 +49,16 @@ export function ProjectCredentials({
 }: ProjectCredentialsProps): React.JSX.Element {
   const t = useT()
   const locked = useVaultStore((state) => state.locked)
+  const initialized = useVaultStore((state) => state.status.initialized)
+  const requestUnlock = useVaultStore((state) => state.requestUnlock)
   const [adding, setAdding] = useState<'api_key' | 'password' | null>(null)
+  const moduleName = t('detail.vaultModule')
 
-  if (locked) return <VaultLockedState moduleName={t('detail.vaultModule')} />
+  // Locked but listable (device-bound index): names show, access data waits for the unlock.
+  if (locked && (!initialized || apiKeys.indexAvailable === false)) {
+    return <VaultLockedState moduleName={moduleName} />
+  }
+  const whenUnlocked = (action: () => void) => () => (locked ? requestUnlock(moduleName) : action())
 
   const projectKeys = apiKeys.entries.filter((entry) => entry.projectId === projectId)
   const projectPasswords = passwords.entries.filter((entry) => entry.projectId === projectId)
@@ -60,12 +74,21 @@ export function ProjectCredentials({
 
   return (
     <div className="flex flex-col gap-5 px-6 py-5">
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="outline" onClick={() => setAdding('api_key')}>
+      <div className="flex items-center justify-end gap-2">
+        {locked && (
+          <>
+            <span className="text-muted-foreground mr-auto text-xs">{t('vault.lockedHint')}</span>
+            <Button size="sm" variant="outline" onClick={() => requestUnlock(moduleName)}>
+              <LockOpenIcon />
+              {t('vault.unlockVault')}
+            </Button>
+          </>
+        )}
+        <Button size="sm" variant="outline" onClick={whenUnlocked(() => setAdding('api_key'))}>
           <PlusIcon />
           {t('apiKeys.add')}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setAdding('password')}>
+        <Button size="sm" variant="outline" onClick={whenUnlocked(() => setAdding('password'))}>
           <PlusIcon />
           {t('passwords.add')}
         </Button>
@@ -121,7 +144,9 @@ export function ProjectCredentials({
                   key={entry.id}
                   name={entry.name}
                   meta={
-                    entry.loginIdentifier ? (
+                    locked ? (
+                      <LockedValue className="-ml-1.5 h-5" />
+                    ) : entry.loginIdentifier ? (
                       <span className="flex min-w-0 items-center gap-1">
                         <span className="truncate">{entry.loginIdentifier}</span>
                         <Tooltip>

@@ -187,6 +187,7 @@ const notelyApi = {
     enablePin: method('vault:pin-enable'),
     disablePin: methodNoInput('vault:pin-disable'),
     list: methodNoInput('vault:list'),
+    listIndex: methodNoInput('vault:list-index'),
     create: method('vault:create'),
     update: method('vault:update'),
     delete: method('vault:delete'),
@@ -216,7 +217,14 @@ const notelyApi = {
     scan: method('media:scan'),
     openFile: method('media:open-file'),
     revealFile: method('media:reveal-file'),
-    openSource: method('media:open-source')
+    openSource: method('media:open-source'),
+    renameFiles: method('media:rename-files')
+  },
+  speech: {
+    modelStatus: methodNoInput('speech:model-status'),
+    transcribe: method('speech:transcribe'),
+    onModelProgress: (listener: (payload: IpcEventPayload<'speech:model-progress'>) => void) =>
+      subscribe('speech:model-progress', listener)
   },
   categories: {
     list: methodNoInput('categories:list'),

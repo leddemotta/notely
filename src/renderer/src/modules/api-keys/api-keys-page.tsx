@@ -4,6 +4,7 @@ import {
   ExternalLinkIcon,
   KeyRoundIcon,
   LockIcon,
+  LockOpenIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -42,7 +43,7 @@ import {
 } from '@/components/ui/table'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageShell } from '@/components/shared/page-shell'
-import { SecretField } from '@/components/shared/secret-field'
+import { LockedValue, SecretField } from '@/components/shared/secret-field'
 import { VaultLockedState } from '@/components/shared/vault-locked-state'
 import { useLocale, useT } from '@/i18n'
 import { formatShortDate, todayIso } from '@/lib/format'
@@ -64,9 +65,15 @@ export function ApiKeysPage(): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
   const locked = useVaultStore((state) => state.locked)
+  const initialized = useVaultStore((state) => state.status.initialized)
   const lock = useVaultStore((state) => state.lock)
+  const requestUnlock = useVaultStore((state) => state.requestUnlock)
   const projects = useProjectsStore((state) => state.projects)
-  const { entries, loading, error, reload } = useVaultEntries('api_key')
+  const { entries, loading, error, reload, indexAvailable } = useVaultEntries('api_key')
+  const moduleName = t('apiKeys.moduleName')
+  // Locked but listable: names stay visible, secrets and descriptions wait for the unlock dialog.
+  const lockedPage = locked && (!initialized || indexAvailable === false)
+  const whenUnlocked = (action: () => void) => () => (locked ? requestUnlock(moduleName) : action())
   const [query, setQuery] = useState('')
   const [environment, setEnvironment] = useState('all')
   const [projectFilter, setProjectFilter] = useState('all')
@@ -123,7 +130,16 @@ export function ApiKeysPage(): React.JSX.Element {
               {t('vault.lockButton')}
             </Button>
           )}
-          <Button disabled={locked} onClick={() => setDialog({ open: true, entry: null })}>
+          {locked && !lockedPage && (
+            <Button variant="outline" onClick={() => requestUnlock(moduleName)}>
+              <LockOpenIcon />
+              {t('vault.unlockVault')}
+            </Button>
+          )}
+          <Button
+            disabled={lockedPage}
+            onClick={whenUnlocked(() => setDialog({ open: true, entry: null }))}
+          >
             <PlusIcon />
             {t('apiKeys.add')}
           </Button>
@@ -132,7 +148,7 @@ export function ApiKeysPage(): React.JSX.Element {
       toolbar={
         <>
           <VaultSectionTabs value="api-keys" />
-          {!locked && (
+          {!lockedPage && (
             <>
               <InputGroup className="h-8 w-64">
                 <InputGroupAddon>
@@ -181,8 +197,8 @@ export function ApiKeysPage(): React.JSX.Element {
         </>
       }
     >
-      {locked ? (
-        <VaultLockedState moduleName={t('apiKeys.moduleName')} />
+      {lockedPage ? (
+        <VaultLockedState moduleName={moduleName} />
       ) : error ? (
         <div className="p-6">
           <EmptyState
@@ -212,7 +228,7 @@ export function ApiKeysPage(): React.JSX.Element {
             }
             action={
               entries.length === 0 ? (
-                <Button onClick={() => setDialog({ open: true, entry: null })}>
+                <Button onClick={whenUnlocked(() => setDialog({ open: true, entry: null }))}>
                   <PlusIcon />
                   {t('apiKeys.add')}
                 </Button>
@@ -251,7 +267,9 @@ export function ApiKeysPage(): React.JSX.Element {
                         </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground max-w-72">
-                        {key.description ? (
+                        {locked ? (
+                          <LockedValue />
+                        ) : key.description ? (
                           <div
                             className="line-clamp-2 text-xs whitespace-normal"
                             title={key.description}
@@ -302,7 +320,9 @@ export function ApiKeysPage(): React.JSX.Element {
                             <MoreHorizontalIcon className="size-3.5" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-44">
-                            <DropdownMenuItem onClick={() => setDialog({ open: true, entry: key })}>
+                            <DropdownMenuItem
+                              onClick={whenUnlocked(() => setDialog({ open: true, entry: key }))}
+                            >
                               <PencilIcon />
                               {t('common.edit')}
                             </DropdownMenuItem>
@@ -315,7 +335,7 @@ export function ApiKeysPage(): React.JSX.Element {
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               variant="destructive"
-                              onClick={() => setPendingDelete(key)}
+                              onClick={whenUnlocked(() => setPendingDelete(key))}
                             >
                               <Trash2Icon />
                               {t('common.delete')}
@@ -329,7 +349,9 @@ export function ApiKeysPage(): React.JSX.Element {
               </TableBody>
             </Table>
           </div>
-          <p className="text-muted-foreground mt-3 text-xs">{t('vault.encryptedNote')}</p>
+          <p className="text-muted-foreground mt-3 text-xs">
+            {locked ? t('vault.lockedHint') : t('vault.encryptedNote')}
+          </p>
         </div>
       )}
       <ApiKeyDialog

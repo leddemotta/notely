@@ -6,7 +6,8 @@ import { logger } from '@main/utils/logger'
  * Applies navigation and permission restrictions to a window (see docs/SECURITY.md).
  * - No in-app navigation away from the renderer entry.
  * - No new windows: http(s)/mailto links open in the default browser, everything else is dropped.
- * - No <webview> tags, no device/media permissions.
+ * - No <webview> tags; the only device permission is the microphone (audio only), for the
+ *   offline voice transcription.
  */
 export function hardenWindow(window: BrowserWindow, allowedOrigins: string[]): void {
   const contents = window.webContents
@@ -36,12 +37,18 @@ export function hardenWindow(window: BrowserWindow, allowedOrigins: string[]): v
     logger.warn('Blocked webview attachment')
   })
 
-  contents.session.setPermissionRequestHandler((_webContents, permission, callback) => {
-    // Clipboard reads are the only permission the UI needs so far (paste handling).
+  contents.session.setPermissionRequestHandler((_webContents, permission, callback, details) => {
+    // Clipboard writes (paste handling) and the microphone (offline voice notes). Never the camera.
+    if (permission === 'media') {
+      const types = 'mediaTypes' in details ? (details.mediaTypes ?? []) : []
+      callback(types.length > 0 && types.every((type) => type === 'audio'))
+      return
+    }
     callback(permission === 'clipboard-sanitized-write')
   })
 
-  contents.session.setPermissionCheckHandler((_webContents, permission) => {
+  contents.session.setPermissionCheckHandler((_webContents, permission, _origin, details) => {
+    if (permission === 'media') return 'mediaType' in details && details.mediaType === 'audio'
     return permission === 'clipboard-sanitized-write'
   })
 

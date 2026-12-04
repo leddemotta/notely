@@ -12,6 +12,14 @@ interface VaultState {
   recoveryDialogOpen: boolean
   openRecoveryDialog: () => void
   closeRecoveryDialog: () => void
+  /**
+   * The unlock dialog, opened on demand when a locked list is clicked (reveal, copy, edit…).
+   * `unlockModuleName` is the already translated module shown in its description.
+   */
+  unlockDialogOpen: boolean
+  unlockModuleName: string | null
+  requestUnlock: (moduleName?: string) => void
+  closeUnlockDialog: () => void
   refresh: () => Promise<VaultStatus>
   apply: (status: VaultStatus) => void
   setup: (password: string) => Promise<void>
@@ -44,8 +52,20 @@ export const useVaultStore = create<VaultState>((set, get) => ({
   recoveryDialogOpen: false,
   openRecoveryDialog: () => set({ recoveryDialogOpen: true }),
   closeRecoveryDialog: () => set({ recoveryDialogOpen: false }),
+  unlockDialogOpen: false,
+  unlockModuleName: null,
+  requestUnlock: (moduleName) =>
+    set({ unlockDialogOpen: true, unlockModuleName: moduleName ?? null }),
+  closeUnlockDialog: () => set({ unlockDialogOpen: false }),
 
-  apply: (status) => set({ status, locked: status.locked, ready: true }),
+  // Unlocking (or erasing) the vault closes the unlock dialog wherever it was opened from.
+  apply: (status) =>
+    set((state) => ({
+      status,
+      locked: status.locked,
+      ready: true,
+      unlockDialogOpen: state.unlockDialogOpen && status.locked && status.initialized
+    })),
 
   refresh: async () => {
     const status = await notely.vault.status()

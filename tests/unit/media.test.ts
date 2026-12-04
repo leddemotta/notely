@@ -7,7 +7,13 @@ import { MediaRepository } from '@main/repositories/media-repository'
 import { ProjectRepository } from '@main/repositories/project-repository'
 import { MediaService, normalizePath } from '@main/services/media/media-service'
 import { MEDIA_SCAN_LIMITS } from '@shared/schemas/media'
-import { classifyMediaFile, fileExtension, hasThumbnail } from '@shared/utils/media'
+import {
+  buildSequentialNames,
+  classifyMediaFile,
+  fileExtension,
+  hasThumbnail,
+  isValidFileName
+} from '@shared/utils/media'
 
 describe('media classification', () => {
   it('extracts lower-case extensions', () => {
@@ -39,6 +45,47 @@ describe('media classification', () => {
     expect(hasThumbnail('a.heic')).toBe(false)
     expect(hasThumbnail('a.psd')).toBe(false)
     expect(hasThumbnail('a.mp4')).toBe(false)
+  })
+})
+
+describe('file names', () => {
+  it('accepts ordinary names and refuses what Windows refuses', () => {
+    expect(isValidFileName('Trip to Rio 01.jpg')).toBe(true)
+    expect(isValidFileName('ação-ñ.png')).toBe(true)
+    expect(isValidFileName('')).toBe(false)
+    expect(isValidFileName('.')).toBe(false)
+    expect(isValidFileName('..')).toBe(false)
+    expect(isValidFileName('a/b.png')).toBe(false)
+    expect(isValidFileName('a\\b.png')).toBe(false)
+    expect(isValidFileName('a:b.png')).toBe(false)
+    expect(isValidFileName('a|b.png')).toBe(false)
+    expect(isValidFileName('a?b.png')).toBe(false)
+    expect(isValidFileName('a\u0001b.png')).toBe(false)
+    expect(isValidFileName('CON')).toBe(false)
+    expect(isValidFileName('lpt1.txt')).toBe(false)
+    expect(isValidFileName('trailing.')).toBe(false)
+    expect(isValidFileName('trailing ')).toBe(false)
+    expect(isValidFileName('x'.repeat(256))).toBe(false)
+  })
+
+  it('builds sequential names that keep extensions and pad the numbers', () => {
+    const fileNames = ['a.JPG', 'b.png', 'c']
+    // Extensions are normalised to lower case, like everywhere else in the media tab.
+    expect(buildSequentialNames({ baseName: ' Trip ', fileNames })).toEqual([
+      'Trip-01.jpg',
+      'Trip-02.png',
+      'Trip-03'
+    ])
+    expect(buildSequentialNames({ baseName: 'Trip', fileNames, start: 99 })).toEqual([
+      'Trip-099.jpg',
+      'Trip-100.png',
+      'Trip-101'
+    ])
+    expect(
+      buildSequentialNames({ baseName: 'Trip', fileNames, position: 'prefix', separator: ' ' })
+    ).toEqual(['01 Trip.jpg', '02 Trip.png', '03 Trip'])
+    expect(buildSequentialNames({ baseName: 'Cover', fileNames: ['x.png'] })).toEqual(['Cover.png'])
+    expect(buildSequentialNames({ baseName: 'Cover', fileNames: [] })).toEqual([])
   })
 })
 
@@ -150,6 +197,52 @@ describe('MediaService', () => {
     expect(byName.get('photo.jpg')?.sizeBytes).toBe(1)
     const times = scan.files.map((file) => file.modifiedAt)
     expect(times).toEqual([...times].sort((a, b) => b - a))
+  })
+
+  it('renames files in place, refusing collisions and bad names, and follows single-file sources', async () => {
+    await write('shots/one.png')
+    await write('shots/two.png')
+    await write('shots/taken.png')
+    const single = await write('poster.jpg')
+    await service.addSources(projectId, 'folder', [join(root, 'shots')])
+    await service.addSources(projectId, 'file', [single])
+    const before = await service.scan(projectId)
+    const byName = (name: string) => {
+      const file = before.files.find((item) => item.name === name)
+      if (!file) throw new Error(`missing ${name}`)
+      return { sourceId: file.sourceId, relativePath: file.relativePath }
+    }
+
+    const result = await service.renameFiles([
+      { ref: byName('one.png'), newName: 'Trip-01.png' },
+      { ref: byName('two.png'), newName: 'taken.png' },
+      { ref: byName('taken.png'), newName: 'bad:name.png' },
+      { ref: byName('poster.jpg'), newName: 'Poster-final.jpg' },
+      { ref: { sourceId: byName('one.png').sourceId, relativePath: 'ghost.png' }, newName: 'g.png' }
+    ])
+    expect(result.renamed).toBe(2)
+    expect(result.failed.map((item) => item.reason).sort()).toEqual([
+      'INVALID_NAME',
+      'NOT_FOUND',
+      'TARGET_EXISTS'
+    ])
+
+    const after = await service.scan(projectId)
+    expect(after.files.map((file) => file.name).sort()).toEqual([
+      'Poster-final.jpg',
+      'Trip-01.png',
+      'taken.png',
+      'two.png'
+    ])
+    // The single-file source now points at the renamed file.
+    const sources = await service.listSources(projectId)
+    const fileSource = sources.find((source) => source.kind === 'file')
+    expect(fileSource?.path).toBe(normalizePath(join(root, 'Poster-final.jpg')))
+    expect(fileSource?.exists).toBe(true)
+
+    // Changing only the case of a name is allowed on a case-insensitive disk.
+    const renamedCase = await service.renameFiles([{ ref: byName('two.png'), newName: 'TWO.png' }])
+    expect(renamedCase.renamed).toBe(1)
   })
 
   it('lists only the top level when recursion is off and single files as their own source', async () => {

@@ -46,6 +46,7 @@ export function registerMediaHandlers(
     const file = await guard(() => services.media.resolveFile(ref))
     shell.showItemInFolder(file)
   })
+  register('media:rename-files', ({ items }) => guard(() => services.media.renameFiles(items)))
   register('media:open-source', async ({ id }) => {
     const source = await guard(() => services.media.getSource(id))
     if (!source.exists) throw new IpcHandlerError('NOT_FOUND', 'Media source path not found')

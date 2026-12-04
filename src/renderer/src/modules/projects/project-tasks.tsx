@@ -21,6 +21,7 @@ import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
 import { TaskActionItems } from '@/modules/daily-tasks/task-actions-menu'
 import { TaskEditDialog } from '@/modules/daily-tasks/task-edit-dialog'
+import { TaskViewDialog } from '@/modules/daily-tasks/task-view-dialog'
 import { useTasksStore } from '@/stores/tasks-store'
 
 const errorToast = (t: Translate) => (error: unknown) =>
@@ -40,6 +41,7 @@ export function ProjectTasks({ project, projects, tasks }: ProjectTasksProps): R
   const createTask = useTasksStore((state) => state.create)
   const [quickTitle, setQuickTitle] = useState('')
   const [editingTask, setEditingTask] = useState<Task | null>(null)
+  const [viewingTask, setViewingTask] = useState<Task | null>(null)
   const activeProjects = projects.filter((item) => item.status !== 'archived')
 
   return (
@@ -102,6 +104,7 @@ export function ProjectTasks({ project, projects, tasks }: ProjectTasksProps): R
                         key={task.id}
                         task={task}
                         projects={activeProjects}
+                        onView={() => setViewingTask(task)}
                         onOpenDialog={() => setEditingTask(task)}
                       />
                     ))}
@@ -113,6 +116,15 @@ export function ProjectTasks({ project, projects, tasks }: ProjectTasksProps): R
         )}
       </div>
       <TaskEditDialog task={editingTask} projects={projects} onClose={() => setEditingTask(null)} />
+      <TaskViewDialog
+        task={viewingTask}
+        projects={projects}
+        onClose={() => setViewingTask(null)}
+        onEdit={(task) => {
+          setViewingTask(null)
+          setEditingTask(task)
+        }}
+      />
     </div>
   )
 }
@@ -120,10 +132,12 @@ export function ProjectTasks({ project, projects, tasks }: ProjectTasksProps): R
 function ProjectTaskRow({
   task,
   projects,
+  onView,
   onOpenDialog
 }: {
   task: Task
   projects: Project[]
+  onView: () => void
   onOpenDialog: () => void
 }) {
   const t = useT()
@@ -138,8 +152,15 @@ function ProjectTaskRow({
     // "To do" has no meaningful day; quick moves count from today.
     day: todo ? todayIso() : task.scheduledDate,
     projects,
+    onView,
     onOpenDialog,
-    onDuplicate: () => void duplicate(task.id).catch(errorToast(t)),
+    onDuplicate: (target?: string) =>
+      void duplicate(task.id, target)
+        .then(() => {
+          if (target)
+            toast.success(t('tasks.duplicatedTo', { day: formatShortDate(target, locale) }))
+        })
+        .catch(errorToast(t)),
     onDelete: () =>
       void remove(task.id)
         .then(() => toast.success(t('tasks.deleted')))

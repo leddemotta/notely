@@ -4,6 +4,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   LockIcon,
+  LockOpenIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PlusIcon,
@@ -45,7 +46,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageShell } from '@/components/shared/page-shell'
-import { SecretField } from '@/components/shared/secret-field'
+import { LockedValue, SecretField } from '@/components/shared/secret-field'
 import { VaultLockedState } from '@/components/shared/vault-locked-state'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
@@ -61,9 +62,15 @@ import { VaultSectionTabs } from '@/modules/vault/vault-section-tabs'
 export function PasswordsPage(): React.JSX.Element {
   const t = useT()
   const locked = useVaultStore((state) => state.locked)
+  const initialized = useVaultStore((state) => state.status.initialized)
   const lock = useVaultStore((state) => state.lock)
+  const requestUnlock = useVaultStore((state) => state.requestUnlock)
   const projects = useProjectsStore((state) => state.projects)
-  const { entries, loading, error, reload } = useVaultEntries('password')
+  const { entries, loading, error, reload, indexAvailable } = useVaultEntries('password')
+  const moduleName = t('passwords.moduleName')
+  // Locked but listable: names stay visible, access data waits for the unlock dialog.
+  const lockedPage = locked && (!initialized || indexAvailable === false)
+  const whenUnlocked = (action: () => void) => () => (locked ? requestUnlock(moduleName) : action())
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [generatorOpen, setGeneratorOpen] = useState(false)
@@ -131,7 +138,16 @@ export function PasswordsPage(): React.JSX.Element {
               {t('vault.lockButton')}
             </Button>
           )}
-          <Button disabled={locked} onClick={() => setDialog({ open: true, entry: null })}>
+          {locked && !lockedPage && (
+            <Button variant="outline" onClick={() => requestUnlock(moduleName)}>
+              <LockOpenIcon />
+              {t('vault.unlockVault')}
+            </Button>
+          )}
+          <Button
+            disabled={lockedPage}
+            onClick={whenUnlocked(() => setDialog({ open: true, entry: null }))}
+          >
             <PlusIcon />
             {t('passwords.add')}
           </Button>
@@ -140,7 +156,7 @@ export function PasswordsPage(): React.JSX.Element {
       toolbar={
         <>
           <VaultSectionTabs value="passwords" />
-          {!locked && (
+          {!lockedPage && (
             <>
               <InputGroup className="h-8 w-64">
                 <InputGroupAddon>
@@ -173,8 +189,8 @@ export function PasswordsPage(): React.JSX.Element {
         </>
       }
     >
-      {locked ? (
-        <VaultLockedState moduleName={t('passwords.moduleName')} />
+      {lockedPage ? (
+        <VaultLockedState moduleName={moduleName} />
       ) : error ? (
         <div className="p-6">
           <EmptyState
@@ -202,7 +218,7 @@ export function PasswordsPage(): React.JSX.Element {
             description={entries.length === 0 ? t('passwords.emptyDescription') : undefined}
             action={
               entries.length === 0 ? (
-                <Button onClick={() => setDialog({ open: true, entry: null })}>
+                <Button onClick={whenUnlocked(() => setDialog({ open: true, entry: null }))}>
                   <PlusIcon />
                   {t('passwords.add')}
                 </Button>
@@ -237,7 +253,9 @@ export function PasswordsPage(): React.JSX.Element {
                       )}
                     </TableCell>
                     <TableCell className="text-muted-foreground max-w-72">
-                      {entry.notes ? (
+                      {locked ? (
+                        <LockedValue />
+                      ) : entry.notes ? (
                         <div className="line-clamp-2 text-xs whitespace-normal" title={entry.notes}>
                           {entry.notes}
                         </div>
@@ -246,7 +264,9 @@ export function PasswordsPage(): React.JSX.Element {
                       )}
                     </TableCell>
                     <TableCell className="max-w-64">
-                      {entry.loginIdentifier ? (
+                      {locked ? (
+                        <LockedValue />
+                      ) : entry.loginIdentifier ? (
                         <div className="flex items-center gap-1">
                           <span className="truncate select-text">{entry.loginIdentifier}</span>
                           <Badge variant="outline" className="text-[10px]">
@@ -301,7 +321,9 @@ export function PasswordsPage(): React.JSX.Element {
                           <MoreHorizontalIcon className="size-3.5" />
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-44">
-                          <DropdownMenuItem onClick={() => setDialog({ open: true, entry })}>
+                          <DropdownMenuItem
+                            onClick={whenUnlocked(() => setDialog({ open: true, entry }))}
+                          >
                             <PencilIcon />
                             {t('common.edit')}
                           </DropdownMenuItem>
@@ -314,7 +336,7 @@ export function PasswordsPage(): React.JSX.Element {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             variant="destructive"
-                            onClick={() => setPendingDelete(entry)}
+                            onClick={whenUnlocked(() => setPendingDelete(entry))}
                           >
                             <Trash2Icon />
                             {t('common.delete')}
@@ -327,7 +349,9 @@ export function PasswordsPage(): React.JSX.Element {
               </TableBody>
             </Table>
           </div>
-          <p className="text-muted-foreground mt-3 text-xs">{t('vault.encryptedNote')}</p>
+          <p className="text-muted-foreground mt-3 text-xs">
+            {locked ? t('vault.lockedHint') : t('vault.encryptedNote')}
+          </p>
         </div>
       )}
       <PasswordGeneratorDialog open={generatorOpen} onOpenChange={setGeneratorOpen} />

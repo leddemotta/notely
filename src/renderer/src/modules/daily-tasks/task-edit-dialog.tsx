@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { Project } from '@shared/schemas/projects'
 import type { Task, TaskPriority } from '@shared/schemas/tasks'
@@ -21,7 +21,9 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { useT } from '@/i18n'
+import { appendTranscript } from '@/lib/audio'
 import { PRIORITY_KEYS } from '@/lib/task-priority'
 import { useTasksStore } from '@/stores/tasks-store'
 
@@ -60,6 +62,14 @@ function TaskEditForm({
   const [priority, setPriority] = useState(task.priority ?? 'none')
   const [date, setDate] = useState(task.scheduledDate)
   const [saving, setSaving] = useState(false)
+  const voiceRef = useRef<VoiceRecorderHandle | null>(null)
+  // Mirror of `description` that dictation updates synchronously, so saving right after a
+  // recording stops reads the final text without waiting for a render.
+  const descriptionRef = useRef(description)
+  const changeDescription = (next: string) => {
+    descriptionRef.current = next
+    setDescription(next)
+  }
 
   const projectItems = useMemo(
     () =>
@@ -81,11 +91,14 @@ function TaskEditForm({
     if (title.trim().length === 0) return
     setSaving(true)
     try {
+      // A recording still running is finished first; its text is appended live by the recorder.
+      if (voiceRef.current?.isActive()) await voiceRef.current.stop()
+      const finalDescription = descriptionRef.current
       await update({
         id: task.id,
         patch: {
           title,
-          description: description || null,
+          description: finalDescription || null,
           projectId: projectId === 'none' ? null : projectId,
           priority: priority === 'none' ? null : (priority as TaskPriority),
           scheduledDate: date
@@ -117,12 +130,21 @@ function TaskEditForm({
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor="task-description">{t('tasks.descriptionLabel')}</FieldLabel>
+          <div className="flex items-center justify-between">
+            <FieldLabel htmlFor="task-description">{t('tasks.descriptionLabel')}</FieldLabel>
+            <VoiceRecorder
+              compact
+              recorderRef={voiceRef}
+              onAppendTranscript={(text) =>
+                changeDescription(appendTranscript(descriptionRef.current, text))
+              }
+            />
+          </div>
           <Textarea
             id="task-description"
             rows={3}
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
+            onChange={(event) => changeDescription(event.target.value)}
           />
         </Field>
         <div className="grid grid-cols-2 gap-4">
