@@ -15,7 +15,7 @@ Notely is a personal workspace for people who run several projects at once and w
 
 | Module      | Purpose                                                                                                 |
 | ----------- | ------------------------------------------------------------------------------------------------------- |
-| Daily Tasks | Day-by-day checklist with optional project links, priorities, progress and history. Default start page. |
+| Daily Tasks | Day-by-day kanban board (To do backlog of every project, Doing, Done) with project logos, priorities, progress and history. Default start page. |
 | Projects    | Container for notes, tasks, bookmarks and linked credentials. Status, favourites, logo, links.          |
 | Notes       | Markdown notes per project, folders, visual/source/split editor, versions, import/export.               |
 | Bookmarks   | Links with automatic metadata and favicons, categories, project links.                                  |

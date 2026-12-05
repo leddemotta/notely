@@ -4,6 +4,22 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-05 — Daily Tasks kanban board
+
+### Added
+
+- **Daily Tasks board**: the start page is now a three-column kanban (`modules/daily-tasks/kanban-board.tsx`, `task-card.tsx`). **To do** lists the "To do" backlog of every project (archived projects excluded), **Doing** the tasks of the day (new tasks still land here) and **Done** the completed ones. Drag a card to another column to change its status (a backlog task dropped on Doing or Done is scheduled on the day shown), or use the statuses listed right in the card menu; dragging inside Doing or Done reorders the day in manual order. The status change is applied at once in the store and then saved. "Add to To do" at the foot of the first column creates a backlog task in the filtered project, or in the new-task project.
+- **Task cards**: project logo on the left (or a square in the project colour with its initial), title, description, project name, priority and source-note link. A click opens the task, the eye and the pencil (on hover) view and edit it, a double-click renames it in place, and ⋯ or right-click opens the actions. Done cards are faded and struck through; the checkboxes are gone.
+- **Priority filter** next to the project filter (all, high, medium, low, no priority).
+- `tasks:list` accepts `status: 'todo'` for the backlog of every project, and `tasks:create` accepts `status: 'todo'` to create straight into it (General when no project is given).
+
+### Changed
+
+- **Daily Tasks header**: a progress ring with done/total, the day with its full date and a "done · doing" summary; on the right, in this order, ⋯ **Day actions** (Move pending to next day, Apply priority order, Clear completed, with counts), History, Quick notes (showing how many notes there are while the panel is hidden) and the previous / Today / next day switcher.
+- The task adder comes first, with icon-only dictation and priority buttons (the flag takes the priority colour); the filter row (search, project, priority, sort) sits below it. The All / Pending / Completed tabs are replaced by the columns, and "Apply priority order" moved from the sort menu to Day actions.
+- The quick notes panel opens narrower (28 %) so the board keeps most of the width; it can still be resized.
+- `PageShell` accepts `leading` (before the title) and `titleAddon` (muted text after it).
+
 ## [1.9.0] — 2026-12-04 — Voice transcription, lists while locked, media selection and bulk rename
 
 ### Added

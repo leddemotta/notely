@@ -13,7 +13,9 @@ import type { Project } from '@shared/schemas/projects'
 import type { Task, TaskPriority, TaskStatus } from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
 import {
+  ContextMenuGroup,
   ContextMenuItem,
+  ContextMenuLabel,
   ContextMenuRadioGroup,
   ContextMenuRadioItem,
   ContextMenuSeparator,
@@ -22,7 +24,9 @@ import {
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
 import {
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -33,12 +37,19 @@ import {
 import type { Translate } from '@/i18n'
 import { shiftDay, todayIso } from '@/lib/format'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
-import { TASK_STATUS_KEYS, TASK_STATUS_OPTIONS } from '@/lib/task-status'
+import {
+  BOARD_STATUS_DOTS,
+  BOARD_STATUS_ORDER,
+  TASK_STATUS_KEYS,
+  TASK_STATUS_OPTIONS
+} from '@/lib/task-status'
 import { cn } from '@/lib/utils'
 
 /** The menu primitives the actions are rendered with: the right-click menu or the ⋯ dropdown. */
 const PARTS = {
   context: {
+    Group: ContextMenuGroup,
+    Label: ContextMenuLabel,
     Item: ContextMenuItem,
     RadioGroup: ContextMenuRadioGroup,
     RadioItem: ContextMenuRadioItem,
@@ -48,6 +59,8 @@ const PARTS = {
     SubTrigger: ContextMenuSubTrigger
   },
   dropdown: {
+    Group: DropdownMenuGroup,
+    Label: DropdownMenuLabel,
     Item: DropdownMenuItem,
     RadioGroup: DropdownMenuRadioGroup,
     RadioItem: DropdownMenuRadioItem,
@@ -73,6 +86,11 @@ export interface TaskActionsProps {
   onSetPriority: (priority: TaskPriority | null) => void
   onSetProject: (projectId: string | null) => void
   onSetStatus: (status: TaskStatus) => void
+  /**
+   * `inline` lists the statuses in board order right in the menu (the Daily Tasks board);
+   * `submenu` (default) keeps them under a Status submenu.
+   */
+  statusLayout?: 'submenu' | 'inline'
 }
 
 /** Task actions shared by the row's right-click menu and its ⋯ button (one list, two menus). */
@@ -89,10 +107,27 @@ export function TaskActionItems({
   onMove,
   onSetPriority,
   onSetProject,
-  onSetStatus
+  onSetStatus,
+  statusLayout = 'submenu'
 }: TaskActionsProps & { kind: keyof typeof PARTS }): React.JSX.Element {
   const M = PARTS[kind]
   const [customDate, setCustomDate] = useState(day)
+  const statusItem = (option: TaskStatus, dot?: string) => (
+    <M.RadioItem
+      key={option}
+      value={option}
+      closeOnClick
+      // "To do" only shows inside a project, so a task without one cannot go there.
+      disabled={option === 'todo' && !task.projectId}
+      title={option === 'todo' && !task.projectId ? t('tasks.todoNeedsProject') : undefined}
+    >
+      {dot && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', dot)} />}
+      {t(TASK_STATUS_KEYS[option])}
+    </M.RadioItem>
+  )
+  const changeStatus = (value: unknown) => {
+    if (value !== task.status) onSetStatus(value as TaskStatus)
+  }
   return (
     <>
       <M.Item onClick={onView}>
@@ -103,35 +138,30 @@ export function TaskActionItems({
         <PencilIcon />
         {t('common.edit')}
       </M.Item>
-      <M.Sub>
-        <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
-          <ListTodoIcon />
-          {t('tasks.status')}
-        </M.SubTrigger>
-        <M.SubContent className="w-48">
-          <M.RadioGroup
-            value={task.status}
-            onValueChange={(value) => {
-              if (value !== task.status) onSetStatus(value as TaskStatus)
-            }}
-          >
-            {TASK_STATUS_OPTIONS.map((option) => (
-              <M.RadioItem
-                key={option}
-                value={option}
-                closeOnClick
-                // "To do" only shows inside a project, so a task without one cannot go there.
-                disabled={option === 'todo' && !task.projectId}
-                title={
-                  option === 'todo' && !task.projectId ? t('tasks.todoNeedsProject') : undefined
-                }
-              >
-                {t(TASK_STATUS_KEYS[option])}
-              </M.RadioItem>
-            ))}
-          </M.RadioGroup>
-        </M.SubContent>
-      </M.Sub>
+      {statusLayout === 'inline' ? (
+        <>
+          <M.Separator />
+          <M.Group>
+            <M.Label>{t('tasks.status')}</M.Label>
+            <M.RadioGroup value={task.status} onValueChange={changeStatus}>
+              {BOARD_STATUS_ORDER.map((option) => statusItem(option, BOARD_STATUS_DOTS[option]))}
+            </M.RadioGroup>
+          </M.Group>
+          <M.Separator />
+        </>
+      ) : (
+        <M.Sub>
+          <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+            <ListTodoIcon />
+            {t('tasks.status')}
+          </M.SubTrigger>
+          <M.SubContent className="w-48">
+            <M.RadioGroup value={task.status} onValueChange={changeStatus}>
+              {TASK_STATUS_OPTIONS.map((option) => statusItem(option))}
+            </M.RadioGroup>
+          </M.SubContent>
+        </M.Sub>
+      )}
       <M.Sub>
         <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
           <FlagIcon />

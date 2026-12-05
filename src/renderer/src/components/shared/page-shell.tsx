@@ -3,6 +3,10 @@ import { cn } from '@/lib/utils'
 interface PageShellProps {
   title: string
   description?: string
+  /** Shown before the title block (e.g. a progress ring). */
+  leading?: React.ReactNode
+  /** Muted text right after the title, on the same line (e.g. the full date). */
+  titleAddon?: React.ReactNode
   actions?: React.ReactNode
   /** Optional toolbar rendered below the header (filters, search, view switches). */
   toolbar?: React.ReactNode
@@ -17,6 +21,8 @@ interface PageShellProps {
 export function PageShell({
   title,
   description,
+  leading,
+  titleAddon,
   actions,
   toolbar,
   children,
@@ -34,16 +40,24 @@ export function PageShell({
         )}
       >
         <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1
-              className={cn(
-                'font-heading truncate font-semibold tracking-tight',
-                compact ? 'text-base' : 'text-xl'
-              )}
-            >
-              {title}
-            </h1>
-            {description && <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>}
+          <div className="flex min-w-0 items-center gap-3.5">
+            {leading}
+            <div className="min-w-0">
+              <h1
+                className={cn(
+                  'font-heading truncate font-semibold tracking-tight',
+                  compact ? 'text-base' : 'text-xl'
+                )}
+              >
+                {title}
+                {titleAddon && (
+                  <span className="text-muted-foreground ml-2 font-sans text-sm font-normal tracking-normal">
+                    {titleAddon}
+                  </span>
+                )}
+              </h1>
+              {description && <p className="text-muted-foreground mt-0.5 text-sm">{description}</p>}
+            </div>
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
         </div>

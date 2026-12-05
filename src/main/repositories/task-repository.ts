@@ -42,6 +42,17 @@ export class TaskRepository {
       .all()
   }
 
+  /** Every "To do" backlog task, oldest first, whatever its project or day. */
+  listBacklog(limit: number): TaskRow[] {
+    return this.db
+      .select()
+      .from(tasks)
+      .where(eq(tasks.status, 'todo'))
+      .orderBy(asc(tasks.createdAt))
+      .limit(limit)
+      .all()
+  }
+
   listByProject(projectId: string, limit: number): TaskRow[] {
     return this.db
       .select()

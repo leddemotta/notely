@@ -45,6 +45,25 @@ async function openApiKeys(): Promise<void> {
   await page.getByRole('tab', { name: 'API Keys' }).click()
 }
 
+/** A task card on the Daily Tasks board. */
+const card = (text: string) => page.locator('[data-slot="task-card"]').filter({ hasText: text })
+
+/** A column of the Daily Tasks board: To do (`todo`), Doing (`pending`) or Done (`completed`). */
+const column = (status: 'todo' | 'pending' | 'completed') =>
+  page.locator(`[data-slot="board-column"][data-status="${status}"]`)
+
+/** Changes a card's status from its ⋯ menu. */
+async function setCardStatus(text: string, status: 'To do' | 'Doing' | 'Done'): Promise<void> {
+  await card(text).first().getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitemradio', { name: status, exact: true }).click()
+}
+
+/** Deletes a card from its ⋯ menu. */
+async function deleteCard(text: string): Promise<void> {
+  await card(text).first().getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+}
+
 test.beforeAll(async () => {
   userData = await fs.mkdtemp(join(tmpdir(), 'notely-e2e-'))
   await launch()
@@ -169,60 +188,74 @@ test('adds a daily task that survives a restart and can be completed', async () 
   const input = page.getByPlaceholder(/Add a task/)
   await input.fill('Persisted task')
   await input.press('Enter')
-  await expect(page.getByText('Persisted task')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Mark as completed' }).first().click()
+  // New tasks start in Doing.
+  await expect(column('pending').getByText('Persisted task')).toBeVisible()
+  await setCardStatus('Persisted task', 'Done')
+  await expect(column('completed').getByText('Persisted task')).toBeVisible()
   await expect(page.getByText(/1 of 1 done/)).toBeVisible()
 
   await app.close()
   await launch()
-  await expect(page.getByText('Persisted task')).toBeVisible()
+  await expect(column('completed').getByText('Persisted task')).toBeVisible()
   await expect(page.getByText(/1 of 1 done/)).toBeVisible()
 })
 
-test('moves a checked task into the Completed section below the pending ones', async () => {
+test('moves tasks between the board columns by menu and by drag and drop', async () => {
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   const input = page.getByPlaceholder(/Add a task/)
-  await input.fill('Section first')
+  await input.fill('Board first')
   await input.press('Enter')
-  await input.fill('Section second')
+  await input.fill('Board second')
   await input.press('Enter')
-  const completedList = page.locator('#completed-tasks-list')
-  const first = page.getByRole('listitem').filter({ hasText: 'Section first' })
-  await first.getByRole('checkbox').click()
-  await expect(completedList.getByText('Section first')).toBeVisible()
-  await expect(completedList.getByText('Section second')).toHaveCount(0)
+  await expect(column('pending').getByText('Board second')).toBeVisible()
 
-  // The section collapses and expands; unchecking moves the task back up.
-  const toggle = page.getByRole('button', { name: /Completed/ })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await toggle.click()
-  await expect(completedList).toHaveCount(0)
-  await toggle.click()
-  await completedList
-    .getByRole('listitem')
-    .filter({ hasText: 'Section first' })
-    .getByRole('checkbox')
-    .click()
-  await expect(completedList.getByText('Section first')).toHaveCount(0)
-  await expect(page.getByRole('listitem').filter({ hasText: 'Section first' })).toBeVisible()
-  for (const name of ['Section first', 'Section second']) {
-    const row = page.getByRole('listitem').filter({ hasText: name })
-    await row.hover()
-    await row.getByRole('button', { name: 'Delete' }).click()
-    await expect(row).toHaveCount(0)
+  // Done from the menu: the card is faded and struck through in the Done column.
+  await setCardStatus('Board first', 'Done')
+  await expect(column('completed').getByText('Board first')).toBeVisible()
+  await expect(column('pending').getByText('Board first')).toHaveCount(0)
+  await expect(column('completed').getByText('Board first')).toHaveCSS(
+    'text-decoration-line',
+    'line-through'
+  )
+
+  // Dragging a card onto another column changes its status.
+  const source = await card('Board second').boundingBox()
+  const target = await column('completed').boundingBox()
+  if (!source || !target) throw new Error('board not laid out')
+  await page.mouse.move(source.x + 40, source.y + source.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(source.x + 60, source.y + source.height / 2 + 10, { steps: 5 })
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 15 })
+  await page.mouse.up()
+  await expect(column('completed').getByText('Board second')).toBeVisible()
+
+  // Back to Doing, then the cards are deleted from their menus.
+  await setCardStatus('Board first', 'Doing')
+  await expect(column('pending').getByText('Board first')).toBeVisible()
+  for (const name of ['Board first', 'Board second']) {
+    await deleteCard(name)
+    await expect(card(name)).toHaveCount(0)
   }
 })
 
-test('deletes a daily task with the row delete button', async () => {
+test('opens, edits and deletes a daily task from its card', async () => {
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   const input = page.getByPlaceholder(/Add a task/)
   await input.fill('Task to delete')
   await input.press('Enter')
-  const row = page.getByRole('listitem').filter({ hasText: 'Task to delete' })
-  await expect(row).toBeVisible()
-  await row.hover()
-  await row.getByRole('button', { name: 'Delete' }).click()
-  await expect(row).toHaveCount(0)
+  const item = card('Task to delete')
+  await expect(item).toBeVisible()
+  // A click on the card opens the task; the pencil opens the edit dialog.
+  await item.getByText('Task to delete').click()
+  // The view dialog is titled with the task itself.
+  await expect(page.getByRole('dialog', { name: 'Task to delete' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await item.hover()
+  await item.getByRole('button', { name: 'Edit task' }).click()
+  await expect(page.getByRole('dialog', { name: 'Edit task' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await deleteCard('Task to delete')
+  await expect(item).toHaveCount(0)
   // Earlier tests may still show their own "Task deleted" toasts.
   await expect(page.getByText('Task deleted').last()).toBeVisible()
 })
@@ -237,12 +270,8 @@ test('carries an unfinished task from a past day over to today', async () => {
   // A completed task stays on its day, so that day is still listed under "Past days".
   await input.fill('Done yesterday')
   await input.press('Enter')
-  await page
-    .getByRole('listitem')
-    .filter({ hasText: 'Done yesterday' })
-    .getByRole('checkbox', { name: 'Mark as completed' })
-    .click()
-  await expect(page.getByText('Done yesterday')).toBeVisible()
+  await setCardStatus('Done yesterday', 'Done')
+  await expect(column('completed').getByText('Done yesterday')).toBeVisible()
 
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByText('Unfinished yesterday')).toBeVisible()
@@ -512,13 +541,15 @@ test('creates a project with a custom color shown on its tasks', async () => {
   const input = page.getByPlaceholder(/Add a task/)
   await input.fill('Colored task')
   await input.press('Enter')
-  const row = page.getByRole('listitem').filter({ hasText: 'Colored task' })
+  const row = card('Colored task')
   await row.getByRole('button', { name: 'Task actions' }).click()
   await page.getByRole('menuitem', { name: 'Project' }).click()
   await page.getByRole('menuitemradio', { name: 'Custom Color Project' }).click()
-  const tag = row.getByText('Custom Color Project')
-  await expect(tag).toBeVisible()
-  await expect(tag).toHaveCSS('background-color', 'rgb(18, 171, 52)')
+  await expect(row.getByText('Custom Color Project')).toBeVisible()
+  // Without a logo the card shows a square in the project colour with its initial.
+  const mark = row.locator('[data-slot="project-mark"]')
+  await expect(mark).toHaveText('C')
+  await expect(mark).toHaveCSS('background-color', 'rgb(18, 171, 52)')
 })
 
 test('switches the sidebar favorites between the list and the grid', async () => {
@@ -542,7 +573,7 @@ test('switches the sidebar favorites between the list and the grid', async () =>
   await expect(favorite).toContainText('No open tasks · 0 notes')
 })
 
-test('moves a project task to "To do", out of Daily Tasks, and back to "Doing"', async () => {
+test('moves a project task to "To do", into the board backlog, and back to "Doing"', async () => {
   await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
   await page.getByRole('button', { name: 'New project' }).first().click()
   await page.getByLabel('Name').fill('Backlog Project')
@@ -561,9 +592,11 @@ test('moves a project task to "To do", out of Daily Tasks, and back to "Doing"',
   const todoSection = page.getByRole('region', { name: /To do/ })
   await expect(todoSection.getByText('Someday task')).toBeVisible()
 
+  // On Daily Tasks the backlog of every project is the To do column.
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
-  await expect(page.getByText('Someday task')).toHaveCount(0)
+  await expect(column('todo').getByText('Someday task')).toBeVisible()
+  await expect(column('pending').getByText('Someday task')).toHaveCount(0)
 
   await page.goBack()
   await expect(page.getByRole('tab', { name: /Tasks/ })).toHaveAttribute('aria-selected', 'true')
@@ -572,7 +605,15 @@ test('moves a project task to "To do", out of Daily Tasks, and back to "Doing"',
   await page.getByRole('menuitemradio', { name: 'Doing' }).click()
   await expect(page.getByRole('region', { name: /Doing/ }).getByText('Someday task')).toBeVisible()
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
-  await expect(page.getByRole('listitem').filter({ hasText: 'Someday task' })).toHaveCount(1)
+  await expect(column('pending').getByText('Someday task')).toBeVisible()
+  await expect(column('todo').getByText('Someday task')).toHaveCount(0)
+
+  // "Add to To do" creates a backlog task straight from the board.
+  await column('todo').getByRole('button', { name: 'Add to To do' }).click()
+  const addTodo = column('todo').getByRole('textbox', { name: 'Add to To do' })
+  await addTodo.fill('Board backlog idea')
+  await addTodo.press('Enter')
+  await expect(column('todo').getByText('Board backlog idea')).toBeVisible()
 })
 
 test('erases a vault whose master password is forgotten and starts over', async () => {

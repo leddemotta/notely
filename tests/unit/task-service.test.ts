@@ -256,6 +256,45 @@ describe('task service', () => {
     expect(tasks.list({ date: TODAY, limit: 100 }).at(-1)?.id).toBe(back.id)
   })
 
+  it('lists the "to do" backlog of every project for the Daily Tasks board', async () => {
+    const alpha = await projects.create({ name: 'Alpha' })
+    const beta = await projects.create({ name: 'Beta' })
+    const first = tasks.create({
+      title: 'First idea',
+      projectId: alpha.id,
+      scheduledDate: '2026-11-20',
+      status: 'todo'
+    })
+    expect(first.status).toBe('todo')
+    const moved = tasks.create({ title: 'Second idea', projectId: beta.id, scheduledDate: TODAY })
+    tasks.update({ id: moved.id, patch: { status: 'todo' } })
+    tasks.create({ title: 'Doing today', projectId: alpha.id, scheduledDate: TODAY })
+
+    // Oldest first, whatever the project or the day; the day list still leaves them out.
+    expect(tasks.list({ status: 'todo', limit: 100 }).map((task) => task.title)).toEqual([
+      'First idea',
+      'Second idea'
+    ])
+    expect(tasks.list({ date: TODAY, limit: 100 }).map((task) => task.title)).toEqual([
+      'Doing today'
+    ])
+    // Pulling one onto a day makes it "Doing" there.
+    tasks.update({ id: first.id, patch: { status: 'pending', scheduledDate: TODAY } })
+    expect(tasks.list({ status: 'todo', limit: 100 })).toHaveLength(1)
+    expect(tasks.list({ date: TODAY, limit: 100 }).at(-1)?.id).toBe(first.id)
+  })
+
+  it('creates a "to do" task only when it can have a project', async () => {
+    // Without the General project there is nowhere to keep a backlog task.
+    expect(() => tasks.create({ title: 'Nowhere', scheduledDate: TODAY, status: 'todo' })).toThrow(
+      /project/
+    )
+    const general = await projects.ensureGeneral('General')
+    const todo = tasks.create({ title: 'Someday', scheduledDate: TODAY, status: 'todo' })
+    expect(todo.projectId).toBe(general.id)
+    expect(todo.status).toBe('todo')
+  })
+
   it('never leaves a "to do" task without a project', async () => {
     const loose = tasks.create({ title: 'Loose', scheduledDate: TODAY })
     expect(() => tasks.update({ id: loose.id, patch: { status: 'todo' } })).toThrow(/project/)

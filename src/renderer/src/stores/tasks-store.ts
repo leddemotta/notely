@@ -17,6 +17,8 @@ interface TasksState {
   summary: TaskSummary
   days: { past: string[]; upcoming: string[] }
   projectTasks: Record<string, Task[]>
+  /** "To do" tasks of every project: the first column of the Daily Tasks board. */
+  backlog: Task[]
 
   setDay: (day: string) => Promise<void>
   load: () => Promise<void>
@@ -25,6 +27,7 @@ interface TasksState {
   carryOver: () => Promise<void>
   loadDays: () => Promise<void>
   loadProject: (projectId: string) => Promise<void>
+  loadBacklog: () => Promise<void>
   create: (input: CreateTaskInput) => Promise<Task>
   update: (input: UpdateTaskInput) => Promise<Task>
   toggle: (id: string) => Promise<void>
@@ -34,8 +37,11 @@ interface TasksState {
   reorder: (orderedIds: string[]) => Promise<void>
   /** Moves a task to another day; a "To do" task scheduled on a day becomes "Doing". */
   moveToDay: (id: string, day: string) => Promise<void>
-  /** "Doing" from "To do" lands on today; "To do" hides the task from Daily Tasks. */
-  setStatus: (id: string, status: TaskStatus) => Promise<Task>
+  /**
+   * Changes the status right away (the board moves the card) and saves it. A task leaving "To do"
+   * lands on `day` (today by default); "To do" takes it off the day into the backlog.
+   */
+  setStatus: (id: string, status: TaskStatus, day?: string) => Promise<Task>
   movePending: (to: string) => Promise<number>
   clearCompleted: () => Promise<number>
 }
@@ -52,9 +58,10 @@ export const useTasksStore = create<TasksState>((set, get) => {
     }
   }
 
-  /** Finds a task in the loaded day or in any loaded project list. */
+  /** Finds a task in the loaded day, the backlog or any loaded project list. */
   const findTask = (id: string): Task | undefined =>
     get().tasks.find((task) => task.id === id) ??
+    get().backlog.find((task) => task.id === id) ??
     Object.values(get().projectTasks)
       .flat()
       .find((task) => task.id === id)
@@ -64,6 +71,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
     await Promise.all([
       get().load(),
       get().loadSummary(),
+      get().loadBacklog(),
       ...Object.keys(get().projectTasks)
         .filter((id) => projectIds.length === 0 || projectIds.includes(id))
         .map((id) => get().loadProject(id))
@@ -78,6 +86,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
     summary: { pendingToday: 0, completedToday: 0, overdue: 0, openByProject: {} },
     days: { past: [], upcoming: [] },
     projectTasks: {},
+    backlog: [],
 
     setDay: async (day) => {
       set({ day })
@@ -120,6 +129,14 @@ export const useTasksStore = create<TasksState>((set, get) => {
         set((state) => ({ projectTasks: { ...state.projectTasks, [projectId]: tasks } }))
       } catch {
         // ignore
+      }
+    },
+
+    loadBacklog: async () => {
+      try {
+        set({ backlog: await notely.tasks.list({ status: 'todo' }) })
+      } catch {
+        // keep the previous backlog
       }
     },
 
@@ -185,13 +202,38 @@ export const useTasksStore = create<TasksState>((set, get) => {
       void get().loadDays()
     },
 
-    setStatus: async (id, status) => {
+    setStatus: async (id, status, day) => {
       const current = findTask(id)
-      const scheduledDate = current?.status === 'todo' && status !== 'todo' ? todayIso() : undefined
-      const task = await notely.tasks.update({ id, patch: { status, scheduledDate } })
-      await refreshAll([current?.projectId, task.projectId])
-      void get().loadDays()
-      return task
+      const scheduledDate =
+        current?.status === 'todo' && status !== 'todo' ? (day ?? todayIso()) : undefined
+      if (current) {
+        // Optimistic: the card changes column at once; the refresh below reconciles the order.
+        const moved: Task = {
+          ...current,
+          status,
+          scheduledDate: scheduledDate ?? current.scheduledDate,
+          sortOrder: scheduledDate ? Number.MAX_SAFE_INTEGER : current.sortOrder
+        }
+        set((state) => ({
+          tasks: [
+            ...state.tasks.filter((task) => task.id !== id),
+            ...(status !== 'todo' && moved.scheduledDate === state.day ? [moved] : [])
+          ].sort((a, b) => a.sortOrder - b.sortOrder),
+          backlog: [
+            ...state.backlog.filter((task) => task.id !== id),
+            ...(status === 'todo' ? [moved] : [])
+          ].sort((a, b) => a.createdAt - b.createdAt)
+        }))
+      }
+      try {
+        const task = await notely.tasks.update({ id, patch: { status, scheduledDate } })
+        await refreshAll([current?.projectId, task.projectId])
+        void get().loadDays()
+        return task
+      } catch (error) {
+        await refreshAll()
+        throw error
+      }
     },
 
     movePending: async (to) => {

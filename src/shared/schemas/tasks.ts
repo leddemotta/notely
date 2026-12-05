@@ -43,7 +43,9 @@ export const createTaskInputSchema = z.object({
   projectId: idSchema.nullable().default(null),
   noteId: idSchema.nullable().default(null),
   priority: taskPrioritySchema.nullable().default(null),
-  scheduledDate: isoDaySchema
+  scheduledDate: isoDaySchema,
+  /** New tasks are "Doing" unless created straight into the "To do" backlog. */
+  status: z.enum(['pending', 'todo']).default('pending')
 })
 export type CreateTaskInput = z.input<typeof createTaskInputSchema>
 
@@ -72,6 +74,8 @@ export const taskListQuerySchema = z.object({
   date: isoDaySchema.optional(),
   /** Tasks linked to this project (any day). */
   projectId: idSchema.optional(),
+  /** Every "To do" (backlog) task of every project, for the Daily Tasks board. */
+  status: z.literal('todo').optional(),
   limit: z.number().int().min(1).max(2000).default(500)
 })
 

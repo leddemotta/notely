@@ -102,6 +102,14 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 10 — Daily Tasks board ✅ (2026-12-05)
+
+- [x] Daily Tasks as a three-column board: To do (the "To do" backlog of every project), Doing (the day's tasks, where new tasks land) and Done; cards move between columns by drag and drop or from their menu, and reorder inside Doing and Done in manual order.
+- [x] Cards with the project logo (or a square in the project colour with its initial) on the left, title, description, project and priority; view (click or eye), edit (pencil), rename (double-click) and the ⋯ / right-click menu with the statuses inline; Done cards faded and struck through, no checkboxes.
+- [x] New header: progress ring, day and summary; ⋯ "Day actions" (move pending to the next day, apply priority order, clear completed), History, Quick notes (with a count while hidden) and the day switcher.
+- [x] Task adder with icon buttons for dictation and priority, then the filter row (search, project, new priority filter, sort); "Add to To do" at the foot of the To do column.
+- [x] `tasks:list` accepts `status: 'todo'` (backlog of every project) and `tasks:create` accepts `status: 'todo'`; unit tests, rewritten e2e tests (menu, drag and drop, view/edit, backlog column), English and Portuguese.
+
 ## Phase 9 — Voice, locked lists, media tools ✅ (2026-12-04)
 
 - [x] Offline voice-to-text with `@huggingface/transformers` + `onnx-community/whisper-base` in the main process (one-time model download into `<userData>/models/whisper`, progress events, audio processed in memory only), `VoiceRecorder` component in the note editor, Daily Tasks, task dialog and quick notes; audio-only `media` permission; unit tests (`tests/unit/speech.test.ts`).

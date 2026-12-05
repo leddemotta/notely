@@ -72,7 +72,10 @@ export class TaskService {
     private readonly notes: NoteRepository
   ) {}
 
-  list(query: { date?: string; projectId?: string; limit: number }): Task[] {
+  list(query: { date?: string; projectId?: string; status?: 'todo'; limit: number }): Task[] {
+    if (query.status === 'todo' && !query.projectId) {
+      return this.tasks.listBacklog(query.limit).map(toDto)
+    }
     if (query.projectId) return this.tasks.listByProject(query.projectId, query.limit).map(toDto)
     if (query.date) return this.tasks.listByDate(query.date).map(toDto)
     return []
@@ -87,15 +90,21 @@ export class TaskService {
   create(input: CreateTaskInput): Task {
     const data = createTaskInputSchema.parse(input)
     this.assertRelations(data.projectId, data.noteId)
+    const projectId = this.resolveProject(data.projectId)
+    // "To do" lives in a project's backlog, so it needs one (General when none is picked).
+    if (data.status === 'todo' && !projectId) {
+      throw new TaskError('INVALID', 'A to-do task needs a project')
+    }
     const row = this.tasks.insert({
       id: randomUUID(),
       title: data.title,
       description: data.description,
-      projectId: this.resolveProject(data.projectId),
+      projectId,
       noteId: data.noteId,
       priority: data.priority,
       scheduledDate: data.scheduledDate,
-      sortOrder: this.tasks.nextSortOrder(data.scheduledDate)
+      sortOrder: this.tasks.nextSortOrder(data.scheduledDate),
+      status: data.status
     })
     return toDto(this.sortIntoDay(row))
   }

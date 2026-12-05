@@ -1,37 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent
-} from '@dnd-kit/core'
-import {
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
+import { useSearchParams } from 'react-router'
 import {
   ArrowRightIcon,
   ArrowUpDownIcon,
-  CalendarIcon,
   CalendarDaysIcon,
-  CheckCircle2Icon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EllipsisIcon,
-  FileTextIcon,
   FlagIcon,
   FolderIcon,
-  GripVerticalIcon,
   HistoryIcon,
-  ListChecksIcon,
   PlusIcon,
   SearchIcon,
   StickyNoteIcon,
@@ -39,7 +18,6 @@ import {
   TriangleAlertIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Project } from '@shared/schemas/projects'
 import type { Task, TaskPriority, TaskStatus } from '@shared/schemas/tasks'
 import {
   AlertDialog,
@@ -53,13 +31,11 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -72,7 +48,6 @@ import {
   InputGroupButton,
   InputGroupInput
 } from '@/components/ui/input-group'
-import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import {
   Select,
@@ -81,34 +56,28 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
 import { VoiceRecorder } from '@/components/shared/voice-recorder'
 import { PageShell } from '@/components/shared/page-shell'
 import { useLocale, useT, type MessageKey, type Translate } from '@/i18n'
+import { appendTranscript } from '@/lib/audio'
 import { formatDay, formatLongDay, shiftDay, todayIso } from '@/lib/format'
+import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
+import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
+import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useTasksStore } from '@/stores/tasks-store'
-import {
-  PRIORITY_KEYS,
-  PRIORITY_OPTIONS,
-  PRIORITY_STYLES,
-  priorityLabel
-} from '@/lib/task-priority'
-import { readableTextColor } from '@/lib/color'
-import { TASK_STATUS_KEYS } from '@/lib/task-status'
-import { TaskActionItems } from './task-actions-menu'
+import { TASK_SORTS, type TaskSort } from '@shared/schemas/settings'
+import { KanbanBoard } from './kanban-board'
+import { ProjectMark, TaskCard } from './task-card'
 import { TaskEditDialog } from './task-edit-dialog'
 import { TaskViewDialog } from './task-view-dialog'
-import { TASK_SORTS, type TaskSort } from '@shared/schemas/settings'
-import { appendTranscript } from '@/lib/audio'
 import { QuickNotesPanel } from './quick-notes-panel'
 
-type StatusFilter = 'all' | 'pending' | 'completed'
+type PriorityFilter = 'all' | TaskPriority | 'none'
 
 const PRIORITY_WEIGHT: Record<string, number> = { high: 3, medium: 2, low: 1 }
 const TASK_SORT_KEYS: Record<TaskSort, MessageKey> = {
@@ -128,6 +97,37 @@ const TASK_COMPARATORS: Record<Exclude<TaskSort, 'manual'>, (a: Task, b: Task) =
 const errorToast = (t: Translate) => (error: unknown) =>
   toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
 
+/** The day's progress as a ring with "done/total" in the middle. */
+function DayProgressRing({ done, total, label }: { done: number; total: number; label: string }) {
+  const radius = 18
+  const circumference = 2 * Math.PI * radius
+  const share = total === 0 ? 0 : done / total
+  return (
+    <svg viewBox="0 0 44 44" className="size-11 shrink-0" role="img" aria-label={label}>
+      <circle cx="22" cy="22" r={radius} fill="none" strokeWidth="5" className="stroke-muted" />
+      <circle
+        cx="22"
+        cy="22"
+        r={radius}
+        fill="none"
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={`${share * circumference} ${circumference}`}
+        transform="rotate(-90 22 22)"
+        className={cn('stroke-primary transition-[stroke-dasharray]', share === 0 && 'opacity-0')}
+      />
+      <text
+        x="22"
+        y="26"
+        textAnchor="middle"
+        className="fill-foreground text-[11px] font-semibold tabular-nums"
+      >
+        {done}/{total}
+      </text>
+    </svg>
+  )
+}
+
 export function DailyTasksPage(): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
@@ -135,9 +135,12 @@ export function DailyTasksPage(): React.JSX.Element {
   const projects = useProjectsStore((state) => state.projects)
   const showQuickNotes = useSettingsStore((state) => state.settings.appearance.showQuickNotes)
   const updateSettings = useSettingsStore((state) => state.update)
+  const quickNoteCount = useQuickNotesStore((state) => state.items.length)
+  const loadQuickNotes = useQuickNotesStore((state) => state.load)
   const {
     day,
     tasks,
+    backlog,
     loading,
     error,
     summary,
@@ -146,8 +149,8 @@ export function DailyTasksPage(): React.JSX.Element {
     load,
     loadSummary,
     loadDays,
+    loadBacklog,
     create,
-    toggle,
     remove,
     duplicate,
     reorder,
@@ -158,8 +161,8 @@ export function DailyTasksPage(): React.JSX.Element {
     setStatus: setTaskStatus
   } = useTasksStore()
 
-  const [status, setStatus] = useState<StatusFilter>('all')
   const [projectFilter, setProjectFilter] = useState<string>('all')
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all')
   const sort = useSettingsStore((state) => state.settings.general.taskSort)
   const setSort = (next: TaskSort) =>
     void updateSettings({ general: { taskSort: next } }).catch(errorToast(t))
@@ -174,16 +177,14 @@ export function DailyTasksPage(): React.JSX.Element {
   const [confirmClear, setConfirmClear] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  )
-
   useEffect(() => {
     void load()
     void loadSummary()
     void loadDays()
-  }, [load, loadSummary, loadDays])
+    void loadBacklog()
+    // The quick notes button shows how many there are even while the panel is hidden.
+    void loadQuickNotes()
+  }, [load, loadSummary, loadDays, loadBacklog, loadQuickNotes])
 
   useEffect(() => {
     if (searchParams.get('focus') === 'new') {
@@ -202,41 +203,75 @@ export function DailyTasksPage(): React.JSX.Element {
           : formatDay(iso, locale)
 
   const completed = tasks.filter((task) => task.status === 'completed').length
-  const progress = tasks.length === 0 ? 0 : Math.round((completed / tasks.length) * 100)
   const pendingCount = tasks.length - completed
 
-  const visible = useMemo(() => {
-    const filtered = tasks.filter((task) => {
-      if (status !== 'all' && task.status !== status) return false
-      if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
-      if (query && !task.title.toLowerCase().includes(query.toLowerCase())) return false
-      return true
-    })
-    // Derived sorts are stable: ties keep the saved manual order.
-    return sort === 'manual' ? filtered : [...filtered].sort(TASK_COMPARATORS[sort])
-  }, [tasks, status, projectFilter, query, sort])
-  // Checked tasks drop into the "Completed" section below the pending ones.
-  const pendingVisible = visible.filter((task) => task.status !== 'completed')
-  const doneVisible = visible.filter((task) => task.status === 'completed')
-  const [showCompleted, setShowCompleted] = useState(true)
-
   const activeProjects = projects.filter((project) => project.status !== 'archived')
-  const projectName = (id: string | null) => projects.find((project) => project.id === id)?.name
+  const projectById = useMemo(
+    () => new Map(projects.map((project) => [project.id, project])),
+    [projects]
+  )
+  const projectOf = (task: Task) => (task.projectId ? projectById.get(task.projectId) : undefined)
   // New tasks go to the built-in General project unless another one is picked.
   const generalProject = projects.find((project) => project.isSystem)
   const effectiveNewProject = newProject ?? generalProject?.id ?? null
   const selectedNewProject = projects.find((project) => project.id === effectiveNewProject)
 
-  const renderRow = (task: Task) => (
-    <TaskRow
+  const columns = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    const matches = (task: Task) => {
+      if (projectFilter !== 'all' && task.projectId !== projectFilter) return false
+      if (priorityFilter === 'none' && task.priority !== null) return false
+      if (
+        priorityFilter !== 'all' &&
+        priorityFilter !== 'none' &&
+        task.priority !== priorityFilter
+      ) {
+        return false
+      }
+      if (needle && !task.title.toLowerCase().includes(needle)) return false
+      return true
+    }
+    const order = (list: Task[]) =>
+      sort === 'manual' ? list : [...list].sort(TASK_COMPARATORS[sort])
+    const archived = new Set(
+      projects.filter((project) => project.status === 'archived').map((project) => project.id)
+    )
+    const dayTasks = tasks.filter(matches)
+    return {
+      // The backlog of archived projects stays inside those projects.
+      todo: order(backlog.filter((task) => !archived.has(task.projectId ?? '') && matches(task))),
+      pending: order(dayTasks.filter((task) => task.status === 'pending')),
+      completed: order(dayTasks.filter((task) => task.status === 'completed'))
+    } satisfies Record<TaskStatus, Task[]>
+  }, [tasks, backlog, projects, projectFilter, priorityFilter, query, sort])
+
+  const changeStatus = (task: Task, next: TaskStatus, announce: boolean) => {
+    if (next === 'todo' && !task.projectId) {
+      toast.error(t('tasks.todoNeedsProject'))
+      return
+    }
+    void setTaskStatus(task.id, next, day)
+      .then(() => {
+        if (!announce) return
+        toast.success(
+          next === 'todo'
+            ? t('tasks.movedToTodo')
+            : t('tasks.statusChanged', { status: t(TASK_STATUS_KEYS[next]) })
+        )
+      })
+      .catch(errorToast(t))
+  }
+
+  const renderCard = (task: Task) => (
+    <TaskCard
       key={task.id}
       t={t}
       task={task}
       day={day}
       projects={activeProjects}
-      project={projects.find((project) => project.id === task.projectId)}
+      project={projectOf(task)}
       editingTitle={editingTitleId === task.id}
-      dragDisabled={!manualOrder}
+      dragDisabled={editingTitleId === task.id}
       onStartEdit={() => setEditingTitleId(task.id)}
       onCommitEdit={(value) => {
         setEditingTitleId(null)
@@ -249,7 +284,6 @@ export function DailyTasksPage(): React.JSX.Element {
       onCancelEdit={() => setEditingTitleId(null)}
       onView={() => setViewingTask(task)}
       onOpenDialog={() => setEditingTask(task)}
-      onToggle={() => void toggle(task.id).catch(errorToast(t))}
       onDelete={() =>
         void remove(task.id)
           .then(() => toast.success(t('tasks.deleted')))
@@ -273,17 +307,7 @@ export function DailyTasksPage(): React.JSX.Element {
       onSetProject={(projectId) =>
         void update({ id: task.id, patch: { projectId } }).catch(errorToast(t))
       }
-      onSetStatus={(next) =>
-        void setTaskStatus(task.id, next)
-          .then(() =>
-            toast.success(
-              next === 'todo'
-                ? t('tasks.movedToTodo')
-                : t('tasks.statusChanged', { status: t(TASK_STATUS_KEYS[next]) })
-            )
-          )
-          .catch(errorToast(t))
-      }
+      onSetStatus={(next) => changeStatus(task, next, true)}
     />
   )
 
@@ -295,20 +319,21 @@ export function DailyTasksPage(): React.JSX.Element {
       .catch(errorToast(t))
   }
 
-  const onDragEnd = async ({ active, over }: DragEndEvent) => {
-    if (!over || !manualOrder || active.id === over.id) return
-    const source = tasks.find((task) => task.id === active.id)
-    const target = tasks.find((task) => task.id === over.id)
-    // Pending and completed tasks live in separate sections; dragging only reorders within one.
-    if (!source || !target || source.status !== target.status) return
-    const ids = tasks.map((task) => task.id)
-    const from = ids.indexOf(String(active.id))
-    const to = ids.indexOf(String(over.id))
+  /** Dropping a card on another card of its column reorders the day (manual order only). */
+  const reorderWithin = (task: Task, overId: string) => {
+    if (task.status === 'todo') return
+    if (!manualOrder) {
+      toast.message(t('tasks.sortLocked'))
+      return
+    }
+    const ids = tasks.map((item) => item.id)
+    const from = ids.indexOf(task.id)
+    const to = ids.indexOf(overId)
     if (from === -1 || to === -1) return
     const reordered = [...ids]
     const [moved] = reordered.splice(from, 1)
     reordered.splice(to, 0, moved)
-    await reorder(reordered).catch(errorToast(t))
+    void reorder(reordered).catch(errorToast(t))
   }
 
   const submit = async (event: React.FormEvent) => {
@@ -331,9 +356,27 @@ export function DailyTasksPage(): React.JSX.Element {
     }
   }
 
+  /** "+ Add" in To do: the filtered project when one is picked, else the new-task project. */
+  const addTodo = async (value: string) => {
+    await create({
+      title: value,
+      scheduledDate: day,
+      priority: null,
+      projectId: projectFilter !== 'all' ? projectFilter : effectiveNewProject,
+      status: 'todo'
+    }).catch(errorToast(t))
+  }
+
   const projectItems = [
     { value: 'all', label: t('tasks.allProjects') },
     ...activeProjects.map((project) => ({ value: project.id, label: project.name }))
+  ]
+  const priorityItems: Array<{ value: PriorityFilter; label: string }> = [
+    { value: 'all', label: t('tasks.allPriorities') },
+    { value: 'high', label: t('priority.high') },
+    { value: 'medium', label: t('priority.medium') },
+    { value: 'low', label: t('priority.low') },
+    { value: 'none', label: t('priority.none') }
   ]
 
   const dateFormat = new Intl.DateTimeFormat(locale, {
@@ -351,17 +394,12 @@ export function DailyTasksPage(): React.JSX.Element {
       </DropdownMenuItem>
     ))
 
-  const tasksColumn = (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-5">
-      <Progress value={progress} className="gap-2">
-        <ProgressLabel>{t('tasks.progress')}</ProgressLabel>
-        <ProgressValue>
-          {() => t('tasks.progressValue', { done: completed, total: tasks.length })}
-        </ProgressValue>
-      </Progress>
+  const progressText = t('tasks.progressValue', { done: completed, total: tasks.length })
 
-      <form onSubmit={(event) => void submit(event)}>
-        <InputGroup>
+  const boardColumn = (
+    <div className="@container flex h-full min-h-0 flex-col gap-3 px-5 pt-4 pb-3">
+      <form onSubmit={(event) => void submit(event)} className="shrink-0">
+        <InputGroup className="bg-card">
           <InputGroupAddon>
             <PlusIcon />
           </InputGroupAddon>
@@ -384,13 +422,20 @@ export function DailyTasksPage(): React.JSX.Element {
                 render={
                   <InputGroupButton
                     variant="ghost"
-                    className={cn(newPriority && PRIORITY_STYLES[newPriority])}
-                    title={t('tasks.priority')}
+                    size="icon-xs"
+                    className={cn(
+                      newPriority ? PRIORITY_STYLES[newPriority] : 'text-muted-foreground'
+                    )}
+                    aria-label={t('tasks.priorityWithValue', {
+                      priority: priorityLabel(t, newPriority)
+                    })}
+                    title={t('tasks.priorityWithValue', {
+                      priority: priorityLabel(t, newPriority)
+                    })}
                   />
                 }
               >
-                <FlagIcon />
-                {priorityLabel(t, newPriority)}
+                <FlagIcon className={cn(newPriority && 'fill-current')} />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-40">
                 {PRIORITY_OPTIONS.map((option) => (
@@ -406,36 +451,22 @@ export function DailyTasksPage(): React.JSX.Element {
               <DropdownMenuTrigger
                 render={<InputGroupButton variant="ghost" title={t('tasks.project')} />}
               >
-                {selectedNewProject?.logoUrl ? (
-                  <img
-                    src={selectedNewProject.logoUrl}
-                    alt=""
-                    className="size-4 shrink-0 rounded-sm border object-cover"
+                {selectedNewProject ? (
+                  <ProjectMark
+                    project={selectedNewProject}
+                    className="size-4 rounded-sm text-[9px]"
                   />
                 ) : (
                   <FolderIcon />
                 )}
                 <span className="max-w-28 truncate">
-                  {projectName(effectiveNewProject) ?? t('tasks.noProject')}
+                  {selectedNewProject?.name ?? t('tasks.noProject')}
                 </span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
                 {activeProjects.map((project) => (
                   <DropdownMenuItem key={project.id} onClick={() => setNewProject(project.id)}>
-                    {project.logoUrl ? (
-                      <img
-                        src={project.logoUrl}
-                        alt=""
-                        className="size-4 shrink-0 rounded-sm border object-cover"
-                      />
-                    ) : (
-                      <span className="flex size-4 shrink-0 items-center justify-center">
-                        <span
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: project.color ?? undefined }}
-                        />
-                      </span>
-                    )}
+                    <ProjectMark project={project} className="size-4 rounded-sm text-[9px]" />
                     <span className="flex-1 truncate">{project.name}</span>
                     {effectiveNewProject === project.id && <CheckIcon />}
                   </DropdownMenuItem>
@@ -453,6 +484,84 @@ export function DailyTasksPage(): React.JSX.Element {
         </InputGroup>
       </form>
 
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <InputGroup className="h-8 w-56">
+          <InputGroupAddon>
+            <SearchIcon />
+          </InputGroupAddon>
+          <InputGroupInput
+            placeholder={t('tasks.searchPlaceholder')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </InputGroup>
+        <Select
+          items={projectItems}
+          value={projectFilter}
+          onValueChange={(value) => setProjectFilter(String(value))}
+        >
+          <SelectTrigger size="sm" className="w-44" aria-label={t('tasks.project')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {projectItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={priorityItems}
+          value={priorityFilter}
+          onValueChange={(value) => setPriorityFilter(value as PriorityFilter)}
+        >
+          <SelectTrigger size="sm" className="w-40" aria-label={t('tasks.priorityFilter')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {priorityItems.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant={manualOrder ? 'ghost' : 'secondary'}
+                size="sm"
+                title={t('tasks.sort')}
+              />
+            }
+          >
+            <ArrowUpDownIcon />
+            {t(TASK_SORT_KEYS[sort])}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuRadioGroup
+              value={sort}
+              onValueChange={(value) => setSort(value as TaskSort)}
+            >
+              {TASK_SORTS.map((option) => (
+                <DropdownMenuRadioItem key={option} value={option}>
+                  {t(TASK_SORT_KEYS[option])}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <div className="flex-1" />
+        {summary.overdue > 0 && day === todayIso() && (
+          <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
+            <TriangleAlertIcon className="size-3" />
+            {t('tasks.overdue', { count: summary.overdue })}
+          </Badge>
+        )}
+      </div>
+
       {error ? (
         <EmptyState
           icon={TriangleAlertIcon}
@@ -464,122 +573,95 @@ export function DailyTasksPage(): React.JSX.Element {
             </Button>
           }
         />
-      ) : loading && tasks.length === 0 ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
-              <Skeleton className="size-4 rounded-sm" />
-              <Skeleton className="h-4 flex-1" />
-              <Skeleton className="h-5 w-16" />
-            </div>
-          ))}
-        </div>
-      ) : visible.length === 0 ? (
-        <EmptyState
-          icon={tasks.length === 0 ? ListChecksIcon : CheckCircle2Icon}
-          title={tasks.length === 0 ? t('tasks.emptyTitle') : t('tasks.noMatchTitle')}
-          description={
-            tasks.length === 0 ? t('tasks.emptyDescription') : t('tasks.noMatchDescription')
-          }
-        />
       ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={(event) => void onDragEnd(event)}
-        >
-          {pendingVisible.length > 0 ? (
-            <SortableContext
-              items={pendingVisible.map((task) => task.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <ul className="flex flex-col gap-1.5">{pendingVisible.map(renderRow)}</ul>
-            </SortableContext>
-          ) : (
-            status === 'all' && (
-              <p className="text-muted-foreground flex items-center gap-2 px-1 py-2 text-sm">
-                <CheckCircle2Icon className="size-4 text-emerald-600 dark:text-emerald-400" />
-                {t('tasks.allDone')}
-              </p>
-            )
-          )}
-          {doneVisible.length > 0 && (
-            <section aria-labelledby="completed-tasks-heading" className="flex flex-col gap-1.5">
-              {status === 'all' && (
-                <h2 id="completed-tasks-heading" className="mt-3">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground hover:text-foreground -ml-2 gap-1.5 px-2 text-xs font-medium tracking-wide uppercase"
-                    aria-expanded={showCompleted}
-                    aria-controls="completed-tasks-list"
-                    onClick={() => setShowCompleted((value) => !value)}
-                  >
-                    <ChevronRightIcon
-                      className={cn('size-3.5 transition-transform', showCompleted && 'rotate-90')}
-                    />
-                    {t('tasks.completedSection')}
-                    <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                      {doneVisible.length}
-                    </Badge>
-                  </Button>
-                </h2>
-              )}
-              {(showCompleted || status !== 'all') && (
-                <SortableContext
-                  items={doneVisible.map((task) => task.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <ul id="completed-tasks-list" className="flex flex-col gap-1.5">
-                    {doneVisible.map(renderRow)}
-                  </ul>
-                </SortableContext>
-              )}
-            </section>
-          )}
-        </DndContext>
+        <KanbanBoard
+          t={t}
+          columns={columns}
+          loading={loading}
+          projectOf={projectOf}
+          renderCard={renderCard}
+          onMove={(task, status) => changeStatus(task, status, false)}
+          onReorder={reorderWithin}
+          onAddTodo={addTodo}
+        />
       )}
-      {!loading && visible.length > 0 && (
-        <p className="text-muted-foreground text-xs">
-          {manualOrder ? t('tasks.editHint') : t('tasks.sortLocked')}
-        </p>
-      )}
+      <p className="text-muted-foreground shrink-0 text-xs">
+        {t('tasks.boardHint')}
+        {!manualOrder && ` ${t('tasks.sortLocked')}`}
+      </p>
     </div>
   )
 
   return (
     <PageShell
       title={dayLabel(day)}
-      description={formatLongDay(day, locale)}
+      titleAddon={`· ${formatLongDay(day, locale)}`}
+      description={t('tasks.daySummary', {
+        done: completed,
+        total: tasks.length,
+        doing: pendingCount
+      })}
+      leading={<DayProgressRing done={completed} total={tasks.length} label={progressText} />}
       scroll={false}
       actions={
         <>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant={showQuickNotes ? 'secondary' : 'outline'}
-                  size="sm"
-                  aria-pressed={showQuickNotes}
-                  onClick={() =>
-                    void updateSettings({ appearance: { showQuickNotes: !showQuickNotes } }).catch(
-                      errorToast(t)
-                    )
-                  }
-                />
-              }
-            >
-              <StickyNoteIcon />
-              {t('quickNotes.toggle')}
-            </TooltipTrigger>
-            <TooltipContent>
-              {showQuickNotes ? t('quickNotes.hide') : t('quickNotes.show')}
-            </TooltipContent>
-          </Tooltip>
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <Button variant="ghost" size="icon" aria-label={t('tasks.dayActions')} />
+                    }
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </TooltipTrigger>
+              <TooltipContent>{t('tasks.dayActions')}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="start" className="w-64">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{t('tasks.dayActions')}</DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={pendingCount === 0}
+                  onClick={() => {
+                    const target = shiftDay(day, 1)
+                    void movePending(target)
+                      .then((count) =>
+                        toast.success(t('tasks.movedPending', { count, day: dayLabel(target) }))
+                      )
+                      .catch(errorToast(t))
+                  }}
+                >
+                  <ArrowRightIcon />
+                  <span className="flex-1">{t('tasks.movePendingAll')}</span>
+                  <span className="text-muted-foreground text-xs tabular-nums">{pendingCount}</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={pendingCount < 2}
+                  onClick={() => void applyPriorityOrder()}
+                  title={t('tasks.applyPriorityOrderHint')}
+                >
+                  <FlagIcon />
+                  {t('tasks.applyPriorityOrder')}
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={completed === 0}
+                onClick={() => setConfirmClear(true)}
+              >
+                <Trash2Icon />
+                <span className="flex-1">{t('tasks.clearCompleted')}</span>
+                <span className="text-xs tabular-nums opacity-80">{completed}</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {/* Refresh on open: tasks added to other days since the page loaded must be listed. */}
           <DropdownMenu onOpenChange={(open) => open && void loadDays()}>
-            <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
               <HistoryIcon />
               {t('tasks.history')}
             </DropdownMenuTrigger>
@@ -605,163 +687,89 @@ export function DailyTasksPage(): React.JSX.Element {
             <TooltipTrigger
               render={
                 <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => void setDay(shiftDay(day, -1))}
-                  aria-label={t('tasks.previousDay')}
-                />
-              }
-            >
-              <ChevronLeftIcon />
-            </TooltipTrigger>
-            <TooltipContent>{t('tasks.previousDay')}</TooltipContent>
-          </Tooltip>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => void setDay(todayIso())}
-            disabled={day === todayIso()}
-          >
-            <CalendarIcon />
-            {t('tasks.today')}
-          </Button>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => void setDay(shiftDay(day, 1))}
-                  aria-label={t('tasks.nextDay')}
-                />
-              }
-            >
-              <ChevronRightIcon />
-            </TooltipTrigger>
-            <TooltipContent>{t('tasks.nextDay')}</TooltipContent>
-          </Tooltip>
-        </>
-      }
-      toolbar={
-        <>
-          <Tabs value={status} onValueChange={(value) => setStatus(value as StatusFilter)}>
-            <TabsList>
-              <TabsTrigger value="all">{t('tasks.filterAll')}</TabsTrigger>
-              <TabsTrigger value="pending">{t('tasks.filterPending')}</TabsTrigger>
-              <TabsTrigger value="completed">{t('tasks.filterCompleted')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-          <Select
-            items={projectItems}
-            value={projectFilter}
-            onValueChange={(value) => setProjectFilter(String(value))}
-          >
-            <SelectTrigger size="sm" className="w-44" aria-label={t('tasks.project')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {projectItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <InputGroup className="h-8 w-56">
-            <InputGroupAddon>
-              <SearchIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              placeholder={t('tasks.searchPlaceholder')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </InputGroup>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant={manualOrder ? 'ghost' : 'secondary'}
+                  variant={showQuickNotes ? 'secondary' : 'outline'}
                   size="sm"
-                  title={t('tasks.sort')}
+                  aria-pressed={showQuickNotes}
+                  onClick={() =>
+                    void updateSettings({ appearance: { showQuickNotes: !showQuickNotes } }).catch(
+                      errorToast(t)
+                    )
+                  }
                 />
               }
             >
-              <ArrowUpDownIcon />
-              {t(TASK_SORT_KEYS[sort])}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64">
-              <DropdownMenuRadioGroup
-                value={sort}
-                onValueChange={(value) => setSort(value as TaskSort)}
+              <StickyNoteIcon />
+              {t('quickNotes.toggle')}
+              {!showQuickNotes && quickNoteCount > 0 && (
+                <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+                  {quickNoteCount}
+                </Badge>
+              )}
+            </TooltipTrigger>
+            <TooltipContent>
+              {showQuickNotes ? t('quickNotes.hide') : t('quickNotes.show')}
+            </TooltipContent>
+          </Tooltip>
+          <span aria-hidden="true" className="bg-border mx-0.5 h-5 w-px" />
+          <div className="flex items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => void setDay(shiftDay(day, -1))}
+                    aria-label={t('tasks.previousDay')}
+                  />
+                }
               >
-                {TASK_SORTS.map((option) => (
-                  <DropdownMenuRadioItem key={option} value={option}>
-                    {t(TASK_SORT_KEYS[option])}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={pendingCount < 2}
-                onClick={() => void applyPriorityOrder()}
-                title={t('tasks.applyPriorityOrderHint')}
+                <ChevronLeftIcon />
+              </TooltipTrigger>
+              <TooltipContent>{t('tasks.previousDay')}</TooltipContent>
+            </Tooltip>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void setDay(todayIso())}
+              disabled={day === todayIso()}
+            >
+              {t('tasks.today')}
+            </Button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={() => void setDay(shiftDay(day, 1))}
+                    aria-label={t('tasks.nextDay')}
+                  />
+                }
               >
-                <FlagIcon />
-                {t('tasks.applyPriorityOrder')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="flex-1" />
-          {summary.overdue > 0 && day === todayIso() && (
-            <Badge variant="outline" className="text-amber-600 dark:text-amber-400">
-              <TriangleAlertIcon className="size-3" />
-              {t('tasks.overdue', { count: summary.overdue })}
-            </Badge>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={pendingCount === 0}
-            onClick={() => {
-              const target = shiftDay(day, 1)
-              void movePending(target)
-                .then((count) =>
-                  toast.success(t('tasks.movedPending', { count, day: dayLabel(target) }))
-                )
-                .catch(errorToast(t))
-            }}
-          >
-            <ArrowRightIcon />
-            {t('tasks.movePendingAll')}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={completed === 0}
-            onClick={() => setConfirmClear(true)}
-          >
-            {t('tasks.clearCompleted')}
-          </Button>
+                <ChevronRightIcon />
+              </TooltipTrigger>
+              <TooltipContent>{t('tasks.nextDay')}</TooltipContent>
+            </Tooltip>
+          </div>
         </>
       }
     >
       {showQuickNotes ? (
         <ResizablePanelGroup orientation="horizontal" className="h-full min-h-0">
-          <ResizablePanel defaultSize="50%" minSize="32%" className="min-h-0 overflow-y-auto">
-            {tasksColumn}
+          <ResizablePanel defaultSize="72%" minSize="45%" className="min-h-0">
+            {boardColumn}
           </ResizablePanel>
           <ResizableHandle withHandle />
           <ResizablePanel
-            defaultSize="50%"
-            minSize="28%"
+            defaultSize="28%"
+            minSize="20%"
             className="bg-muted/20 min-h-0 overflow-y-auto"
           >
             <QuickNotesPanel day={day} dayLabel={dayLabel(day)} />
           </ResizablePanel>
         </ResizablePanelGroup>
       ) : (
-        <div className="h-full overflow-y-auto">{tasksColumn}</div>
+        <div className="h-full min-h-0">{boardColumn}</div>
       )}
 
       <TaskEditDialog task={editingTask} projects={projects} onClose={() => setEditingTask(null)} />
@@ -799,263 +807,5 @@ export function DailyTasksPage(): React.JSX.Element {
         </AlertDialogContent>
       </AlertDialog>
     </PageShell>
-  )
-}
-
-interface TaskRowProps {
-  t: Translate
-  task: Task
-  day: string
-  projects: Project[]
-  project?: Project
-  editingTitle: boolean
-  /** True under a derived sort, when dragging would be meaningless. */
-  dragDisabled: boolean
-  onStartEdit: () => void
-  onCommitEdit: (value: string) => void
-  onCancelEdit: () => void
-  onView: () => void
-  onOpenDialog: () => void
-  onToggle: () => void
-  onDelete: () => void
-  onDuplicate: (day?: string) => void
-  onMove: (day: string) => void
-  onSetPriority: (priority: TaskPriority | null) => void
-  onSetProject: (projectId: string | null) => void
-  onSetStatus: (status: TaskStatus) => void
-}
-
-function TaskRow({
-  t,
-  task,
-  day,
-  projects,
-  project,
-  editingTitle,
-  dragDisabled,
-  onStartEdit,
-  onCommitEdit,
-  onCancelEdit,
-  onView,
-  onOpenDialog,
-  onToggle,
-  onDelete,
-  onDuplicate,
-  onMove,
-  onSetPriority,
-  onSetProject,
-  onSetStatus
-}: TaskRowProps) {
-  const done = task.status === 'completed'
-  const [draft, setDraft] = useState(task.title)
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id: task.id, disabled: editingTitle || dragDisabled })
-  const style: React.CSSProperties = { transform: CSS.Translate.toString(transform), transition }
-
-  const commit = () => {
-    onCommitEdit(draft)
-    setDraft(draft.trim().length > 0 ? draft.trim() : task.title)
-  }
-  const cancel = () => {
-    setDraft(task.title)
-    onCancelEdit()
-  }
-  const startEdit = () => {
-    setDraft(task.title)
-    onStartEdit()
-  }
-  const actions = {
-    t,
-    task,
-    day,
-    projects,
-    onView,
-    onOpenDialog,
-    onDuplicate,
-    onDelete,
-    onMove,
-    onSetPriority,
-    onSetProject,
-    onSetStatus
-  }
-
-  return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        data-slot="task-row"
-        render={<li ref={setNodeRef} style={style} />}
-        className={cn(
-          'group bg-card hover:bg-accent/40 relative flex items-center gap-2 rounded-lg border py-2 pr-3 pl-1.5 transition-colors',
-          // Completed: muted text and one line struck through the whole row, from after the
-          // checkbox to before the row's action buttons.
-          done &&
-            'bg-muted/40 text-muted-foreground after:bg-muted-foreground/60 after:pointer-events-none after:absolute after:top-1/2 after:right-16 after:left-[3.75rem] after:h-px',
-          isDragging && 'ring-ring/40 z-10 shadow-md ring-1'
-        )}
-      >
-        <button
-          type="button"
-          ref={setActivatorNodeRef}
-          {...attributes}
-          {...listeners}
-          disabled={dragDisabled}
-          aria-label={dragDisabled ? t('tasks.sortLocked') : t('tasks.dragHandle')}
-          title={dragDisabled ? t('tasks.sortLocked') : t('tasks.dragHandle')}
-          className={cn(
-            'text-muted-foreground hover:text-foreground flex size-6 cursor-grab touch-none items-center justify-center rounded-md opacity-50 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 active:cursor-grabbing',
-            dragDisabled && 'cursor-default opacity-20 group-hover:opacity-20'
-          )}
-        >
-          <GripVerticalIcon className="size-4" />
-        </button>
-        <Checkbox
-          checked={done}
-          onCheckedChange={onToggle}
-          aria-label={done ? t('tasks.markPending') : t('tasks.markCompleted')}
-        />
-        <div className="min-w-0 flex-1">
-          {editingTitle ? (
-            <input
-              autoFocus
-              onFocus={(event) => event.target.select()}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onBlur={() => commit()}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  commit()
-                } else if (event.key === 'Escape') {
-                  event.preventDefault()
-                  cancel()
-                }
-              }}
-              placeholder={t('tasks.editPlaceholder')}
-              aria-label={t('common.edit')}
-              className="bg-background ring-ring/40 w-full rounded-md px-1.5 py-0.5 text-sm ring-1 outline-none select-text"
-            />
-          ) : (
-            <div
-              className={cn('cursor-text truncate text-sm', done && 'text-muted-foreground')}
-              onDoubleClick={startEdit}
-              title={task.title}
-            >
-              {task.title}
-            </div>
-          )}
-          {task.description && !editingTitle && (
-            <button
-              type="button"
-              onClick={onView}
-              title={t('tasks.view')}
-              className="text-muted-foreground hover:text-foreground block w-full cursor-pointer truncate text-left text-xs"
-            >
-              {task.description}
-            </button>
-          )}
-        </div>
-        {task.noteId && task.projectId && (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Link
-                  to={`/projects/${task.projectId}/notes?note=${task.noteId}`}
-                  className="text-muted-foreground hover:text-foreground"
-                  aria-label={t('tasks.openNote')}
-                />
-              }
-            >
-              <FileTextIcon className="size-3.5" />
-            </TooltipTrigger>
-            <TooltipContent>{t('tasks.openNote')}</TooltipContent>
-          </Tooltip>
-        )}
-        {task.priority && (
-          <span className={cn('flex items-center gap-1 text-xs', PRIORITY_STYLES[task.priority])}>
-            <FlagIcon className="size-3" />
-            {t(PRIORITY_KEYS[task.priority])}
-          </span>
-        )}
-        {project && <TaskProjectTag project={project} />}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('common.delete')}
-                onClick={onDelete}
-                className="text-muted-foreground hover:text-destructive focus-visible:text-destructive -mr-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-              />
-            }
-          >
-            <Trash2Icon className="size-3.5" />
-          </TooltipTrigger>
-          <TooltipContent>{t('common.delete')}</TooltipContent>
-        </Tooltip>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('tasks.actions')}
-                className="text-muted-foreground hover:text-foreground -mr-1 data-popup-open:opacity-100"
-              />
-            }
-          >
-            <EllipsisIcon className="size-4" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <TaskActionItems kind="dropdown" {...actions} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </ContextMenuTrigger>
-      <ContextMenuContent className="w-56">
-        <TaskActionItems kind="context" {...actions} />
-      </ContextMenuContent>
-    </ContextMenu>
-  )
-}
-
-/** The task's project: its logo when it has one, otherwise a tag in the project's colour. */
-function TaskProjectTag({ project }: { project: Project }) {
-  if (project.logoUrl) {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <img
-              src={project.logoUrl}
-              alt={project.name}
-              className="size-5 shrink-0 rounded-md border object-cover"
-            />
-          }
-        />
-        <TooltipContent>{project.name}</TooltipContent>
-      </Tooltip>
-    )
-  }
-  if (!project.color) {
-    return (
-      <Badge variant="secondary" className="max-w-32 truncate">
-        {project.name}
-      </Badge>
-    )
-  }
-  return (
-    <Badge
-      className="max-w-32 truncate border-transparent"
-      style={{ backgroundColor: project.color, color: readableTextColor(project.color) }}
-    >
-      {project.name}
-    </Badge>
   )
 }
