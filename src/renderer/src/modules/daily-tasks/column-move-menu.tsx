@@ -118,7 +118,8 @@ export function ColumnMoveMenu({
           disabled={count === 0}
           onChange={(event) => event.target.value && setCustomDate(event.target.value)}
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
+          // Typing a date must not drive the menu, but Escape still closes it.
+          onKeyDown={(event) => event.key !== 'Escape' && event.stopPropagation()}
           className="bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs"
           aria-label={t('tasks.pickDate')}
         />

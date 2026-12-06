@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { GENERAL_PROJECT_ID } from '@shared/constants/projects'
-import type { CreateTaskInput, Task, TaskSummary, UpdateTaskInput } from '@shared/schemas/tasks'
-import { createTaskInputSchema, updateTaskInputSchema } from '@shared/schemas/tasks'
+import type {
+  CreateTaskInput,
+  Task,
+  TaskCalendarDay,
+  TaskSummary,
+  TaskTimerInput,
+  UpdateTaskInput
+} from '@shared/schemas/tasks'
+import {
+  createTaskInputSchema,
+  taskTimerInputSchema,
+  updateTaskInputSchema
+} from '@shared/schemas/tasks'
 import type { Task as TaskRow } from '@main/database/schemas'
 import { TaskRepository } from '@main/repositories/task-repository'
 import { ProjectRepository } from '@main/repositories/project-repository'
@@ -36,22 +47,34 @@ export function priorityRank(priority: TaskRow['priority']): number {
   return priority ? PRIORITY_RANK[priority] : 0
 }
 
+/** Quick tasks (with a timer) rank above every priority. */
+const QUICK_RANK = 4
+const MINUTE_MS = 60_000
+/** Upper bound for a quick timer after giving minutes back. */
+const MAX_TIMER_MS = 3 * 60 * MINUTE_MS
+
+type RankedTask = Pick<TaskRow, 'priority'> & { quickMinutes?: number | null }
+
+export function taskRank(task: RankedTask): number {
+  return task.quickMinutes != null ? QUICK_RANK : priorityRank(task.priority)
+}
+
 /**
  * Where a task belongs among the other open tasks of its day when it is created or changes
  * priority: right after the last open task of the same or a higher priority (so tasks of one
  * priority keep their manual order and the newest goes last), otherwise before the first open
  * task. Completed tasks are left where they are. Returns the ids of the day in their new order.
  */
-export function placeByPriority<T extends Pick<TaskRow, 'id' | 'priority' | 'status'>>(
+export function placeByPriority<T extends Pick<TaskRow, 'id' | 'status'> & RankedTask>(
   day: readonly T[],
   task: T
 ): string[] {
   const others = day.filter((item) => item.id !== task.id)
-  const rank = priorityRank(task.priority)
+  const rank = taskRank(task)
   let insertAt = -1
   for (let index = others.length - 1; index >= 0; index -= 1) {
     const item = others[index]
-    if (item.status !== 'completed' && priorityRank(item.priority) >= rank) {
+    if (item.status !== 'completed' && taskRank(item) >= rank) {
       insertAt = index + 1
       break
     }
@@ -105,7 +128,10 @@ export class TaskService {
       priority: data.priority,
       scheduledDate: data.scheduledDate,
       sortOrder: this.tasks.nextSortOrder(data.scheduledDate),
-      status: data.status
+      // A quick task is worked on right away: it starts in "Doing" with its timer running.
+      status: data.quickMinutes ? 'pending' : data.status,
+      quickMinutes: data.quickMinutes,
+      timerEndsAt: data.quickMinutes ? new Date(Date.now() + data.quickMinutes * MINUTE_MS) : null
     })
     return toDto(this.sortIntoDay(row))
   }
@@ -135,6 +161,7 @@ export class TaskService {
     const nextStatus = changes.status ?? current.status
     if (nextStatus !== current.status) {
       changes.completedAt = nextStatus === 'completed' ? new Date() : null
+      Object.assign(changes, timerOnStatusChange(current, nextStatus, Date.now()))
     }
     const day = patch.scheduledDate ?? current.scheduledDate
     // A task that changes day, or comes back from "To do", goes to the end of that day's list.
@@ -152,12 +179,96 @@ export class TaskService {
     if (!current) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
     // Checking a doing or to-do task completes it; unchecking brings it back as doing.
     const completed = current.status !== 'completed'
+    const status = completed ? 'completed' : 'pending'
     return toDto(
       this.tasks.update(id, {
-        status: completed ? 'completed' : 'pending',
-        completedAt: completed ? new Date() : null
+        status,
+        completedAt: completed ? new Date() : null,
+        ...timerOnStatusChange(current, status, Date.now())
       })!
     )
+  }
+
+  /** Starts, pauses, resumes, extends or stops a quick task's timer. */
+  timer(input: TaskTimerInput, now = Date.now()): Task {
+    const data = taskTimerInputSchema.parse(input)
+    const current = this.tasks.get(data.id)
+    if (!current) throw new TaskError('NOT_FOUND', `Task ${data.id} not found`)
+    const running = current.timerEndsAt !== null
+    const left = running
+      ? Math.max(0, current.timerEndsAt!.getTime() - now)
+      : (current.timerRemainingMs ?? 0)
+    const toDoing = (): Parameters<TaskRepository['update']>[1] =>
+      current.status === 'pending'
+        ? {}
+        : {
+            status: 'pending',
+            completedAt: null,
+            sortOrder: this.tasks.nextSortOrder(current.scheduledDate)
+          }
+    let changes: Parameters<TaskRepository['update']>[1]
+    switch (data.action) {
+      case 'start':
+        changes = {
+          ...toDoing(),
+          quickMinutes: data.minutes,
+          timerEndsAt: new Date(now + data.minutes * MINUTE_MS),
+          timerRemainingMs: null
+        }
+        break
+      case 'pause':
+        if (!running) return toDto(current)
+        changes = { timerEndsAt: null, timerRemainingMs: left }
+        break
+      case 'resume':
+        if (running || current.timerRemainingMs === null) return toDto(current)
+        changes = { ...toDoing(), timerEndsAt: new Date(now + left), timerRemainingMs: null }
+        break
+      case 'add-minute': {
+        if (current.quickMinutes === null) return toDto(current)
+        const next = Math.min(left + MINUTE_MS, MAX_TIMER_MS)
+        changes = running ? { timerEndsAt: new Date(now + next) } : { timerRemainingMs: next }
+        break
+      }
+      case 'stop':
+        changes = { quickMinutes: null, timerEndsAt: null, timerRemainingMs: null }
+        break
+    }
+    const updated = this.tasks.update(current.id, changes)!
+    // Becoming (or no longer being) a quick task changes its place in the day.
+    const rankChanged = taskRank(updated) !== taskRank(current) || changes.status !== undefined
+    return toDto(rankChanged ? this.sortIntoDay(updated) : updated)
+  }
+
+  /**
+   * Quick tasks whose time ran out without being completed go back to "To do" with low priority
+   * and become regular tasks. Returns them.
+   */
+  expireTimers(now = Date.now()): Task[] {
+    return this.tasks.listExpiredTimers(new Date(now)).map((row) => {
+      const projectId = this.resolveProject(row.projectId)
+      return toDto(
+        this.tasks.update(row.id, {
+          projectId,
+          // "To do" needs a project; without General the task stays in "Doing".
+          status: projectId ? 'todo' : 'pending',
+          priority: 'low',
+          completedAt: null,
+          quickMinutes: null,
+          timerEndsAt: null,
+          timerRemainingMs: null
+        })!
+      )
+    })
+  }
+
+  /** Epoch ms when the soonest running timer ends, or null. */
+  nextTimerEnd(): number | null {
+    return this.tasks.nextTimerEnd()?.getTime() ?? null
+  }
+
+  calendar(from: string, to: string): TaskCalendarDay[] {
+    return this.tasks.calendar(from, to)
   }
 
   delete(id: string): void {
@@ -212,6 +323,7 @@ export class TaskService {
   /** Unfinished tasks from past days follow the user to today until they are completed. */
   carryOver(today: string): number {
     this.adoptOrphans()
+    this.expireTimers()
     this.tasks.releaseOrphanTodos()
     return this.tasks.carryOverUnfinished(today)
   }
@@ -255,6 +367,28 @@ export class TaskService {
   }
 }
 
+/**
+ * What happens to a quick timer when the task changes status: completing it ends the timer (it
+ * becomes a regular task) and moving it to "To do" pauses a running one.
+ */
+export function timerOnStatusChange(
+  current: Pick<TaskRow, 'quickMinutes' | 'timerEndsAt' | 'timerRemainingMs'>,
+  status: TaskRow['status'],
+  now: number
+): Pick<TaskRow, 'quickMinutes' | 'timerEndsAt' | 'timerRemainingMs'> | Record<string, never> {
+  if (current.quickMinutes === null) return {}
+  if (status === 'completed')
+    return { quickMinutes: null, timerEndsAt: null, timerRemainingMs: null }
+  if (status === 'todo' && current.timerEndsAt) {
+    return {
+      quickMinutes: current.quickMinutes,
+      timerEndsAt: null,
+      timerRemainingMs: Math.max(0, current.timerEndsAt.getTime() - now)
+    }
+  }
+  return {}
+}
+
 export function toDto(row: TaskRow): Task {
   return {
     id: row.id,
@@ -266,6 +400,9 @@ export function toDto(row: TaskRow): Task {
     status: row.status,
     scheduledDate: row.scheduledDate,
     completedAt: row.completedAt ? row.completedAt.getTime() : null,
+    quickMinutes: row.quickMinutes,
+    timerEndsAt: row.timerEndsAt ? row.timerEndsAt.getTime() : null,
+    timerRemainingMs: row.timerRemainingMs,
     sortOrder: row.sortOrder,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime()

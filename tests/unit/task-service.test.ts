@@ -8,7 +8,12 @@ import { NoteRepository } from '@main/repositories/note-repository'
 import { TaskRepository } from '@main/repositories/task-repository'
 import { ProjectService } from '@main/services/projects/project-service'
 import { NotePaths } from '@main/services/notes/note-paths'
-import { TaskService, localToday, placeByPriority } from '@main/services/tasks/task-service'
+import {
+  TaskService,
+  localToday,
+  placeByPriority,
+  timerOnStatusChange
+} from '@main/services/tasks/task-service'
 import { buildDataPaths, ensureDataDirectories } from '@main/services/storage/data-paths'
 
 let root: string
@@ -330,5 +335,120 @@ describe('task service', () => {
 
   it('formats the local day', () => {
     expect(localToday(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+})
+
+describe('quick tasks', () => {
+  const MINUTE = 60_000
+
+  it('starts a quick task in "Doing" with its timer running, above every priority', async () => {
+    await projects.ensureGeneral('General')
+    tasks.create({ title: 'High', scheduledDate: TODAY, priority: 'high' })
+    const before = Date.now()
+    const quick = tasks.create({
+      title: 'Quick',
+      scheduledDate: TODAY,
+      status: 'todo',
+      quickMinutes: 15
+    })
+    expect(quick.status).toBe('pending')
+    expect(quick.quickMinutes).toBe(15)
+    expect(quick.timerEndsAt).toBeGreaterThanOrEqual(before + 15 * MINUTE)
+    expect(quick.timerRemainingMs).toBeNull()
+    expect(tasks.list({ date: TODAY, limit: 100 }).map((task) => task.title)).toEqual([
+      'Quick',
+      'High'
+    ])
+  })
+
+  it('pauses, resumes, gives minutes back and stops the timer', async () => {
+    await projects.ensureGeneral('General')
+    const now = 1_000_000
+    const task = tasks.create({ title: 'Focus', scheduledDate: TODAY })
+    const started = tasks.timer({ id: task.id, action: 'start', minutes: 30 }, now)
+    expect(started.timerEndsAt).toBe(now + 30 * MINUTE)
+
+    const paused = tasks.timer({ id: task.id, action: 'pause' }, now + 10 * MINUTE)
+    expect(paused.timerEndsAt).toBeNull()
+    expect(paused.timerRemainingMs).toBe(20 * MINUTE)
+
+    // +1 minute while paused adds to the time left; resuming counts from the new moment.
+    tasks.timer({ id: task.id, action: 'add-minute' }, now + 12 * MINUTE)
+    const resumed = tasks.timer({ id: task.id, action: 'resume' }, now + 15 * MINUTE)
+    expect(resumed.timerEndsAt).toBe(now + 15 * MINUTE + 21 * MINUTE)
+    const extended = tasks.timer({ id: task.id, action: 'add-minute' }, now + 16 * MINUTE)
+    expect(extended.timerEndsAt).toBe(now + 37 * MINUTE)
+
+    const stopped = tasks.timer({ id: task.id, action: 'stop' })
+    expect(stopped.quickMinutes).toBeNull()
+    expect(stopped.timerEndsAt).toBeNull()
+  })
+
+  it('sends a quick task whose time ran out back to "To do" with low priority', async () => {
+    await projects.ensureGeneral('General')
+    const quick = tasks.create({
+      title: 'Late',
+      scheduledDate: TODAY,
+      priority: 'high',
+      quickMinutes: 15
+    })
+    expect(tasks.nextTimerEnd()).toBe(quick.timerEndsAt)
+    expect(tasks.expireTimers(quick.timerEndsAt! - 1)).toHaveLength(0)
+    const [expired] = tasks.expireTimers(quick.timerEndsAt!)
+    expect(expired.id).toBe(quick.id)
+    expect(expired.status).toBe('todo')
+    expect(expired.priority).toBe('low')
+    expect(expired.quickMinutes).toBeNull()
+    expect(tasks.nextTimerEnd()).toBeNull()
+  })
+
+  it('ends the timer on completion and pauses it when moved to "To do"', async () => {
+    await projects.ensureGeneral('General')
+    const a = tasks.create({ title: 'A', scheduledDate: TODAY, quickMinutes: 45 })
+    const b = tasks.create({ title: 'B', scheduledDate: TODAY, quickMinutes: 60 })
+    const done = tasks.update({ id: a.id, patch: { status: 'completed' } })
+    expect(done.quickMinutes).toBeNull()
+    expect(done.timerEndsAt).toBeNull()
+    const moved = tasks.update({ id: b.id, patch: { status: 'todo' } })
+    expect(moved.quickMinutes).toBe(60)
+    expect(moved.timerEndsAt).toBeNull()
+    expect(moved.timerRemainingMs).toBeGreaterThan(59 * MINUTE)
+    // A paused task never expires.
+    expect(tasks.expireTimers(Date.now() + 2 * 60 * MINUTE)).toHaveLength(0)
+    expect(
+      timerOnStatusChange(
+        { quickMinutes: null, timerEndsAt: null, timerRemainingMs: null },
+        'completed',
+        0
+      )
+    ).toEqual({})
+  })
+
+  it('ranks quick tasks above high priority when placing', () => {
+    const day = [
+      { id: 'q', priority: null, status: 'pending' as const, quickMinutes: 15 },
+      { id: 'h', priority: 'high' as const, status: 'pending' as const, quickMinutes: null }
+    ]
+    // A new quick task goes after the other quick tasks, before every priority.
+    expect(
+      placeByPriority(day, { id: 'q2', priority: null, status: 'pending', quickMinutes: 30 })
+    ).toEqual(['q', 'q2', 'h'])
+    // A high task goes after the quick ones and the other high tasks.
+    expect(
+      placeByPriority(day, { id: 'h2', priority: 'high', status: 'pending', quickMinutes: null })
+    ).toEqual(['q', 'h', 'h2'])
+  })
+
+  it('counts open and completed tasks per day for the calendar', async () => {
+    await projects.ensureGeneral('General')
+    tasks.create({ title: 'Todo', scheduledDate: TODAY, status: 'todo' })
+    const doing = tasks.create({ title: 'Doing', scheduledDate: TODAY })
+    tasks.toggle(doing.id)
+    tasks.create({ title: 'Next', scheduledDate: TOMORROW })
+    tasks.create({ title: 'Outside', scheduledDate: '2026-12-31' })
+    expect(tasks.calendar(TODAY, TOMORROW)).toEqual([
+      { date: TODAY, open: 1, completed: 1 },
+      { date: TOMORROW, open: 1, completed: 0 }
+    ])
   })
 })

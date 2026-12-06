@@ -138,7 +138,10 @@ const notelyApi = {
     carryOver: method('tasks:carry-over'),
     clearCompleted: method('tasks:clear-completed'),
     summary: method('tasks:summary'),
-    days: method('tasks:days')
+    days: method('tasks:days'),
+    calendar: method('tasks:calendar'),
+    timer: method('tasks:timer'),
+    expireTimers: methodNoInput('tasks:expire-timers')
   },
   quickNotes: {
     list: methodNoInput('quick-notes:list'),

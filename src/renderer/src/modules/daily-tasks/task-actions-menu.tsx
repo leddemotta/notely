@@ -7,10 +7,18 @@ import {
   FolderIcon,
   ListTodoIcon,
   PencilIcon,
+  TimerIcon,
+  TimerOffIcon,
   Trash2Icon
 } from 'lucide-react'
 import type { Project } from '@shared/schemas/projects'
-import type { Task, TaskPriority, TaskStatus } from '@shared/schemas/tasks'
+import {
+  QUICK_TASK_MINUTES,
+  type QuickMinutes,
+  type Task,
+  type TaskPriority,
+  type TaskStatus
+} from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenuGroup,
@@ -86,6 +94,8 @@ export interface TaskActionsProps {
   onSetPriority: (priority: TaskPriority | null) => void
   onSetProject: (projectId: string | null) => void
   onSetStatus: (status: TaskStatus) => void
+  /** Quick task timer: start it with some minutes, or `null` to remove it. Hidden when absent. */
+  onQuickTimer?: (minutes: QuickMinutes | null) => void
   /**
    * `inline` lists the statuses in board order right in the menu (the Daily Tasks board);
    * `submenu` (default) keeps them under a Status submenu.
@@ -108,6 +118,7 @@ export function TaskActionItems({
   onSetPriority,
   onSetProject,
   onSetStatus,
+  onQuickTimer,
   statusLayout = 'submenu'
 }: TaskActionsProps & { kind: keyof typeof PARTS }): React.JSX.Element {
   const M = PARTS[kind]
@@ -184,6 +195,31 @@ export function TaskActionItems({
           </M.RadioGroup>
         </M.SubContent>
       </M.Sub>
+      {onQuickTimer && task.status !== 'completed' && (
+        <M.Sub>
+          <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+            <TimerIcon />
+            {t('tasks.quickTask')}
+          </M.SubTrigger>
+          <M.SubContent className="w-48">
+            {QUICK_TASK_MINUTES.map((minutes) => (
+              <M.Item key={minutes} onClick={() => onQuickTimer(minutes)}>
+                <TimerIcon className="text-red-600 dark:text-red-400" />
+                {t('tasks.quickStart', { minutes })}
+              </M.Item>
+            ))}
+            {task.quickMinutes !== null && (
+              <>
+                <M.Separator />
+                <M.Item onClick={() => onQuickTimer(null)}>
+                  <TimerOffIcon />
+                  {t('tasks.quickRemove')}
+                </M.Item>
+              </>
+            )}
+          </M.SubContent>
+        </M.Sub>
+      )}
       <M.Sub>
         <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
           <FolderIcon />
@@ -221,7 +257,8 @@ export function TaskActionItems({
               value={customDate}
               onChange={(event) => event.target.value && setCustomDate(event.target.value)}
               onClick={(event) => event.stopPropagation()}
-              onKeyDown={(event) => event.stopPropagation()}
+              // Typing a date must not drive the menu, but Escape still closes it.
+              onKeyDown={(event) => event.key !== 'Escape' && event.stopPropagation()}
               className="bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs"
               aria-label={t('tasks.pickDate')}
             />

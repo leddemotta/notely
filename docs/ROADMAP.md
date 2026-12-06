@@ -102,6 +102,13 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 11 — Calendar, quick notes drawer, quick tasks ✅ (2026-12-06)
+
+- [x] Calendar drawer (header icon) with a month calendar marking the days with tasks (dot: open tasks, or all done) and the upcoming and past days with their counts; picking a day opens it on the board. Replaces the History menu. `tasks:calendar` (counts per day, "To do" included), shadcn `calendar` (react-day-picker).
+- [x] Quick notes open in a drawer over the board instead of splitting the screen; its width is changed by dragging the left edge (or with the arrow keys) and saved (`appearance.quickNotesWidth`, replaces `appearance.showQuickNotes`).
+- [x] Board column counters on a primary background.
+- [x] Quick tasks: 15/30/45/60 minutes from the task field or the card menu; they start in Doing with a red countdown (pause/resume, +1 minute), sit on top of every column above all priorities, and when the time runs out unfinished they go back to To do with low priority (`tasks:timer`, `tasks:expire-timers`, migration `0004_sharp_maddog`); unit and e2e tests, English and Portuguese.
+
 ## Phase 10 — Daily Tasks board ✅ (2026-12-05)
 
 - [x] Daily Tasks as a three-column board: To do (the "To do" backlog of every project), Doing (the day's tasks, where new tasks land) and Done; cards move between columns by drag and drop or from their menu, and reorder inside Doing and Done in manual order.

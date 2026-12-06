@@ -43,7 +43,8 @@ export const appearanceSettingsSchema = z.object({
   favoriteProjectsView: z.enum(FAVORITE_PROJECTS_VIEWS).default('list'),
   mediaTileSize: z.enum(MEDIA_TILE_SIZES).default('medium'),
   mediaView: z.enum(MEDIA_VIEWS).default('grid'),
-  showQuickNotes: z.boolean().default(true)
+  /** Width in pixels of the quick notes drawer on Daily Tasks. */
+  quickNotesWidth: z.number().int().min(320).max(1600).default(440)
 })
 
 export const editorSettingsSchema = z.object({

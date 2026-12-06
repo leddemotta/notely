@@ -10,6 +10,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   ne,
   sql
 } from 'drizzle-orm'
@@ -26,6 +27,8 @@ export interface TaskInsert {
   scheduledDate: string
   sortOrder: number
   status?: TaskRow['status']
+  quickMinutes?: number | null
+  timerEndsAt?: Date | null
 }
 
 export type TaskPatch = Partial<
@@ -40,6 +43,9 @@ export type TaskPatch = Partial<
     | 'status'
     | 'completedAt'
     | 'sortOrder'
+    | 'quickMinutes'
+    | 'timerEndsAt'
+    | 'timerRemainingMs'
   >
 >
 
@@ -94,6 +100,50 @@ export class TaskRepository {
   insert(values: TaskInsert): TaskRow {
     this.db.insert(tasks).values(values).run()
     return this.get(values.id)!
+  }
+
+  /** Unfinished tasks whose quick timer is running and has reached `now`. */
+  listExpiredTimers(now: Date): TaskRow[] {
+    return this.db
+      .select()
+      .from(tasks)
+      .where(
+        and(
+          isNotNull(tasks.timerEndsAt),
+          lte(tasks.timerEndsAt, now),
+          ne(tasks.status, 'completed')
+        )
+      )
+      .orderBy(asc(tasks.timerEndsAt))
+      .all()
+  }
+
+  /** When the soonest running quick timer of an unfinished task ends. */
+  nextTimerEnd(): Date | null {
+    const row = this.db
+      .select({ endsAt: tasks.timerEndsAt })
+      .from(tasks)
+      .where(and(isNotNull(tasks.timerEndsAt), ne(tasks.status, 'completed')))
+      .orderBy(asc(tasks.timerEndsAt))
+      .limit(1)
+      .get()
+    return row?.endsAt ?? null
+  }
+
+  /** Open and completed task counts per day between `from` and `to` (inclusive). */
+  calendar(from: string, to: string): Array<{ date: string; open: number; completed: number }> {
+    return this.db
+      .select({
+        date: tasks.scheduledDate,
+        open: sql<number>`sum(case when ${tasks.status} != 'completed' then 1 else 0 end)`,
+        completed: sql<number>`sum(case when ${tasks.status} = 'completed' then 1 else 0 end)`
+      })
+      .from(tasks)
+      .where(and(gte(tasks.scheduledDate, from), lte(tasks.scheduledDate, to)))
+      .groupBy(tasks.scheduledDate)
+      .orderBy(asc(tasks.scheduledDate))
+      .all()
+      .map((row) => ({ date: row.date, open: Number(row.open), completed: Number(row.completed) }))
   }
 
   update(id: string, patch: TaskPatch): TaskRow | null {

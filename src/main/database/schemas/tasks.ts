@@ -21,6 +21,14 @@ export const tasks = sqliteTable(
     /** Local calendar day in ISO format (YYYY-MM-DD). */
     scheduledDate: text('scheduled_date').notNull(),
     completedAt: integer('completed_at', { mode: 'timestamp_ms' }),
+    /**
+     * Quick task: the minutes it was given (15, 30, 45 or 60). Set while the timer exists; quick
+     * tasks sit above every priority. `timerEndsAt` is set while it runs, `timerRemainingMs` while
+     * it is paused.
+     */
+    quickMinutes: integer('quick_minutes'),
+    timerEndsAt: integer('timer_ends_at', { mode: 'timestamp_ms' }),
+    timerRemainingMs: integer('timer_remaining_ms'),
     sortOrder: sortOrder(),
     createdAt: createdAt(),
     updatedAt: updatedAt()

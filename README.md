@@ -6,7 +6,7 @@ Local-first desktop workspace for Windows: projects, Markdown notes, daily tasks
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Product  | Notely                                                                                                                                                           |
 | Author   | Leds Soft                                                                                                                                                        |
-| Version  | 1.11.0 (all 10 phases complete + automatic updates)                                                                                                              |
+| Version  | 1.12.0 (all 11 phases complete + automatic updates)                                                                                                              |
 | Platform | Windows 11 (x64)                                                                                                                                                 |
 | Stack    | Electron 45 · electron-vite 6 · React 19 · TypeScript 5.9 · Tailwind CSS 4 · shadcn/ui (Base UI) · Zustand · React Router 8 · better-sqlite3 · Drizzle ORM · Zod |
 

@@ -4,6 +4,7 @@ import type {
   Task,
   TaskStatus,
   TaskSummary,
+  TaskTimerInput,
   UpdateTaskInput
 } from '@shared/schemas/tasks'
 import { notely } from '@/lib/notely-api'
@@ -44,6 +45,16 @@ interface TasksState {
   /** Moves unfinished tasks (the cards of a board column) to another day. */
   reschedule: (ids: string[], to: string) => Promise<number>
   clearCompleted: () => Promise<number>
+  /** Quick task timer controls (start, pause, resume, +1 minute, stop). */
+  timer: (input: TaskTimerInput) => Promise<Task>
+  /** When the next running quick timer ends (epoch ms); null when none runs. */
+  nextTimerAt: number | null
+  /** Quick tasks whose time ran out and that were not announced yet. */
+  expiredTimers: Task[]
+  /** Sends expired quick tasks back to "To do" and refreshes when any did. */
+  checkTimers: () => Promise<void>
+  /** Takes the expired quick tasks to announce, emptying the list. */
+  takeExpiredTimers: () => Task[]
 }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -55,6 +66,21 @@ export const useTasksStore = create<TasksState>((set, get) => {
       await notely.tasks.carryOver({ today: todayIso() })
     } catch {
       // not fatal: the tasks stay on their original day
+    }
+  }
+
+  /** Expires finished quick timers; returns true when any task changed. */
+  const expireTimers = async (): Promise<boolean> => {
+    try {
+      const { expired, nextEndsAt } = await notely.tasks.expireTimers()
+      set((state) => ({
+        nextTimerAt: nextEndsAt,
+        expiredTimers:
+          expired.length > 0 ? [...state.expiredTimers, ...expired] : state.expiredTimers
+      }))
+      return expired.length > 0
+    } catch {
+      return false
     }
   }
 
@@ -86,6 +112,8 @@ export const useTasksStore = create<TasksState>((set, get) => {
     days: { past: [], upcoming: [] },
     projectTasks: {},
     backlog: [],
+    nextTimerAt: null,
+    expiredTimers: [],
 
     setDay: async (day) => {
       set({ day })
@@ -97,6 +125,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
       set({ loading: true, error: null })
       try {
         if (day === todayIso()) await carryOver()
+        await expireTimers()
         const [tasks, backlog] = await Promise.all([
           notely.tasks.list({ date: day }),
           notely.tasks.list({ date: day, status: 'todo' })
@@ -240,6 +269,23 @@ export const useTasksStore = create<TasksState>((set, get) => {
       const { count } = await notely.tasks.clearCompleted({ date: get().day })
       await refreshAll()
       return count
+    },
+
+    timer: async (input) => {
+      const task = await notely.tasks.timer(input)
+      await refreshAll([task.projectId])
+      return task
+    },
+
+    checkTimers: async () => {
+      // load() expires them too; call it only when something changed.
+      if (await expireTimers()) await refreshAll()
+    },
+
+    takeExpiredTimers: () => {
+      const expired = get().expiredTimers
+      if (expired.length > 0) set({ expiredTimers: [] })
+      return expired
     }
   }
 })

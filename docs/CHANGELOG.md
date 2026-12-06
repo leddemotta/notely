@@ -4,6 +4,23 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-06 — Calendar drawer, quick notes drawer, quick tasks
+
+### Added
+
+- **Quick tasks**: the timer button in the task field (or "Quick task" in a card's menu) gives a task 15, 30, 45 or 60 minutes. It starts in "Doing" with a red countdown on the card, pause/resume and "+1" to give back a minute lost to a distraction. Quick tasks sit on top of every column, above high, medium and low priority. When the time runs out and the task is not done, it goes back to "To do" with low priority and a toast says so (checked from anywhere in the app and at startup). Completing a quick task ends its timer; moving it to "To do" pauses it. New columns `quick_minutes`, `timer_ends_at`, `timer_remaining_ms` (migration `0004_sharp_maddog`), IPC `tasks:timer` and `tasks:expire-timers`.
+- **Calendar drawer**: the calendar icon in the Daily Tasks header opens a drawer with a month calendar where the days with tasks are marked (a primary dot for open tasks, green when all are done), followed by the upcoming and past days with their counts. Picking a day opens it on the board. IPC `tasks:calendar` (open and completed counts per day; "To do" included). Uses the shadcn `calendar` component (`react-day-picker`).
+
+### Changed
+
+- **Quick notes open in a drawer** on the right instead of splitting the screen with the board. Drag its left edge (or focus it and use the arrow keys) to change the width, which is remembered (`appearance.quickNotesWidth`, replacing `appearance.showQuickNotes`). The header button shows the number of notes.
+- The History menu was replaced by the calendar drawer.
+- The board column counters have a primary background.
+
+### Fixed
+
+- Escape now closes a board column menu or a task menu while its date field has the focus.
+
 ## [1.11.0] — 2026-12-06 — Board column menus, To do per day
 
 ### Added

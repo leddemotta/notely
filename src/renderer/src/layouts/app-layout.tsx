@@ -8,6 +8,7 @@ import { NewProjectDialog } from '@/components/shared/new-project-dialog'
 import { RecoveryKeyDialog } from '@/components/shared/recovery-key-dialog'
 import { UnlockVaultDialog } from '@/components/shared/unlock-vault-dialog'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
+import { useQuickTimerWatcher } from '@/hooks/use-quick-timer-watcher'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { connectDayRollover } from '@/stores/tasks-store'
@@ -19,6 +20,7 @@ import { notely } from '@/lib/notely-api'
 
 export function AppLayout(): React.JSX.Element {
   useGlobalShortcuts()
+  useQuickTimerWatcher()
   const collapsed = useSettingsStore((state) => state.settings.appearance.sidebarCollapsed)
   const update = useSettingsStore((state) => state.update)
   const loadProjects = useProjectsStore((state) => state.load)

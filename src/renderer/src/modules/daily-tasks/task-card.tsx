@@ -15,9 +15,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Translate } from '@/i18n'
 import { readableTextColor } from '@/lib/color'
+import { isQuickTask } from '@/lib/quick-timer'
 import { PRIORITY_KEYS, PRIORITY_STYLES } from '@/lib/task-priority'
 import { cn } from '@/lib/utils'
 import { isCardSurfaceEvent } from './board-events'
+import { QuickTimer } from './quick-timer'
 import { TaskActionItems, type TaskActionsProps } from './task-actions-menu'
 
 /** A single click opens the task; wait this long so a double-click can rename it instead. */
@@ -66,6 +68,8 @@ export interface TaskCardProps extends Omit<TaskActionsProps, 'statusLayout'> {
   onStartEdit: () => void
   onCommitEdit: (value: string) => void
   onCancelEdit: () => void
+  /** Controls of a quick task's timer. */
+  onTimer?: (action: 'pause' | 'resume' | 'add-minute') => void
 }
 
 /** A task on the Daily Tasks board: drag it between columns, click to view, ⋯ for the rest. */
@@ -76,10 +80,12 @@ export function TaskCard({
   onStartEdit,
   onCommitEdit,
   onCancelEdit,
+  onTimer,
   ...actions
 }: TaskCardProps): React.JSX.Element {
   const { t, task, onView, onOpenDialog } = actions
   const done = task.status === 'completed'
+  const quick = isQuickTask(task)
   const [draft, setDraft] = useState(task.title)
   const clickTimer = useRef<number | null>(null)
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -177,6 +183,15 @@ export function TaskCard({
             </p>
           )}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+            {quick && onTimer && (
+              <QuickTimer
+                t={t}
+                task={task}
+                onPause={() => onTimer('pause')}
+                onResume={() => onTimer('resume')}
+                onAddMinute={() => onTimer('add-minute')}
+              />
+            )}
             {project && (
               <span className="text-muted-foreground max-w-36 truncate">{project.name}</span>
             )}

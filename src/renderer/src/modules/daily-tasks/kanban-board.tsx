@@ -183,7 +183,7 @@ function KanbanColumn({
             className={cn('size-2 rounded-full', BOARD_STATUS_DOTS[status])}
           />
           {t(COLUMN_TITLES[status])}
-          <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+          <Badge data-slot="board-column-count" className="h-4.5 px-1.5 text-[10px] tabular-nums">
             {tasks.length}
           </Badge>
         </h2>

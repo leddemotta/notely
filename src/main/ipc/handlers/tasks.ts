@@ -34,4 +34,10 @@ export function registerTaskHandlers(register: RegisterFn, services: { tasks: Ta
     past: services.tasks.history(today),
     upcoming: services.tasks.upcoming(today)
   }))
+  register('tasks:calendar', ({ from, to }) => services.tasks.calendar(from, to))
+  register('tasks:timer', (input) => guard(() => services.tasks.timer(input)))
+  register('tasks:expire-timers', () => {
+    const expired = services.tasks.expireTimers()
+    return { expired, nextEndsAt: services.tasks.nextTimerEnd() }
+  })
 }

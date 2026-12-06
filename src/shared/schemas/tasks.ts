@@ -9,6 +9,16 @@ export const taskStatusSchema = z.enum(TASK_STATUSES)
 export type TaskPriority = z.infer<typeof taskPrioritySchema>
 export type TaskStatus = z.infer<typeof taskStatusSchema>
 
+/** Minutes a quick task can be given. */
+export const QUICK_TASK_MINUTES = [15, 30, 45, 60] as const
+export const quickMinutesSchema = z.union([
+  z.literal(15),
+  z.literal(30),
+  z.literal(45),
+  z.literal(60)
+])
+export type QuickMinutes = z.infer<typeof quickMinutesSchema>
+
 /** Local calendar day, `YYYY-MM-DD`. */
 export const isoDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
 
@@ -22,6 +32,12 @@ export const taskSchema = z.object({
   status: taskStatusSchema,
   scheduledDate: isoDaySchema,
   completedAt: z.number().int().nullable(),
+  /** Quick task: minutes it was given; null for a regular task. */
+  quickMinutes: z.number().int().positive().nullable(),
+  /** Epoch ms when the running timer ends (null while paused or without a timer). */
+  timerEndsAt: z.number().int().nullable(),
+  /** Time left while the timer is paused. */
+  timerRemainingMs: z.number().int().nonnegative().nullable(),
   sortOrder: z.number().int(),
   createdAt: z.number().int(),
   updatedAt: z.number().int()
@@ -45,7 +61,9 @@ export const createTaskInputSchema = z.object({
   priority: taskPrioritySchema.nullable().default(null),
   scheduledDate: isoDaySchema,
   /** New tasks are "Doing" unless created straight into the "To do" backlog. */
-  status: z.enum(['pending', 'todo']).default('pending')
+  status: z.enum(['pending', 'todo']).default('pending'),
+  /** A quick task starts in "Doing" with its timer running, whatever `status` says. */
+  quickMinutes: quickMinutesSchema.nullable().default(null)
 })
 export type CreateTaskInput = z.input<typeof createTaskInputSchema>
 
@@ -92,6 +110,34 @@ export const rescheduleTasksInputSchema = z.object({
   ids: z.array(idSchema).min(1).max(2000),
   to: isoDaySchema
 })
+
+/** Quick task timer controls. `start` (re)starts it with `minutes` and moves the task to Doing. */
+export const taskTimerInputSchema = z.discriminatedUnion('action', [
+  z.object({ id: idSchema, action: z.literal('start'), minutes: quickMinutesSchema }),
+  z.object({ id: idSchema, action: z.literal('pause') }),
+  z.object({ id: idSchema, action: z.literal('resume') }),
+  /** Gives one minute back (time lost to a distraction). */
+  z.object({ id: idSchema, action: z.literal('add-minute') }),
+  /** Turns the quick task back into a regular one. */
+  z.object({ id: idSchema, action: z.literal('stop') })
+])
+export type TaskTimerInput = z.infer<typeof taskTimerInputSchema>
+
+/** Quick tasks whose time ran out: they went back to "To do" with low priority. */
+export const expiredTimersSchema = z.object({
+  expired: z.array(taskSchema),
+  /** When the next running timer ends (epoch ms), so the renderer can check again then. */
+  nextEndsAt: z.number().int().nullable()
+})
+
+/** Days with tasks in a range, for the calendar ("To do" and "Doing" count as open). */
+export const taskCalendarInputSchema = z.object({ from: isoDaySchema, to: isoDaySchema })
+export const taskCalendarDaySchema = z.object({
+  date: isoDaySchema,
+  open: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative()
+})
+export type TaskCalendarDay = z.infer<typeof taskCalendarDaySchema>
 
 export const taskSummarySchema = z.object({
   pendingToday: z.number().int().nonnegative(),

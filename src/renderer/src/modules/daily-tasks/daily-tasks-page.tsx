@@ -8,15 +8,21 @@ import {
   ChevronRightIcon,
   FlagIcon,
   FolderIcon,
-  HistoryIcon,
   PlusIcon,
   SearchIcon,
   StickyNoteIcon,
+  TimerIcon,
   Trash2Icon,
   TriangleAlertIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Task, TaskPriority, TaskStatus } from '@shared/schemas/tasks'
+import {
+  QUICK_TASK_MINUTES,
+  type QuickMinutes,
+  type Task,
+  type TaskPriority,
+  type TaskStatus
+} from '@shared/schemas/tasks'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,9 +38,7 @@ import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -46,7 +50,6 @@ import {
   InputGroupButton,
   InputGroupInput
 } from '@/components/ui/input-group'
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import {
   Select,
   SelectContent,
@@ -61,6 +64,7 @@ import { PageShell } from '@/components/shared/page-shell'
 import { useLocale, useT, type MessageKey, type Translate } from '@/i18n'
 import { appendTranscript } from '@/lib/audio'
 import { formatDay, formatLongDay, shiftDay, todayIso } from '@/lib/format'
+import { isQuickTask, pinQuickTasks } from '@/lib/quick-timer'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
@@ -74,11 +78,15 @@ import { KanbanBoard } from './kanban-board'
 import { ProjectMark, TaskCard } from './task-card'
 import { TaskEditDialog } from './task-edit-dialog'
 import { TaskViewDialog } from './task-view-dialog'
-import { QuickNotesPanel } from './quick-notes-panel'
+import { QuickNotesSheet } from './quick-notes-sheet'
+import { TaskCalendarSheet } from './task-calendar-sheet'
 
 type PriorityFilter = 'all' | TaskPriority | 'none'
 
 const PRIORITY_WEIGHT: Record<string, number> = { high: 3, medium: 2, low: 1 }
+/** Quick tasks weigh more than any priority. */
+const taskWeight = (task: Task) =>
+  isQuickTask(task) ? 4 : (PRIORITY_WEIGHT[task.priority ?? ''] ?? 0)
 const TASK_SORT_KEYS: Record<TaskSort, MessageKey> = {
   manual: 'tasks.sortManual',
   priority: 'tasks.sortPriority',
@@ -87,8 +95,7 @@ const TASK_SORT_KEYS: Record<TaskSort, MessageKey> = {
 }
 /** Derived orders; `Array.prototype.sort` is stable, so ties keep the manual order. */
 const TASK_COMPARATORS: Record<Exclude<TaskSort, 'manual'>, (a: Task, b: Task) => number> = {
-  priority: (a, b) =>
-    (PRIORITY_WEIGHT[b.priority ?? ''] ?? 0) - (PRIORITY_WEIGHT[a.priority ?? ''] ?? 0),
+  priority: (a, b) => taskWeight(b) - taskWeight(a),
   title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
   newest: (a, b) => b.createdAt - a.createdAt
 }
@@ -132,7 +139,6 @@ export function DailyTasksPage(): React.JSX.Element {
   const locale = useLocale()
   const [searchParams, setSearchParams] = useSearchParams()
   const projects = useProjectsStore((state) => state.projects)
-  const showQuickNotes = useSettingsStore((state) => state.settings.appearance.showQuickNotes)
   const updateSettings = useSettingsStore((state) => state.update)
   const quickNoteCount = useQuickNotesStore((state) => state.items.length)
   const loadQuickNotes = useQuickNotesStore((state) => state.load)
@@ -143,11 +149,9 @@ export function DailyTasksPage(): React.JSX.Element {
     loading,
     error,
     summary,
-    days,
     setDay,
     load,
     loadSummary,
-    loadDays,
     create,
     remove,
     duplicate,
@@ -156,6 +160,7 @@ export function DailyTasksPage(): React.JSX.Element {
     reschedule,
     clearCompleted,
     update,
+    timer,
     setStatus: setTaskStatus
   } = useTasksStore()
 
@@ -169,6 +174,9 @@ export function DailyTasksPage(): React.JSX.Element {
   const [title, setTitle] = useState('')
   const [newPriority, setNewPriority] = useState<TaskPriority | null>(null)
   const [newProject, setNewProject] = useState<string | null>(null)
+  const [newQuickMinutes, setNewQuickMinutes] = useState<QuickMinutes | null>(null)
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [viewingTask, setViewingTask] = useState<Task | null>(null)
@@ -178,10 +186,9 @@ export function DailyTasksPage(): React.JSX.Element {
   useEffect(() => {
     void load()
     void loadSummary()
-    void loadDays()
-    // The quick notes button shows how many there are even while the panel is hidden.
+    // The quick notes button shows how many there are while the drawer is closed.
     void loadQuickNotes()
-  }, [load, loadSummary, loadDays, loadQuickNotes])
+  }, [load, loadSummary, loadQuickNotes])
 
   useEffect(() => {
     if (searchParams.get('focus') === 'new') {
@@ -234,8 +241,9 @@ export function DailyTasksPage(): React.JSX.Element {
       if (needle && !task.title.toLowerCase().includes(needle)) return false
       return true
     }
+    // Quick tasks (with a timer) always sit on top of their column, above every priority.
     const order = (list: Task[]) =>
-      sort === 'manual' ? list : [...list].sort(TASK_COMPARATORS[sort])
+      pinQuickTasks(sort === 'manual' ? list : [...list].sort(TASK_COMPARATORS[sort]))
     const archived = new Set(
       projects.filter((project) => project.status === 'archived').map((project) => project.id)
     )
@@ -324,6 +332,20 @@ export function DailyTasksPage(): React.JSX.Element {
         void update({ id: task.id, patch: { projectId } }).catch(errorToast(t))
       }
       onSetStatus={(next) => changeStatus(task, next, true)}
+      onQuickTimer={(minutes) =>
+        void timer(
+          minutes === null
+            ? { id: task.id, action: 'stop' }
+            : { id: task.id, action: 'start', minutes }
+        )
+          .then(() =>
+            toast.success(
+              minutes === null ? t('tasks.quickRemoved') : t('tasks.quickStarted', { minutes })
+            )
+          )
+          .catch(errorToast(t))
+      }
+      onTimer={(action) => void timer({ id: task.id, action }).catch(errorToast(t))}
     />
   )
 
@@ -363,10 +385,13 @@ export function DailyTasksPage(): React.JSX.Element {
         scheduledDate: day,
         priority: newPriority,
         projectId: effectiveNewProject,
-        // A new task starts in "To do"; dragging it to "Doing" starts it.
-        status: 'todo'
+        // A new task starts in "To do"; dragging it to "Doing" starts it. A quick task starts in
+        // "Doing" with its timer running.
+        status: 'todo',
+        quickMinutes: newQuickMinutes
       })
       setNewPriority(null)
+      setNewQuickMinutes(null)
       inputRef.current?.focus()
     } catch (error) {
       setTitle(value)
@@ -397,21 +422,6 @@ export function DailyTasksPage(): React.JSX.Element {
     { value: 'none', label: t('priority.none') }
   ]
 
-  const dateFormat = new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  })
-  const dayItems = (items: string[]) =>
-    items.map((item) => (
-      <DropdownMenuItem key={item} onClick={() => void setDay(item)}>
-        <CalendarDaysIcon />
-        <span className="flex-1">{dateFormat.format(new Date(`${item}T00:00:00`))}</span>
-        {item === day && <CheckIcon />}
-      </DropdownMenuItem>
-    ))
-
   // The day's work is its "To do", "Doing" and "Done" tasks (archived projects left out).
   const dayTotal = tasks.length + boardTodoCount
   const progressText = t('tasks.progressValue', { done: completed, total: dayTotal })
@@ -437,6 +447,50 @@ export function DailyTasksPage(): React.JSX.Element {
                 inputRef.current?.focus()
               }}
             />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <InputGroupButton
+                    variant="ghost"
+                    size={newQuickMinutes ? 'xs' : 'icon-xs'}
+                    className={cn(
+                      newQuickMinutes
+                        ? 'text-red-700 tabular-nums dark:text-red-400'
+                        : 'text-muted-foreground'
+                    )}
+                    aria-label={
+                      newQuickMinutes
+                        ? t('tasks.quickWithValue', { minutes: newQuickMinutes })
+                        : t('tasks.quickTask')
+                    }
+                    title={
+                      newQuickMinutes
+                        ? t('tasks.quickWithValue', { minutes: newQuickMinutes })
+                        : t('tasks.quickTaskHint')
+                    }
+                  />
+                }
+              >
+                <TimerIcon />
+                {newQuickMinutes && (
+                  <span>{t('tasks.minutesShort', { minutes: newQuickMinutes })}</span>
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onClick={() => setNewQuickMinutes(null)}>
+                  <span className="flex-1">{t('tasks.quickNone')}</span>
+                  {newQuickMinutes === null && <CheckIcon />}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {QUICK_TASK_MINUTES.map((minutes) => (
+                  <DropdownMenuItem key={minutes} onClick={() => setNewQuickMinutes(minutes)}>
+                    <TimerIcon className="text-red-700 dark:text-red-400" />
+                    <span className="flex-1">{t('tasks.quickOption', { minutes })}</span>
+                    {newQuickMinutes === minutes && <CheckIcon />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -662,56 +716,40 @@ export function DailyTasksPage(): React.JSX.Element {
       scroll={false}
       actions={
         <>
-          {/* Refresh on open: tasks added to other days since the page loaded must be listed. */}
-          <DropdownMenu onOpenChange={(open) => open && void loadDays()}>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
-              <HistoryIcon />
-              {t('tasks.history')}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 w-64 overflow-y-auto">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{t('tasks.upcoming')}</DropdownMenuLabel>
-                {days.upcoming.length === 0 && (
-                  <p className="text-muted-foreground px-2 py-1 text-xs">{t('tasks.noHistory')}</p>
-                )}
-                {dayItems(days.upcoming)}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{t('tasks.pastDays')}</DropdownMenuLabel>
-                {days.past.length === 0 && (
-                  <p className="text-muted-foreground px-2 py-1 text-xs">{t('tasks.noHistory')}</p>
-                )}
-                {dayItems(days.past)}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <Tooltip>
             <TooltipTrigger
               render={
                 <Button
-                  variant={showQuickNotes ? 'secondary' : 'outline'}
+                  variant={calendarOpen ? 'secondary' : 'outline'}
+                  size="icon"
+                  aria-label={t('tasks.calendar')}
+                  aria-haspopup="dialog"
+                  onClick={() => setCalendarOpen(true)}
+                />
+              }
+            >
+              <CalendarDaysIcon />
+            </TooltipTrigger>
+            <TooltipContent>{t('tasks.calendarHint')}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant={notesOpen ? 'secondary' : 'outline'}
                   size="sm"
-                  aria-pressed={showQuickNotes}
-                  onClick={() =>
-                    void updateSettings({ appearance: { showQuickNotes: !showQuickNotes } }).catch(
-                      errorToast(t)
-                    )
-                  }
+                  aria-haspopup="dialog"
+                  onClick={() => setNotesOpen(true)}
                 />
               }
             >
               <StickyNoteIcon />
               {t('quickNotes.toggle')}
-              {!showQuickNotes && quickNoteCount > 0 && (
-                <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
-                  {quickNoteCount}
-                </Badge>
+              {quickNoteCount > 0 && (
+                <Badge className="h-4.5 px-1.5 text-[10px]">{quickNoteCount}</Badge>
               )}
             </TooltipTrigger>
-            <TooltipContent>
-              {showQuickNotes ? t('quickNotes.hide') : t('quickNotes.show')}
-            </TooltipContent>
+            <TooltipContent>{t('quickNotes.show')}</TooltipContent>
           </Tooltip>
           <span aria-hidden="true" className="bg-border mx-0.5 h-5 w-px" />
           <div className="flex items-center gap-1">
@@ -757,23 +795,21 @@ export function DailyTasksPage(): React.JSX.Element {
         </>
       }
     >
-      {showQuickNotes ? (
-        <ResizablePanelGroup orientation="horizontal" className="h-full min-h-0">
-          <ResizablePanel defaultSize="72%" minSize="45%" className="min-h-0">
-            {boardColumn}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel
-            defaultSize="28%"
-            minSize="20%"
-            className="bg-muted/20 min-h-0 overflow-y-auto"
-          >
-            <QuickNotesPanel day={day} dayLabel={dayLabel(day)} />
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      ) : (
-        <div className="h-full min-h-0">{boardColumn}</div>
-      )}
+      <div className="h-full min-h-0">{boardColumn}</div>
+
+      <TaskCalendarSheet
+        open={calendarOpen}
+        onOpenChange={setCalendarOpen}
+        day={day}
+        onPickDay={(next) => void setDay(next)}
+        refreshKey={tasks}
+      />
+      <QuickNotesSheet
+        open={notesOpen}
+        onOpenChange={setNotesOpen}
+        day={day}
+        dayLabel={dayLabel(day)}
+      />
 
       <TaskEditDialog task={editingTask} projects={projects} onClose={() => setEditingTask(null)} />
       <TaskViewDialog

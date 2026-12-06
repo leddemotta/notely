@@ -280,14 +280,56 @@ test('carries an unfinished task from a past day over to today', async () => {
   await expect(page.getByText('Done yesterday')).toBeVisible()
   await page.getByRole('button', { name: 'Today', exact: true }).click()
 
-  // The History menu lists upcoming and past days and jumps to the chosen one.
-  await page.getByRole('button', { name: 'History' }).click()
-  const pastDays = page.getByRole('group', { name: 'Past days' })
-  await expect(pastDays).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Upcoming' })).toBeVisible()
-  await pastDays.getByRole('menuitem').first().click()
-  await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeEnabled()
+  // The calendar drawer marks the days with tasks, lists past and upcoming days and opens the
+  // chosen one on the board.
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click()
+  const calendar = page.getByRole('dialog', { name: 'Calendar' })
+  await expect(calendar).toBeVisible()
+  await expect(calendar.getByRole('button', { name: /all 1 done/ })).toBeVisible()
+  await expect(calendar.getByRole('region', { name: 'Upcoming' })).toBeVisible()
+  await calendar.getByRole('region', { name: 'Past days' }).getByRole('button').first().click()
+  await expect(calendar).toBeHidden()
+  await expect(page.getByText('Done yesterday')).toBeVisible()
   await page.getByRole('button', { name: 'Today', exact: true }).click()
+})
+
+test('runs a quick task timer on top of its column', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Regular doing')
+  await input.press('Enter')
+  await setCardStatus('Regular doing', 'Doing')
+  await page.getByRole('button', { name: 'Quick task', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Quick task · 15 min' }).click()
+  await input.fill('Quick fifteen')
+  await input.press('Enter')
+  // A quick task starts in Doing, first in the column, with a running red timer.
+  const quickCard = column('pending').locator('[data-slot="task-card"]').first()
+  await expect(quickCard).toContainText('Quick fifteen')
+  await expect(quickCard.getByRole('timer')).toHaveAccessibleName(/1[45]:\d\d left/)
+  await quickCard.getByRole('button', { name: 'Pause timer' }).click()
+  await expect(quickCard.getByRole('timer')).toHaveAccessibleName(/Paused/)
+  await quickCard.getByRole('button', { name: 'Add one minute' }).click()
+  await expect(quickCard.getByRole('timer')).toHaveAccessibleName(/Paused, 1[56]:\d\d left/)
+  await quickCard.getByRole('button', { name: 'Resume timer' }).click()
+  await expect(quickCard.getByRole('timer')).toHaveAccessibleName(/left/)
+  await setCardStatus('Quick fifteen', 'Done')
+  await expect(column('completed').getByText('Quick fifteen')).toBeVisible()
+  await expect(page.getByRole('timer')).toHaveCount(0)
+})
+
+test('opens quick notes in a resizable drawer', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Quick notes/ }).click()
+  const drawer = page.getByRole('dialog', { name: 'Quick notes' })
+  await expect(drawer).toBeVisible()
+  const handle = drawer.getByRole('separator', { name: 'Resize quick notes' })
+  const before = Number(await handle.getAttribute('aria-valuenow'))
+  await handle.focus()
+  await handle.press('ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', String(before + 32))
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
 })
 
 test('moves the cards a column shows to the next day from the column menu', async () => {

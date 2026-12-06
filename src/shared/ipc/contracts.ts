@@ -69,7 +69,11 @@ import {
   taskListQuerySchema,
   taskSchema,
   duplicateTaskInputSchema,
+  expiredTimersSchema,
+  taskCalendarDaySchema,
+  taskCalendarInputSchema,
   taskSummarySchema,
+  taskTimerInputSchema,
   updateTaskInputSchema
 } from '../schemas/tasks'
 import {
@@ -237,6 +241,9 @@ export const ipcContracts = {
     input: z.object({ today: isoDaySchema }),
     output: z.object({ past: z.array(isoDaySchema), upcoming: z.array(isoDaySchema) })
   },
+  'tasks:calendar': { input: taskCalendarInputSchema, output: z.array(taskCalendarDaySchema) },
+  'tasks:timer': { input: taskTimerInputSchema, output: taskSchema },
+  'tasks:expire-timers': { input: noInput, output: expiredTimersSchema },
 
   // Quick notes (scratchpad inbox on the home page)
   'quick-notes:list': { input: noInput, output: z.array(quickNoteSchema) },

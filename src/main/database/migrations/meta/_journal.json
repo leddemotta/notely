@@ -29,6 +29,13 @@
       "when": 1796330408514,
       "tag": "0003_colorful_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796581341256,
+      "tag": "0004_sharp_maddog",
+      "breakpoints": true
     }
   ]
 }
