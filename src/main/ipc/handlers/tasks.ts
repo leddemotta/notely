@@ -26,9 +26,7 @@ export function registerTaskHandlers(register: RegisterFn, services: { tasks: Ta
     guard(() => services.tasks.duplicate(id, scheduledDate))
   )
   register('tasks:reorder', ({ date, orderedIds }) => services.tasks.reorder(date, orderedIds))
-  register('tasks:move-pending', ({ from, to }) => ({
-    count: services.tasks.movePending(from, to)
-  }))
+  register('tasks:reschedule', ({ ids, to }) => ({ count: services.tasks.reschedule(ids, to) }))
   register('tasks:carry-over', ({ today }) => ({ count: services.tasks.carryOver(today) }))
   register('tasks:clear-completed', ({ date }) => ({ count: services.tasks.clearCompleted(date) }))
   register('tasks:summary', ({ today }) => services.tasks.summary(today))

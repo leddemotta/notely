@@ -27,7 +27,7 @@ Condensed from the product specification. Items are tracked phase by phase in [R
 
 ### Daily Tasks
 
-Three-column board (To do = backlog of every project, Doing = the day, Done) with drag and drop between columns, create (title only is enough), edit, delete, duplicate, complete/reopen (Done cards faded and struck through), drag-and-drop reorder inside a column, optional project link shown as the project logo, tasks created from note text, optional priority, scheduled date, filters (project, priority), search, a "To do" backlog status that needs a project, clear completed with confirmation, move pending tasks to another day, unfinished tasks from past days carried over to today automatically (on opening Today, at startup and when the day changes) until completed, history, daily progress.
+Three-column board (To do and Doing of the day, Done) with drag and drop between columns, create (title only is enough; new tasks start in To do), edit, delete, duplicate, complete/reopen (Done cards faded and struck through), drag-and-drop reorder inside a column, optional project link shown as the project logo, tasks created from note text, optional priority, scheduled date, filters (project, priority), search, a "To do" backlog status that needs a project, clear completed with confirmation, move the cards of a column (To do or Doing) to another day from its ⋯ menu, unfinished (To do and Doing) tasks from past days carried over to today automatically (on opening Today, at startup and when the day changes) until completed, history, daily progress.
 
 ### Projects
 

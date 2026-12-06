@@ -177,13 +177,31 @@ describe('task service', () => {
     expect(tasks.duplicate(todo.id, TODAY).status).toBe('todo')
   })
 
-  it('moves pending tasks to another day and clears completed ones', () => {
+  it('moves the cards of a column to another day and clears completed ones', async () => {
+    const project = await projects.create({ name: 'Column' })
+    const waiting = tasks.create({ title: 'Waiting', scheduledDate: TOMORROW })
     const a = tasks.create({ title: 'Pending', scheduledDate: TODAY })
+    const c = tasks.create({ title: 'Pending 2', scheduledDate: TODAY })
     const b = tasks.create({ title: 'Done', scheduledDate: TODAY })
     tasks.toggle(b.id)
-    expect(tasks.movePending(TODAY, TOMORROW)).toBe(1)
-    expect(tasks.get(a.id).scheduledDate).toBe(TOMORROW)
+    const todo = tasks.create({
+      title: 'To do',
+      projectId: project.id,
+      scheduledDate: TODAY,
+      status: 'todo'
+    })
+    // Completed tasks never move; the others keep their status and order, after the target's.
+    expect(tasks.reschedule([c.id, a.id, b.id], TOMORROW)).toBe(2)
+    expect(tasks.list({ date: TOMORROW, limit: 10 }).map((task) => task.id)).toEqual([
+      waiting.id,
+      a.id,
+      c.id
+    ])
     expect(tasks.get(b.id).scheduledDate).toBe(TODAY)
+    expect(tasks.reschedule([todo.id], TOMORROW)).toBe(1)
+    expect(tasks.get(todo.id)).toMatchObject({ status: 'todo', scheduledDate: TOMORROW })
+    expect(tasks.list({ status: 'todo', date: TODAY, limit: 10 })).toHaveLength(0)
+    expect(tasks.list({ status: 'todo', date: TOMORROW, limit: 10 })).toHaveLength(1)
     expect(tasks.clearCompleted(TODAY)).toBe(1)
     expect(tasks.list({ date: TODAY, limit: 10 })).toHaveLength(0)
   })
@@ -237,16 +255,18 @@ describe('task service', () => {
     expect(todo.completedAt).toBeNull()
     expect(tasks.list({ date: TODAY, limit: 100 }).map((task) => task.id)).toEqual([doing.id])
     expect(tasks.list({ projectId: project.id, limit: 100 })).toHaveLength(2)
+    // Open today counts "To do" too (the sidebar badge).
     expect(tasks.summary(TODAY)).toEqual({
-      pendingToday: 1,
+      pendingToday: 2,
       completedToday: 0,
       overdue: 0,
       openByProject: { [project.id]: 2 }
     })
-    // To-do tasks from past days are not carried over and do not count as history.
+    // To-do tasks from past days follow to today, still "To do", and do not count as history.
     const old = tasks.create({ title: 'Old', projectId: project.id, scheduledDate: '2026-11-20' })
     tasks.update({ id: old.id, patch: { status: 'todo' } })
-    expect(tasks.carryOver(TODAY)).toBe(0)
+    expect(tasks.carryOver(TODAY)).toBe(1)
+    expect(tasks.get(old.id)).toMatchObject({ status: 'todo', scheduledDate: TODAY })
     expect(tasks.history(TODAY)).toEqual([])
     // Duplicating keeps it in "To do"; checking it completes it.
     expect(tasks.duplicate(todo.id).status).toBe('todo')
@@ -277,6 +297,10 @@ describe('task service', () => {
     ])
     expect(tasks.list({ date: TODAY, limit: 100 }).map((task) => task.title)).toEqual([
       'Doing today'
+    ])
+    // The board lists the "To do" of one day.
+    expect(tasks.list({ status: 'todo', date: TODAY, limit: 100 }).map((t) => t.title)).toEqual([
+      'Second idea'
     ])
     // Pulling one onto a day makes it "Doing" there.
     tasks.update({ id: first.id, patch: { status: 'pending', scheduledDate: TODAY } })

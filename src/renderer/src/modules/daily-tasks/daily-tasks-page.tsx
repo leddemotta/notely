@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import {
-  ArrowRightIcon,
   ArrowUpDownIcon,
   CalendarDaysIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  EllipsisIcon,
   FlagIcon,
   FolderIcon,
   HistoryIcon,
@@ -71,6 +69,7 @@ import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useTasksStore } from '@/stores/tasks-store'
 import { TASK_SORTS, type TaskSort } from '@shared/schemas/settings'
+import { ColumnMenu, ColumnMoveMenu } from './column-move-menu'
 import { KanbanBoard } from './kanban-board'
 import { ProjectMark, TaskCard } from './task-card'
 import { TaskEditDialog } from './task-edit-dialog'
@@ -149,13 +148,12 @@ export function DailyTasksPage(): React.JSX.Element {
     load,
     loadSummary,
     loadDays,
-    loadBacklog,
     create,
     remove,
     duplicate,
     reorder,
     moveToDay,
-    movePending,
+    reschedule,
     clearCompleted,
     update,
     setStatus: setTaskStatus
@@ -181,10 +179,9 @@ export function DailyTasksPage(): React.JSX.Element {
     void load()
     void loadSummary()
     void loadDays()
-    void loadBacklog()
     // The quick notes button shows how many there are even while the panel is hidden.
     void loadQuickNotes()
-  }, [load, loadSummary, loadDays, loadBacklog, loadQuickNotes])
+  }, [load, loadSummary, loadDays, loadQuickNotes])
 
   useEffect(() => {
     if (searchParams.get('focus') === 'new') {
@@ -204,6 +201,12 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const completed = tasks.filter((task) => task.status === 'completed').length
   const pendingCount = tasks.length - completed
+  const boardTodoCount = useMemo(() => {
+    const archived = new Set(
+      projects.filter((project) => project.status === 'archived').map((project) => project.id)
+    )
+    return backlog.filter((task) => !archived.has(task.projectId ?? '')).length
+  }, [backlog, projects])
 
   const activeProjects = projects.filter((project) => project.status !== 'archived')
   const projectById = useMemo(
@@ -244,6 +247,19 @@ export function DailyTasksPage(): React.JSX.Element {
       completed: order(dayTasks.filter((task) => task.status === 'completed'))
     } satisfies Record<TaskStatus, Task[]>
   }, [tasks, backlog, projects, projectFilter, priorityFilter, query, sort])
+
+  const filtersActive = projectFilter !== 'all' || priorityFilter !== 'all' || query.trim() !== ''
+
+  /** Moves every card a column shows (so with filters on, only those) to another day. */
+  const moveColumn = (list: Task[], target: string) => {
+    if (list.length === 0) return
+    void reschedule(
+      list.map((task) => task.id),
+      target
+    )
+      .then((count) => toast.success(t('tasks.movedMany', { count, day: dayLabel(target) })))
+      .catch(errorToast(t))
+  }
 
   const changeStatus = (task: Task, next: TaskStatus, announce: boolean) => {
     if (next === 'todo' && !task.projectId) {
@@ -346,7 +362,9 @@ export function DailyTasksPage(): React.JSX.Element {
         title: value,
         scheduledDate: day,
         priority: newPriority,
-        projectId: effectiveNewProject
+        projectId: effectiveNewProject,
+        // A new task starts in "To do"; dragging it to "Doing" starts it.
+        status: 'todo'
       })
       setNewPriority(null)
       inputRef.current?.focus()
@@ -394,7 +412,9 @@ export function DailyTasksPage(): React.JSX.Element {
       </DropdownMenuItem>
     ))
 
-  const progressText = t('tasks.progressValue', { done: completed, total: tasks.length })
+  // The day's work is its "To do", "Doing" and "Done" tasks (archived projects left out).
+  const dayTotal = tasks.length + boardTodoCount
+  const progressText = t('tasks.progressValue', { done: completed, total: dayTotal })
 
   const boardColumn = (
     <div className="@container flex h-full min-h-0 flex-col gap-3 px-5 pt-4 pb-3">
@@ -583,6 +603,43 @@ export function DailyTasksPage(): React.JSX.Element {
           onMove={(task, status) => changeStatus(task, status, false)}
           onReorder={reorderWithin}
           onAddTodo={addTodo}
+          renderColumnActions={(status, list) =>
+            status === 'completed' ? (
+              <ColumnMenu t={t} column={t('tasks.columnDone')}>
+                <DropdownMenuItem
+                  variant="destructive"
+                  disabled={completed === 0}
+                  onClick={() => setConfirmClear(true)}
+                >
+                  <Trash2Icon />
+                  <span className="flex-1">{t('tasks.clearCompleted')}</span>
+                  <span className="text-xs tabular-nums opacity-80">{completed}</span>
+                </DropdownMenuItem>
+              </ColumnMenu>
+            ) : (
+              <ColumnMoveMenu
+                t={t}
+                column={t(status === 'todo' ? 'taskStatus.todo' : 'taskStatus.doing')}
+                day={day}
+                count={list.length}
+                filtered={filtersActive}
+                dayLabel={dayLabel}
+                onMove={(target) => moveColumn(list, target)}
+                extra={
+                  status === 'pending' ? (
+                    <DropdownMenuItem
+                      disabled={pendingCount < 2}
+                      onClick={() => void applyPriorityOrder()}
+                      title={t('tasks.applyPriorityOrderHint')}
+                    >
+                      <FlagIcon />
+                      {t('tasks.applyPriorityOrder')}
+                    </DropdownMenuItem>
+                  ) : undefined
+                }
+              />
+            )
+          }
         />
       )}
       <p className="text-muted-foreground shrink-0 text-xs">
@@ -598,67 +655,13 @@ export function DailyTasksPage(): React.JSX.Element {
       titleAddon={`· ${formatLongDay(day, locale)}`}
       description={t('tasks.daySummary', {
         done: completed,
-        total: tasks.length,
+        total: dayTotal,
         doing: pendingCount
       })}
-      leading={<DayProgressRing done={completed} total={tasks.length} label={progressText} />}
+      leading={<DayProgressRing done={completed} total={dayTotal} label={progressText} />}
       scroll={false}
       actions={
         <>
-          <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <DropdownMenuTrigger
-                    render={
-                      <Button variant="ghost" size="icon" aria-label={t('tasks.dayActions')} />
-                    }
-                  />
-                }
-              >
-                <EllipsisIcon />
-              </TooltipTrigger>
-              <TooltipContent>{t('tasks.dayActions')}</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align="start" className="w-64">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{t('tasks.dayActions')}</DropdownMenuLabel>
-                <DropdownMenuItem
-                  disabled={pendingCount === 0}
-                  onClick={() => {
-                    const target = shiftDay(day, 1)
-                    void movePending(target)
-                      .then((count) =>
-                        toast.success(t('tasks.movedPending', { count, day: dayLabel(target) }))
-                      )
-                      .catch(errorToast(t))
-                  }}
-                >
-                  <ArrowRightIcon />
-                  <span className="flex-1">{t('tasks.movePendingAll')}</span>
-                  <span className="text-muted-foreground text-xs tabular-nums">{pendingCount}</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={pendingCount < 2}
-                  onClick={() => void applyPriorityOrder()}
-                  title={t('tasks.applyPriorityOrderHint')}
-                >
-                  <FlagIcon />
-                  {t('tasks.applyPriorityOrder')}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={completed === 0}
-                onClick={() => setConfirmClear(true)}
-              >
-                <Trash2Icon />
-                <span className="flex-1">{t('tasks.clearCompleted')}</span>
-                <span className="text-xs tabular-nums opacity-80">{completed}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
           {/* Refresh on open: tasks added to other days since the page loaded must be listed. */}
           <DropdownMenu onOpenChange={(open) => open && void loadDays()}>
             <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>

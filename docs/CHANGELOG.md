@@ -4,6 +4,19 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-06 — Board column menus, To do per day
+
+### Added
+
+- **Column menu** (⋯ at the right of each board column header, `modules/daily-tasks/column-move-menu.tsx`): To do and Doing move every card the column shows to today (when another day is shown), the next day, next week or a picked date in one step (`tasks:reschedule`, completed tasks never move; with filters on only the shown cards move and the menu says so). Doing also has "Apply priority order"; Done has "Clear completed".
+
+### Changed
+
+- **New tasks start in "To do"**: the board's task field, quick notes, "Create task" in a note and the project quick add create the task in "To do" for its day; dragging it to "Doing" starts it. The progress ring and the day summary count "To do" in the total, and the sidebar badge counts the open ("To do" and "Doing") tasks of today.
+- **To do belongs to a day**: the first column lists the "To do" tasks of the day shown (`tasks:list { status: 'todo', date }`), and unfinished "To do" tasks from past days are carried over to today with the "Doing" ones, so a moved column shows up on its new day. Moving a single "To do" task to another day keeps it in "To do".
+- The board columns scroll with a primary-coloured scrollbar (`.scrollbar-primary` in `globals.css`, same thin shape as the others).
+- The header ⋯ "Day actions" menu is gone: its actions moved into the column menus, and "Move pending to next day" (`tasks:move-pending`) was replaced by the column move.
+
 ## [1.10.0] — 2026-12-05 — Daily Tasks kanban board
 
 ### Added

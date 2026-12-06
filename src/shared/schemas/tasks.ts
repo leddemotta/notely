@@ -74,7 +74,10 @@ export const taskListQuerySchema = z.object({
   date: isoDaySchema.optional(),
   /** Tasks linked to this project (any day). */
   projectId: idSchema.optional(),
-  /** Every "To do" (backlog) task of every project, for the Daily Tasks board. */
+  /**
+   * "To do" tasks of every project, for the Daily Tasks board: those of `date` when it is given,
+   * otherwise all of them.
+   */
   status: z.literal('todo').optional(),
   limit: z.number().int().min(1).max(2000).default(500)
 })
@@ -84,7 +87,11 @@ export const reorderTasksInputSchema = z.object({
   orderedIds: z.array(idSchema).max(2000)
 })
 
-export const movePendingInputSchema = z.object({ from: isoDaySchema, to: isoDaySchema })
+/** Move unfinished tasks (the cards of a board column) to another day. */
+export const rescheduleTasksInputSchema = z.object({
+  ids: z.array(idSchema).min(1).max(2000),
+  to: isoDaySchema
+})
 
 export const taskSummarySchema = z.object({
   pendingToday: z.number().int().nonnegative(),

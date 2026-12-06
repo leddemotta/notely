@@ -13,15 +13,15 @@ Notely is a personal workspace for people who run several projects at once and w
 
 ## Modules
 
-| Module      | Purpose                                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------------------------- |
-| Daily Tasks | Day-by-day kanban board (To do backlog of every project, Doing, Done) with project logos, priorities, progress and history. Default start page. |
-| Projects    | Container for notes, tasks, bookmarks and linked credentials. Status, favourites, logo, links.          |
-| Notes       | Markdown notes per project, folders, visual/source/split editor, versions, import/export.               |
-| Bookmarks   | Links with automatic metadata and favicons, categories, project links.                                  |
-| API Keys    | Encrypted development credentials (keys, tokens, PEM material), environments, expiry.                   |
-| Passwords   | Encrypted logins with a secure generator.                                                               |
-| Settings    | General, appearance, editor, security, storage, backup, shortcuts, about.                               |
+| Module      | Purpose                                                                                                                                                                                  |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily Tasks | Day-by-day kanban board (To do, Doing and Done of each day, with column menus to move a column to another day) with project logos, priorities, progress and history. Default start page. |
+| Projects    | Container for notes, tasks, bookmarks and linked credentials. Status, favourites, logo, links.                                                                                           |
+| Notes       | Markdown notes per project, folders, visual/source/split editor, versions, import/export.                                                                                                |
+| Bookmarks   | Links with automatic metadata and favicons, categories, project links.                                                                                                                   |
+| API Keys    | Encrypted development credentials (keys, tokens, PEM material), environments, expiry.                                                                                                    |
+| Passwords   | Encrypted logins with a secure generator.                                                                                                                                                |
+| Settings    | General, appearance, editor, security, storage, backup, shortcuts, about.                                                                                                                |
 
 ## Target user and platform
 

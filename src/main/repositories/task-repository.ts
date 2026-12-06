@@ -1,4 +1,18 @@
-import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  sql
+} from 'drizzle-orm'
 import type { NotelyDatabase } from '@main/database/client'
 import { tasks, type Task as TaskRow } from '@main/database/schemas'
 
@@ -39,6 +53,16 @@ export class TaskRepository {
       .from(tasks)
       .where(and(eq(tasks.scheduledDate, date), ne(tasks.status, 'todo')))
       .orderBy(asc(tasks.sortOrder), asc(tasks.createdAt))
+      .all()
+  }
+
+  /** The "To do" tasks of one day, oldest first, whatever their project. */
+  listTodoByDate(date: string): TaskRow[] {
+    return this.db
+      .select()
+      .from(tasks)
+      .where(and(eq(tasks.scheduledDate, date), eq(tasks.status, 'todo')))
+      .orderBy(asc(tasks.createdAt))
       .all()
   }
 
@@ -116,17 +140,22 @@ export class TaskRepository {
     })
   }
 
-  movePending(from: string, to: string): number {
-    const pending = this.db
+  /**
+   * Moves the given unfinished ("To do" or "Doing") tasks to `to`, appended after that day's tasks
+   * in their current order; completed and unknown ids are skipped. Returns how many moved.
+   */
+  reschedule(ids: string[], to: string): number {
+    if (ids.length === 0) return 0
+    const rows = this.db
       .select({ id: tasks.id })
       .from(tasks)
-      .where(and(eq(tasks.scheduledDate, from), eq(tasks.status, 'pending')))
-      .orderBy(asc(tasks.sortOrder))
+      .where(and(inArray(tasks.id, ids), ne(tasks.status, 'completed')))
+      .orderBy(asc(tasks.scheduledDate), asc(tasks.sortOrder), asc(tasks.createdAt))
       .all()
-    if (pending.length === 0) return 0
+    if (rows.length === 0) return 0
     let next = this.nextSortOrder(to)
     this.db.transaction((tx) => {
-      for (const { id } of pending) {
+      for (const { id } of rows) {
         tx.update(tasks)
           .set({ scheduledDate: to, sortOrder: next, updatedAt: new Date() })
           .where(eq(tasks.id, id))
@@ -134,7 +163,7 @@ export class TaskRepository {
         next += 1
       }
     })
-    return pending.length
+    return rows.length
   }
 
   /** Gives every task without a project to `projectId` (the General project). */
@@ -161,14 +190,14 @@ export class TaskRepository {
   }
 
   /**
-   * Moves every pending task scheduled before `today` to `today`, appended after today's tasks in
-   * their original order (oldest day first). Returns how many moved.
+   * Moves every unfinished ("To do" or "Doing") task scheduled before `today` to `today`, appended
+   * after today's tasks in their original order (oldest day first). Returns how many moved.
    */
-  carryOverPending(today: string): number {
+  carryOverUnfinished(today: string): number {
     const pending = this.db
       .select({ id: tasks.id })
       .from(tasks)
-      .where(and(lt(tasks.scheduledDate, today), eq(tasks.status, 'pending')))
+      .where(and(lt(tasks.scheduledDate, today), ne(tasks.status, 'completed')))
       .orderBy(asc(tasks.scheduledDate), asc(tasks.sortOrder))
       .all()
     if (pending.length === 0) return 0
@@ -216,7 +245,8 @@ export class TaskRepository {
     for (const row of openRows) if (row.projectId) openByProject[row.projectId] = row.value
     return {
       openByProject,
-      pendingToday: countWhere(and(eq(tasks.scheduledDate, today), eq(tasks.status, 'pending'))),
+      // Open today: "To do" and "Doing".
+      pendingToday: countWhere(and(eq(tasks.scheduledDate, today), ne(tasks.status, 'completed'))),
       completedToday: countWhere(
         and(eq(tasks.scheduledDate, today), eq(tasks.status, 'completed'))
       ),

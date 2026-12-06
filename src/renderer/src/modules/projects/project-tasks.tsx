@@ -56,7 +56,8 @@ export function ProjectTasks({ project, projects, tasks }: ProjectTasksProps): R
             void createTask({
               title: value,
               projectId: project.id,
-              scheduledDate: todayIso()
+              scheduledDate: todayIso(),
+              status: 'todo'
             }).catch(errorToast(t))
           }}
         >

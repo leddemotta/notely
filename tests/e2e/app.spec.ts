@@ -188,8 +188,8 @@ test('adds a daily task that survives a restart and can be completed', async () 
   const input = page.getByPlaceholder(/Add a task/)
   await input.fill('Persisted task')
   await input.press('Enter')
-  // New tasks start in Doing.
-  await expect(column('pending').getByText('Persisted task')).toBeVisible()
+  // New tasks start in To do.
+  await expect(column('todo').getByText('Persisted task')).toBeVisible()
   await setCardStatus('Persisted task', 'Done')
   await expect(column('completed').getByText('Persisted task')).toBeVisible()
   await expect(page.getByText(/1 of 1 done/)).toBeVisible()
@@ -207,7 +207,7 @@ test('moves tasks between the board columns by menu and by drag and drop', async
   await input.press('Enter')
   await input.fill('Board second')
   await input.press('Enter')
-  await expect(column('pending').getByText('Board second')).toBeVisible()
+  await expect(column('todo').getByText('Board second')).toBeVisible()
 
   // Done from the menu: the card is faded and struck through in the Done column.
   await setCardStatus('Board first', 'Done')
@@ -288,6 +288,42 @@ test('carries an unfinished task from a past day over to today', async () => {
   await pastDays.getByRole('menuitem').first().click()
   await expect(page.getByRole('button', { name: 'Today', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Today', exact: true }).click()
+})
+
+test('moves the cards a column shows to the next day from the column menu', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  for (const title of ['Column move one', 'Column move two', 'Column stays']) {
+    await input.fill(title)
+    await input.press('Enter')
+    await expect(column('todo').getByText(title)).toBeVisible()
+  }
+  // With a filter on, only the cards it shows move, and the menu says so.
+  const search = page.getByPlaceholder('Search tasks')
+  await search.fill('Column move')
+  await expect(column('todo').locator('[data-slot="task-card"]')).toHaveCount(2)
+  await page.getByRole('button', { name: 'To do column actions' }).click()
+  await expect(page.getByText('Move the 2 task(s) of this column to')).toBeVisible()
+  await expect(page.getByText('Only the tasks the filters show are moved.')).toBeVisible()
+  await page.getByRole('menuitem', { name: /^Next day/ }).click()
+  await expect(column('todo').locator('[data-slot="task-card"]')).toHaveCount(0)
+  await search.fill('')
+  await expect(card('Column stays')).toBeVisible()
+  await expect(card('Column move one')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Next day' }).click()
+  // Still "To do", now on the next day.
+  await expect(column('todo').getByText('Column move one')).toBeVisible()
+  await expect(column('todo').getByText('Column move two')).toBeVisible()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+
+  // The day actions live in the columns: priority order in Doing, clearing in Done.
+  await page.getByRole('button', { name: 'Doing column actions' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Apply priority order' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Done column actions' }).click()
+  await expect(page.getByRole('menuitem', { name: /Clear completed/ })).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('opens the task actions from the row menu button', async () => {
@@ -573,7 +609,7 @@ test('switches the sidebar favorites between the list and the grid', async () =>
   await expect(favorite).toContainText('No open tasks · 0 notes')
 })
 
-test('moves a project task to "To do", into the board backlog, and back to "Doing"', async () => {
+test('adds a project task in "To do", shows it on the board and moves it to "Doing"', async () => {
   await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
   await page.getByRole('button', { name: 'New project' }).first().click()
   await page.getByLabel('Name').fill('Backlog Project')
@@ -585,14 +621,12 @@ test('moves a project task to "To do", into the board backlog, and back to "Doin
   await quickAdd.press('Enter')
   await expect(page.getByRole('tab', { name: /Tasks/ })).toContainText('1')
 
+  // A new task starts in "To do".
   const row = page.getByRole('listitem').filter({ hasText: 'Someday task' })
-  await row.getByRole('button', { name: 'Task actions' }).click()
-  await page.getByRole('menuitem', { name: 'Status' }).click()
-  await page.getByRole('menuitemradio', { name: 'To do' }).click()
   const todoSection = page.getByRole('region', { name: /To do/ })
   await expect(todoSection.getByText('Someday task')).toBeVisible()
 
-  // On Daily Tasks the backlog of every project is the To do column.
+  // On Daily Tasks the "To do" of every project for today is the To do column.
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   await expect(column('todo').getByText('Someday task')).toBeVisible()
@@ -600,9 +634,13 @@ test('moves a project task to "To do", into the board backlog, and back to "Doin
 
   await page.goBack()
   await expect(page.getByRole('tab', { name: /Tasks/ })).toHaveAttribute('aria-selected', 'true')
-  await row.getByRole('button', { name: 'Task actions' }).click()
-  await page.getByRole('menuitem', { name: 'Status' }).click()
-  await page.getByRole('menuitemradio', { name: 'Doing' }).click()
+  // The project page reloads its tasks on return, which can close a menu opened too early.
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await row.getByRole('button', { name: 'Task actions' }).click()
+    await page.getByRole('menuitem', { name: 'Status' }).click({ timeout: 2000 })
+    await page.getByRole('menuitemradio', { name: 'Doing' }).click({ timeout: 2000 })
+  }).toPass({ timeout: 15000 })
   await expect(page.getByRole('region', { name: /Doing/ }).getByText('Someday task')).toBeVisible()
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   await expect(column('pending').getByText('Someday task')).toBeVisible()

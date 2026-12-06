@@ -134,7 +134,7 @@ const notelyApi = {
     delete: method('tasks:delete'),
     duplicate: method('tasks:duplicate'),
     reorder: method('tasks:reorder'),
-    movePending: method('tasks:move-pending'),
+    reschedule: method('tasks:reschedule'),
     carryOver: method('tasks:carry-over'),
     clearCompleted: method('tasks:clear-completed'),
     summary: method('tasks:summary'),

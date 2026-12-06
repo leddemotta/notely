@@ -251,7 +251,8 @@ export function QuickNotesPanel({ day, dayLabel }: QuickNotesPanelProps): React.
                   description,
                   projectId,
                   scheduledDate: day,
-                  priority: null
+                  priority: null,
+                  status: 'todo'
                 })
                 if (removeAfter) {
                   await remove(item.id)

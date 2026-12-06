@@ -17,7 +17,7 @@ interface TasksState {
   summary: TaskSummary
   days: { past: string[]; upcoming: string[] }
   projectTasks: Record<string, Task[]>
-  /** "To do" tasks of every project: the first column of the Daily Tasks board. */
+  /** "To do" tasks of the day, from every project: the first column of the Daily Tasks board. */
   backlog: Task[]
 
   setDay: (day: string) => Promise<void>
@@ -27,7 +27,6 @@ interface TasksState {
   carryOver: () => Promise<void>
   loadDays: () => Promise<void>
   loadProject: (projectId: string) => Promise<void>
-  loadBacklog: () => Promise<void>
   create: (input: CreateTaskInput) => Promise<Task>
   update: (input: UpdateTaskInput) => Promise<Task>
   toggle: (id: string) => Promise<void>
@@ -35,14 +34,15 @@ interface TasksState {
   /** Copies a task, on its day (right after it) or onto another day. */
   duplicate: (id: string, day?: string) => Promise<Task>
   reorder: (orderedIds: string[]) => Promise<void>
-  /** Moves a task to another day; a "To do" task scheduled on a day becomes "Doing". */
+  /** Moves a task to another day; it keeps its status ("To do" stays "To do"). */
   moveToDay: (id: string, day: string) => Promise<void>
   /**
    * Changes the status right away (the board moves the card) and saves it. A task leaving "To do"
-   * lands on `day` (today by default); "To do" takes it off the day into the backlog.
+   * lands on `day` (today by default); "To do" keeps it on its day.
    */
   setStatus: (id: string, status: TaskStatus, day?: string) => Promise<Task>
-  movePending: (to: string) => Promise<number>
+  /** Moves unfinished tasks (the cards of a board column) to another day. */
+  reschedule: (ids: string[], to: string) => Promise<number>
   clearCompleted: () => Promise<number>
 }
 
@@ -71,7 +71,6 @@ export const useTasksStore = create<TasksState>((set, get) => {
     await Promise.all([
       get().load(),
       get().loadSummary(),
-      get().loadBacklog(),
       ...Object.keys(get().projectTasks)
         .filter((id) => projectIds.length === 0 || projectIds.includes(id))
         .map((id) => get().loadProject(id))
@@ -98,8 +97,11 @@ export const useTasksStore = create<TasksState>((set, get) => {
       set({ loading: true, error: null })
       try {
         if (day === todayIso()) await carryOver()
-        const tasks = await notely.tasks.list({ date: day })
-        if (get().day === day) set({ tasks, loading: false })
+        const [tasks, backlog] = await Promise.all([
+          notely.tasks.list({ date: day }),
+          notely.tasks.list({ date: day, status: 'todo' })
+        ])
+        if (get().day === day) set({ tasks, backlog, loading: false })
       } catch (error) {
         set({ loading: false, error: message(error) })
       }
@@ -129,14 +131,6 @@ export const useTasksStore = create<TasksState>((set, get) => {
         set((state) => ({ projectTasks: { ...state.projectTasks, [projectId]: tasks } }))
       } catch {
         // ignore
-      }
-    },
-
-    loadBacklog: async () => {
-      try {
-        set({ backlog: await notely.tasks.list({ status: 'todo' }) })
-      } catch {
-        // keep the previous backlog
       }
     },
 
@@ -196,8 +190,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
     },
 
     moveToDay: async (id, day) => {
-      const status = findTask(id)?.status === 'todo' ? 'pending' : undefined
-      const task = await notely.tasks.update({ id, patch: { scheduledDate: day, status } })
+      const task = await notely.tasks.update({ id, patch: { scheduledDate: day } })
       await refreshAll([task.projectId])
       void get().loadDays()
     },
@@ -221,7 +214,7 @@ export const useTasksStore = create<TasksState>((set, get) => {
           ].sort((a, b) => a.sortOrder - b.sortOrder),
           backlog: [
             ...state.backlog.filter((task) => task.id !== id),
-            ...(status === 'todo' ? [moved] : [])
+            ...(status === 'todo' && moved.scheduledDate === state.day ? [moved] : [])
           ].sort((a, b) => a.createdAt - b.createdAt)
         }))
       }
@@ -236,8 +229,8 @@ export const useTasksStore = create<TasksState>((set, get) => {
       }
     },
 
-    movePending: async (to) => {
-      const { count } = await notely.tasks.movePending({ from: get().day, to })
+    reschedule: async (ids, to) => {
+      const { count } = await notely.tasks.reschedule({ ids, to })
       await refreshAll()
       void get().loadDays()
       return count

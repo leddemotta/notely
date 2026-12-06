@@ -374,7 +374,13 @@ export function NoteEditor({ note }: NoteEditorProps) {
         toast.info(t('editor.taskEmpty'))
         return
       }
-      void addTask({ title, projectId: note.projectId, noteId: note.id, scheduledDate: todayIso() })
+      void addTask({
+        title,
+        projectId: note.projectId,
+        noteId: note.id,
+        scheduledDate: todayIso(),
+        status: 'todo'
+      })
         .then(() => toast.success(t('editor.taskCreated')))
         .catch((error: unknown) =>
           toast.error(error instanceof Error ? error.message : t('editor.saveFailed'))

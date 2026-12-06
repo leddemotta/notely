@@ -74,6 +74,7 @@ export class TaskService {
 
   list(query: { date?: string; projectId?: string; status?: 'todo'; limit: number }): Task[] {
     if (query.status === 'todo' && !query.projectId) {
+      if (query.date) return this.tasks.listTodoByDate(query.date).map(toDto)
       return this.tasks.listBacklog(query.limit).map(toDto)
     }
     if (query.projectId) return this.tasks.listByProject(query.projectId, query.limit).map(toDto)
@@ -203,16 +204,16 @@ export class TaskService {
     this.tasks.setOrders(orderedIds.filter((id) => known.has(id)))
   }
 
-  movePending(from: string, to: string): number {
-    if (from === to) return 0
-    return this.tasks.movePending(from, to)
+  /** Moves unfinished tasks (a whole board column) to another day. */
+  reschedule(ids: string[], to: string): number {
+    return this.tasks.reschedule(ids, to)
   }
 
   /** Unfinished tasks from past days follow the user to today until they are completed. */
   carryOver(today: string): number {
     this.adoptOrphans()
     this.tasks.releaseOrphanTodos()
-    return this.tasks.carryOverPending(today)
+    return this.tasks.carryOverUnfinished(today)
   }
 
   /**

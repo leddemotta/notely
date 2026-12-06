@@ -109,6 +109,7 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] New header: progress ring, day and summary; ⋯ "Day actions" (move pending to the next day, apply priority order, clear completed), History, Quick notes (with a count while hidden) and the day switcher.
 - [x] Task adder with icon buttons for dictation and priority, then the filter row (search, project, new priority filter, sort); "Add to To do" at the foot of the To do column.
 - [x] `tasks:list` accepts `status: 'todo'` (backlog of every project) and `tasks:create` accepts `status: 'todo'`; unit tests, rewritten e2e tests (menu, drag and drop, view/edit, backlog column), English and Portuguese.
+- [x] Column ⋯ menus: To do and Doing move the cards they show to today, the next day, next week or a picked date (`tasks:reschedule`); Doing applies the priority order and Done clears the completed tasks; the header "Day actions" menu was removed. "To do" is now per day and carried over to today like "Doing"; unit and e2e tests.
 
 ## Phase 9 — Voice, locked lists, media tools ✅ (2026-12-04)
 

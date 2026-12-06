@@ -70,6 +70,8 @@ export interface KanbanBoardProps {
   onReorder: (task: Task, overTaskId: string) => void
   /** Creates a task straight in "To do"; resolves once it exists. */
   onAddTodo: (title: string) => Promise<void>
+  /** Extra controls at the right of a column header (nothing when it returns null). */
+  renderColumnActions?: (status: TaskStatus, tasks: Task[]) => React.ReactNode
 }
 
 export function KanbanBoard({
@@ -80,7 +82,8 @@ export function KanbanBoard({
   renderCard,
   onMove,
   onReorder,
-  onAddTodo
+  onAddTodo,
+  renderColumnActions
 }: KanbanBoardProps): React.JSX.Element {
   const sensors = useSensors(
     useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } })
@@ -111,7 +114,7 @@ export function KanbanBoard({
       onDragEnd={onDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto @3xl:grid-cols-3 @3xl:overflow-hidden">
+      <div className="scrollbar-primary grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto @3xl:grid-cols-3 @3xl:overflow-hidden">
         {BOARD_STATUS_ORDER.map((status) => (
           <KanbanColumn
             key={status}
@@ -121,6 +124,7 @@ export function KanbanBoard({
             loading={loading}
             renderCard={renderCard}
             onAddTodo={status === 'todo' ? onAddTodo : undefined}
+            actions={renderColumnActions?.(status, columns[status])}
           />
         ))}
       </div>
@@ -137,7 +141,8 @@ function KanbanColumn({
   tasks,
   loading,
   renderCard,
-  onAddTodo
+  onAddTodo,
+  actions
 }: {
   t: Translate
   status: TaskStatus
@@ -145,6 +150,7 @@ function KanbanColumn({
   loading: boolean
   renderCard: (task: Task) => React.ReactNode
   onAddTodo?: (title: string) => Promise<void>
+  actions?: React.ReactNode
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: COLUMN_ID(status), data: { status } })
   const headingId = `board-column-${status}`
@@ -160,23 +166,29 @@ function KanbanColumn({
         isOver && 'ring-ring/50 ring-2'
       )}
     >
-      <h2
-        id={headingId}
-        className={cn(
-          'flex items-center gap-2 px-1 pt-0.5 text-xs font-semibold tracking-wide uppercase',
-          status === 'pending'
-            ? 'text-primary dark:text-sky-300'
-            : status === 'completed'
-              ? 'text-emerald-700 dark:text-emerald-400'
-              : 'text-muted-foreground'
-        )}
-      >
-        <span aria-hidden="true" className={cn('size-2 rounded-full', BOARD_STATUS_DOTS[status])} />
-        {t(COLUMN_TITLES[status])}
-        <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
-          {tasks.length}
-        </Badge>
-      </h2>
+      <div className="flex items-center gap-2 pr-0.5">
+        <h2
+          id={headingId}
+          className={cn(
+            'flex flex-1 items-center gap-2 px-1 pt-0.5 text-xs font-semibold tracking-wide uppercase',
+            status === 'pending'
+              ? 'text-primary dark:text-sky-300'
+              : status === 'completed'
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : 'text-muted-foreground'
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn('size-2 rounded-full', BOARD_STATUS_DOTS[status])}
+          />
+          {t(COLUMN_TITLES[status])}
+          <Badge variant="secondary" className="h-4.5 px-1.5 text-[10px]">
+            {tasks.length}
+          </Badge>
+        </h2>
+        {actions}
+      </div>
       {loading && tasks.length === 0 ? (
         <div className="flex flex-col gap-2">
           {Array.from({ length: status === 'pending' ? 3 : 2 }).map((_, index) => (
@@ -194,7 +206,7 @@ function KanbanColumn({
           items={tasks.map((task) => task.id)}
           strategy={verticalListSortingStrategy}
         >
-          <ul className="-mx-1 flex flex-col gap-2 px-1 pb-1 @3xl:min-h-0 @3xl:flex-1 @3xl:overflow-y-auto">
+          <ul className="scrollbar-primary -mx-1 flex flex-col gap-2 px-1 pb-1 @3xl:min-h-0 @3xl:flex-1 @3xl:overflow-y-auto">
             {tasks.map(renderCard)}
             {tasks.length === 0 && (
               <li className="text-muted-foreground rounded-lg border border-dashed px-3 py-6 text-center text-xs">
