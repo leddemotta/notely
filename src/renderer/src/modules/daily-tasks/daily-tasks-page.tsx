@@ -80,6 +80,7 @@ import { TaskEditDialog } from './task-edit-dialog'
 import { TaskViewDialog } from './task-view-dialog'
 import { QuickNotesSheet } from './quick-notes-sheet'
 import { TaskCalendarSheet } from './task-calendar-sheet'
+import { useDatePattern } from '@/hooks/use-date-format'
 
 type PriorityFilter = 'all' | TaskPriority | 'none'
 
@@ -137,6 +138,7 @@ function DayProgressRing({ done, total, label }: { done: number; total: number; 
 export function DailyTasksPage(): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
+  const datePattern = useDatePattern()
   const [searchParams, setSearchParams] = useSearchParams()
   const projects = useProjectsStore((state) => state.projects)
   const updateSettings = useSettingsStore((state) => state.update)
@@ -204,7 +206,7 @@ export function DailyTasksPage(): React.JSX.Element {
         ? t('tasks.tomorrow')
         : iso === todayIso(-1)
           ? t('tasks.yesterday')
-          : formatDay(iso, locale)
+          : formatDay(iso, locale, datePattern)
 
   const completed = tasks.filter((task) => task.status === 'completed').length
   const pendingCount = tasks.length - completed

@@ -4,6 +4,19 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.14.0] — 2026-12-08 — Date picker, date format, editor settings fixes
+
+### Added
+
+- **New date picker** (`components/shared/date-picker.tsx`): a button showing the date in your format opens a month calendar with a field to type the date (Enter applies it; impossible dates are refused) and Today / Tomorrow shortcuts. It replaces the browser date fields in the task edit dialog, the API key expiration (with "No date") and the "Move to" menus of tasks and board columns, where it opens as a "Pick a date" submenu and moves the task as soon as a day is clicked.
+- **Date format setting** (Settings › General › Date format): Automatic (by language), ten presets (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD, D MMM YYYY…) or a custom pattern with tokens (YYYY, MM, M, MMM, MMMM, DD, D, ddd, dddd, [text]) with a live preview (`general.dateFormat`, `shared/utils/date-format.ts`). It applies to the date picker, task dates on project pages, day labels on the board and in the calendar drawer, API key expirations, backups, note history, deleted notes and the last update check. Long headings ("Tuesday, December 8, 2026") keep the language's full format.
+
+### Fixed
+
+- **Settings › Editor › Typography had no visible effect**: the number fields (font size, line height and the other numeric settings) undid every keystroke that passed through an out-of-range value, so "16" could not be changed to "18" by typing; they now keep the typed text, save once it is valid and fall back to the nearest valid value when you leave the field. Line height now applies to paragraphs, list items, quotes and table cells (Crepe forced 1.5).
+- **Spellcheck** switches on and off right away (session-wide, `session.setSpellCheckerEnabled`) in both the visual and the source editor; before, it only changed after a restart and the source editor never checked spelling.
+- The Editor settings note no longer says the preferences would be applied "in Phase 2"; "Word wrap" says it applies to the source editor.
+
 ## [1.13.0] — 2026-12-08 — Quick notes to the vault, guided tour, timer notifications
 
 ### Added

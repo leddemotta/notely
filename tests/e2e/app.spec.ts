@@ -425,6 +425,50 @@ test('moves the cards a column shows to the next day from the column menu', asyn
   await page.keyboard.press('Escape')
 })
 
+test('writes dates in the format chosen in Settings and picks them in the calendar', async () => {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const inDays = (days: number) => {
+    const date = new Date()
+    date.setDate(date.getDate() + days)
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`
+  }
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('combobox', { name: 'Date format' }).click()
+  await page.getByRole('option', { name: /^DD\/MM\/YYYY/ }).click()
+  await expect(page.getByText(`Today: ${inDays(0)}`)).toBeVisible()
+
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Date picker task')
+  await input.press('Enter')
+  const item = card('Date picker task')
+  await item.hover()
+  await item.getByRole('button', { name: 'Edit task' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit task' })
+  const dateButton = dialog.getByLabel('Date', { exact: true })
+  await expect(dateButton).toHaveText(inDays(0))
+  await dateButton.click()
+  // The typed field uses the same format; a date that does not exist is refused.
+  const typed = page.getByRole('textbox', { name: 'Type a date' })
+  await expect(typed).toHaveValue(inDays(0))
+  await typed.fill('31/02/2026')
+  await typed.press('Enter')
+  await expect(page.locator('[data-slot="date-panel"]').getByRole('alert')).toHaveText(
+    'Not a valid date. Use DD/MM/YYYY.'
+  )
+  await typed.fill(inDays(2))
+  await typed.press('Enter')
+  await expect(dateButton).toHaveText(inDays(2))
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(item).toHaveCount(0)
+
+  // Back to the automatic format so later checks see the language's dates.
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('combobox', { name: 'Date format' }).click()
+  await page.getByRole('option', { name: /^Automatic/ }).click()
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+})
+
 test('opens the task actions from the row menu button', async () => {
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   const input = page.getByPlaceholder(/Add a task/)

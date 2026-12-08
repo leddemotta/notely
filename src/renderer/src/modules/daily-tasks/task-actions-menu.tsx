@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   CalendarDaysIcon,
   CopyIcon,
@@ -19,7 +18,6 @@ import {
   type TaskPriority,
   type TaskStatus
 } from '@shared/schemas/tasks'
-import { Button } from '@/components/ui/button'
 import {
   ContextMenuGroup,
   ContextMenuItem,
@@ -42,6 +40,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { DatePanel } from '@/components/shared/date-picker'
 import type { Translate } from '@/i18n'
 import { shiftDay, todayIso } from '@/lib/format'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
@@ -119,10 +118,14 @@ export function TaskActionItems({
   onSetProject,
   onSetStatus,
   onQuickTimer,
-  statusLayout = 'submenu'
-}: TaskActionsProps & { kind: keyof typeof PARTS }): React.JSX.Element {
+  statusLayout = 'submenu',
+  closeMenu
+}: TaskActionsProps & {
+  kind: keyof typeof PARTS
+  /** Closes the menu these items are in (after picking a date in the calendar). */
+  closeMenu?: () => void
+}): React.JSX.Element {
   const M = PARTS[kind]
-  const [customDate, setCustomDate] = useState(day)
   const statusItem = (option: TaskStatus, dot?: string) => (
     <M.RadioItem
       key={option}
@@ -251,28 +254,19 @@ export function TaskActionItems({
           <M.Item onClick={() => onMove(shiftDay(day, 1))}>{t('tasks.tomorrow')}</M.Item>
           <M.Item onClick={() => onMove(shiftDay(day, 7))}>{t('tasks.nextWeek')}</M.Item>
           <M.Separator />
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <input
-              type="date"
-              value={customDate}
-              onChange={(event) => event.target.value && setCustomDate(event.target.value)}
-              onClick={(event) => event.stopPropagation()}
-              // Typing a date must not drive the menu, but Escape still closes it.
-              onKeyDown={(event) => event.key !== 'Escape' && event.stopPropagation()}
-              className="bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs"
-              aria-label={t('tasks.pickDate')}
-            />
-            <Button
-              size="xs"
-              variant="secondary"
-              onClick={(event) => {
-                event.stopPropagation()
-                if (customDate !== task.scheduledDate) onMove(customDate)
-              }}
-            >
-              {t('tasks.move')}
-            </Button>
-          </div>
+          <M.Sub>
+            <M.SubTrigger>{t('tasks.pickDate')}</M.SubTrigger>
+            <M.SubContent className="w-auto overflow-hidden p-0">
+              <DatePanel
+                value={task.scheduledDate}
+                label={t('tasks.pickDate')}
+                onPick={(iso) => {
+                  closeMenu?.()
+                  if (iso && iso !== task.scheduledDate) onMove(iso)
+                }}
+              />
+            </M.SubContent>
+          </M.Sub>
         </M.SubContent>
       </M.Sub>
       <M.Sub>

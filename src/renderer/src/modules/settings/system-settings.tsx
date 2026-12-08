@@ -23,6 +23,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { useLocale, useT } from '@/i18n'
 import { formatBytes } from '@/lib/format'
 import { notely } from '@/lib/notely-api'
+import { useDatePattern } from '@/hooks/use-date-format'
+import { formatDateTime } from '@/lib/format'
 
 const fail = (fallback: string) => (error: unknown) =>
   toast.error(error instanceof Error ? error.message : fallback)
@@ -117,7 +119,7 @@ export function BackupActions({
   const [restoring, setRestoring] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState<string | null | undefined>(undefined)
   const [staged, setStaged] = useState(false)
-  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const datePattern = useDatePattern()
 
   const create = async () => {
     setCreating(true)
@@ -207,7 +209,9 @@ export function BackupActions({
               <li key={backup.path} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <ArchiveIcon className="text-muted-foreground size-4 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate">{dateFormat.format(new Date(backup.createdAt))}</div>
+                  <div className="truncate">
+                    {formatDateTime(backup.createdAt, locale, datePattern)}
+                  </div>
                   <div className="text-muted-foreground truncate text-xs">{backup.name}</div>
                 </div>
                 {backup.automatic && <Badge variant="outline">{t('backup.auto')}</Badge>}

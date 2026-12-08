@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AUTO_DATE_FORMAT, isValidDatePattern } from '../utils/date-format'
 
 export const THEME_MODES = ['light', 'dark', 'system'] as const
 export const themeModeSchema = z.enum(THEME_MODES)
@@ -32,6 +33,11 @@ export const generalSettingsSchema = z.object({
   minimizeToTray: z.boolean().default(true),
   startupPage: z.enum(STARTUP_PAGES).default('tasks'),
   taskSort: z.enum(TASK_SORTS).default('manual'),
+  /** How dates are written: `auto` (by language) or a token pattern such as `DD/MM/YYYY`. */
+  dateFormat: z
+    .string()
+    .refine((value) => value === AUTO_DATE_FORMAT || isValidDatePattern(value))
+    .default(AUTO_DATE_FORMAT),
   /** Windows notification when a quick task's time runs out. */
   timerNotifications: z.boolean().default(true),
   /**

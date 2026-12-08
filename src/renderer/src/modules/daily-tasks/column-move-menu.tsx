@@ -8,8 +8,12 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DatePanel } from '@/components/shared/date-picker'
 import type { Translate } from '@/i18n'
 import { shiftDay, todayIso } from '@/lib/format'
 
@@ -79,7 +83,6 @@ export function ColumnMoveMenu({
 }): React.JSX.Element {
   const today = todayIso()
   const [open, setOpen] = useState(false)
-  const [customDate, setCustomDate] = useState(() => shiftDay(day, 1))
   const targets = [
     ...(day !== today ? [{ label: t('tasks.today'), day: today }] : []),
     { label: t('tasks.nextDay'), day: shiftDay(day, 1) },
@@ -87,15 +90,7 @@ export function ColumnMoveMenu({
   ].filter((target) => target.day >= today)
 
   return (
-    <ColumnMenu
-      t={t}
-      column={column}
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        if (next) setCustomDate(shiftDay(day, 1))
-      }}
-    >
+    <ColumnMenu t={t} column={column} open={open} onOpenChange={setOpen}>
       <DropdownMenuGroup>
         <DropdownMenuLabel>{t('tasks.moveColumnTitle', { count })}</DropdownMenuLabel>
         {targets.map((target) => (
@@ -110,32 +105,22 @@ export function ColumnMoveMenu({
         ))}
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
-      <div className="flex items-center gap-2 px-2 py-1.5">
-        <input
-          type="date"
-          value={customDate}
-          min={today}
-          disabled={count === 0}
-          onChange={(event) => event.target.value && setCustomDate(event.target.value)}
-          onClick={(event) => event.stopPropagation()}
-          // Typing a date must not drive the menu, but Escape still closes it.
-          onKeyDown={(event) => event.key !== 'Escape' && event.stopPropagation()}
-          className="bg-background h-7 min-w-0 flex-1 rounded-md border px-2 text-xs"
-          aria-label={t('tasks.pickDate')}
-        />
-        <Button
-          size="xs"
-          variant="secondary"
-          disabled={count === 0 || customDate === day || customDate < today}
-          onClick={(event) => {
-            event.stopPropagation()
-            setOpen(false)
-            onMove(customDate)
-          }}
-        >
-          {t('tasks.move')}
-        </Button>
-      </div>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger disabled={count === 0}>
+          {t('tasks.pickDate')}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-auto overflow-hidden p-0">
+          <DatePanel
+            value=""
+            min={today}
+            label={t('tasks.pickDate')}
+            onPick={(iso) => {
+              setOpen(false)
+              if (iso && iso !== day) onMove(iso)
+            }}
+          />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
       {filtered && (
         <p className="text-muted-foreground px-2 pt-0.5 pb-1.5 text-xs">
           {t('tasks.moveColumnFiltered')}

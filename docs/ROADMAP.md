@@ -102,6 +102,14 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 13 — Date picker and date format ✅ (2026-12-08)
+
+- [x] Editor settings fixed: typed numbers, line height on paragraphs, live spellcheck in both editors.
+
+- [x] Date picker with a month calendar, a typed field in the user's format and Today/Tomorrow shortcuts; replaces every native date input (task edit, API key expiration, task and column "Move to" menus).
+- [x] Date format setting: automatic, presets or a custom token pattern with preview; applied to the dates shown across the app.
+- [x] English and Portuguese; unit tests (`tests/unit/date-format.test.ts`) and an e2e test (format in Settings, typed and invalid dates in the picker).
+
 ## Phase 12 — Quick notes editing and vault, tour, notifications ✅ (2026-12-08)
 
 - [x] Quick notes: edit button with a larger editor dialog (dictation, Ctrl+Enter saves), and the inline text shows it is editable (hover/focus background, hint).

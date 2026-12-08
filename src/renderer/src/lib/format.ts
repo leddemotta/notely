@@ -1,4 +1,5 @@
 import type { Locale } from '@shared/schemas/settings'
+import { AUTO_DATE_FORMAT, formatWithPattern } from '@shared/utils/date-format'
 
 export function todayIso(offsetDays = 0): string {
   const date = new Date()
@@ -38,8 +39,12 @@ const longDayFormat = (locale: Locale) =>
 const shortDateFormat = (locale: Locale) =>
   new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' })
 
-export function formatDay(iso: string, locale: Locale = 'en'): string {
-  return dayFormat(locale).format(parseIsoDay(iso))
+/** Short day label with the weekday ("Thu, Dec 10"), in the user's date format when one is set. */
+export function formatDay(iso: string, locale: Locale = 'en', pattern = AUTO_DATE_FORMAT): string {
+  const date = parseIsoDay(iso)
+  if (pattern === AUTO_DATE_FORMAT) return dayFormat(locale).format(date)
+  const text = formatWithPattern(date, pattern, locale)
+  return pattern.includes('ddd') ? text : `${formatWithPattern(date, 'ddd', locale)}, ${text}`
 }
 
 export function formatLongDay(iso: string, locale: Locale = 'en'): string {
@@ -47,8 +52,30 @@ export function formatLongDay(iso: string, locale: Locale = 'en'): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export function formatShortDate(iso: string, locale: Locale = 'en'): string {
-  return shortDateFormat(locale).format(parseIsoDay(iso))
+/** A date ("Dec 10, 2026"), in the user's date format when one is set. */
+export function formatShortDate(
+  iso: string,
+  locale: Locale = 'en',
+  pattern = AUTO_DATE_FORMAT
+): string {
+  const date = parseIsoDay(iso)
+  return pattern === AUTO_DATE_FORMAT
+    ? shortDateFormat(locale).format(date)
+    : formatWithPattern(date, pattern, locale)
+}
+
+/** Date and time of an event (backups, history), in the user's date format when one is set. */
+export function formatDateTime(
+  value: Date | number,
+  locale: Locale = 'en',
+  pattern = AUTO_DATE_FORMAT
+): string {
+  const date = typeof value === 'number' ? new Date(value) : value
+  if (pattern === AUTO_DATE_FORMAT) {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  }
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(date)
+  return `${formatWithPattern(date, pattern, locale)} ${time}`
 }
 
 /** Relative time such as "5 min ago" / "há 5 min", using Intl.RelativeTimeFormat. */

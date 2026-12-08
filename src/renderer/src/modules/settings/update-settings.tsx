@@ -6,11 +6,13 @@ import { Switch } from '@/components/ui/switch'
 import { useLocale, useT } from '@/i18n'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useUpdatesStore } from '@/stores/updates-store'
+import { formatDateTime } from '@/lib/format'
 
 /** Settings › About › Updates: status, manual check, download and restart-to-install. */
 export function UpdateSettings(): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
+  const datePattern = useSettingsStore((store) => store.settings.general.dateFormat)
   const state = useUpdatesStore((store) => store.state)
   const check = useUpdatesStore((store) => store.check)
   const download = useUpdatesStore((store) => store.download)
@@ -20,9 +22,7 @@ export function UpdateSettings(): React.JSX.Element {
   const unsupported = state.status === 'unsupported'
   const busy = state.status === 'checking' || state.status === 'downloading'
   const checkedAt = state.lastCheckedAt
-    ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(
-        new Date(state.lastCheckedAt)
-      )
+    ? formatDateTime(state.lastCheckedAt, locale, datePattern)
     : null
 
   const statusText = (() => {

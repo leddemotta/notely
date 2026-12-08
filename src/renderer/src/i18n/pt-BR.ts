@@ -724,6 +724,23 @@ export const ptBR: Record<MessageKey, string> = {
   'general.minimizeToTrayHint':
     'Fechar a janela mantém o Notely rodando na bandeja do sistema, fora da barra de tarefas. Para sair, use o menu do ícone na bandeja.',
   'general.startupPage': 'Página inicial padrão',
+  'datePicker.placeholder': 'Escolher uma data',
+  'datePicker.noDate': 'Sem data',
+  'datePicker.typeDate': 'Digite uma data',
+  'datePicker.typeHint': 'Digite a data como {format} e pressione Enter',
+  'datePicker.apply': 'Usar a data digitada',
+  'datePicker.invalid': 'Data inválida. Use {format}.',
+  'datePicker.tooEarly': 'Escolha {date} ou depois.',
+  'datePicker.clear': 'Sem data',
+  'dateFormat.label': 'Formato de data',
+  'dateFormat.hint': 'Como as datas aparecem no Notely. Hoje: {example}',
+  'dateFormat.auto': 'Automático (pelo idioma) · {example}',
+  'dateFormat.custom': 'Personalizado…',
+  'dateFormat.customLabel': 'Formato personalizado',
+  'dateFormat.tokens':
+    'YYYY ano · MM mês (01) · M (1) · MMM dez · MMMM dezembro · DD dia (08) · D (8) · ddd dia da semana · [texto] texto fixo',
+  'dateFormat.preview': 'Prévia: {example}',
+  'dateFormat.invalid': 'Inclua pelo menos dia, mês ou ano (DD, MM, YYYY…).',
   'general.timerNotifications': 'Avisar quando uma tarefa rápida terminar',
   'general.timerNotificationsHint':
     'Mostra uma notificação do Windows quando o tempo de uma tarefa rápida acaba, mesmo com o Notely minimizado ou na bandeja.',
@@ -752,8 +769,9 @@ export const ptBR: Record<MessageKey, string> = {
   'density.comfortable': 'Confortável',
   'density.compact': 'Compacta',
 
-  'editor.note':
-    'Estas preferências já são salvas e serão aplicadas pelo editor Markdown na Fase 2.',
+  'editor.note': 'As alterações valem na hora para a nota aberta.',
+  'editor.wordWrapHint':
+    'Aplica-se ao editor de código Markdown; o editor visual sempre quebra as linhas.',
   'editor.mode': 'Modo',
   'editor.defaultMode': 'Modo padrão do editor',
   'editor.visual': 'Editor visual',

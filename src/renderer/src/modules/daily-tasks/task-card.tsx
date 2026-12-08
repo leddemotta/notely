@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { EllipsisIcon, EyeIcon, FileTextIcon, FlagIcon, PencilIcon } from 'lucide-react'
+import type { Menu } from '@base-ui/react/menu'
 import type { Project } from '@shared/schemas/projects'
 import type { Task } from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
@@ -73,6 +74,8 @@ export interface TaskCardProps extends Omit<TaskActionsProps, 'statusLayout'> {
 }
 
 /** A task on the Daily Tasks board: drag it between columns, click to view, ⋯ for the rest. */
+type MenuActions = Menu.Root.Actions
+
 export function TaskCard({
   project,
   editingTitle,
@@ -88,6 +91,8 @@ export function TaskCard({
   const quick = isQuickTask(task)
   const [draft, setDraft] = useState(task.title)
   const clickTimer = useRef<number | null>(null)
+  const dropdownActions = useRef<MenuActions>(null)
+  const contextActions = useRef<MenuActions>(null)
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
     data: { status: task.status },
@@ -125,7 +130,7 @@ export function TaskCard({
     }, CLICK_DELAY_MS)
   }
   return (
-    <ContextMenu>
+    <ContextMenu actionsRef={contextActions}>
       <ContextMenuTrigger
         data-slot="task-card"
         data-status={task.status}
@@ -255,7 +260,7 @@ export function TaskCard({
               <TooltipContent>{t('tasks.editTitle')}</TooltipContent>
             </Tooltip>
           </div>
-          <DropdownMenu>
+          <DropdownMenu actionsRef={dropdownActions}>
             <DropdownMenuTrigger
               render={
                 <Button
@@ -269,13 +274,23 @@ export function TaskCard({
               <EllipsisIcon className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <TaskActionItems kind="dropdown" statusLayout="inline" {...actions} />
+              <TaskActionItems
+                kind="dropdown"
+                statusLayout="inline"
+                closeMenu={() => dropdownActions.current?.close()}
+                {...actions}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
-        <TaskActionItems kind="context" statusLayout="inline" {...actions} />
+        <TaskActionItems
+          kind="context"
+          statusLayout="inline"
+          closeMenu={() => contextActions.current?.close()}
+          {...actions}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )

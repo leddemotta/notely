@@ -60,10 +60,12 @@ import { ApiKeyDialog } from '@/modules/vault/credential-dialog'
 import { DeleteEntryDialog } from '@/modules/vault/delete-entry-dialog'
 import { useVaultEntries } from '@/modules/vault/use-vault-entries'
 import { VaultSectionTabs } from '@/modules/vault/vault-section-tabs'
+import { useDatePattern } from '@/hooks/use-date-format'
 
 export function ApiKeysPage(): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
+  const datePattern = useDatePattern()
   const locked = useVaultStore((state) => state.locked)
   const initialized = useVaultStore((state) => state.status.initialized)
   const lock = useVaultStore((state) => state.lock)
@@ -299,7 +301,7 @@ export function ApiKeysPage(): React.JSX.Element {
                         {key.expirationDate ? (
                           <span className={expired ? 'text-destructive' : 'text-muted-foreground'}>
                             {expired ? `${t('apiKeys.expired')} · ` : ''}
-                            {formatShortDate(key.expirationDate, locale)}
+                            {formatShortDate(key.expirationDate, locale, datePattern)}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">—</span>

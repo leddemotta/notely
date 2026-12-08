@@ -22,6 +22,8 @@ import {
 } from '@/components/ui/dialog'
 import { useLocale, useT } from '@/i18n'
 import { useNotesStore } from '@/stores/notes-store'
+import { useDatePattern } from '@/hooks/use-date-format'
+import { formatDateTime } from '@/lib/format'
 
 interface DeletedNotesDialogProps {
   open: boolean
@@ -33,7 +35,7 @@ export function DeletedNotesDialog({ open, onClose }: DeletedNotesDialogProps) {
   const locale = useLocale()
   const { deletedNotes, restoreNote, purgeNote } = useNotesStore()
   const [pendingPurge, setPendingPurge] = useState<Note | null>(null)
-  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const datePattern = useDatePattern()
 
   return (
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
@@ -55,7 +57,7 @@ export function DeletedNotesDialog({ open, onClose }: DeletedNotesDialogProps) {
                 <div className="min-w-0 flex-1">
                   <div className="truncate">{note.title}</div>
                   <div className="text-muted-foreground text-xs">
-                    {note.deletedAt ? format.format(note.deletedAt) : ''}
+                    {note.deletedAt ? formatDateTime(note.deletedAt, locale, datePattern) : ''}
                   </div>
                 </div>
                 <Button

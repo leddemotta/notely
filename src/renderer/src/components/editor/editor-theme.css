@@ -83,6 +83,15 @@
   user-select: text;
 }
 
+/* Crepe fixes paragraph line height at 1.5; the body text follows Settings › Editor › Line height. */
+.milkdown .ProseMirror p,
+.milkdown .ProseMirror li,
+.milkdown .ProseMirror blockquote,
+.milkdown .ProseMirror td,
+.milkdown .ProseMirror th {
+  line-height: var(--notely-editor-line-height, 1.6);
+}
+
 /* Selected text uses the primary color (with its foreground so the text stays readable). */
 .milkdown .ProseMirror ::selection {
   background: var(--primary);

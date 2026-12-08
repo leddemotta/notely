@@ -482,6 +482,7 @@ export function NoteEditor({ note }: NoteEditorProps) {
       label={t('editor.source')}
       lineNumbers={editorSettings.showLineNumbers}
       wordWrap={editorSettings.wordWrap}
+      spellcheck={editorSettings.spellcheck}
       onSave={() => void save('manual', true)}
     />
   )
@@ -494,6 +495,8 @@ export function NoteEditor({ note }: NoteEditorProps) {
         focusMode && 'notely-focus-mode bg-background fixed inset-0 z-40 h-svh w-svw'
       )}
       style={editorStyle}
+      // Inherited by the visual editor's editable area (CodeMirror sets its own attribute).
+      spellCheck={editorSettings.spellcheck}
       data-focus-mode={focusMode ? 'true' : undefined}
     >
       <input

@@ -11,6 +11,12 @@ import {
 import { toast } from 'sonner'
 import type { StorageUsage } from '@shared/ipc/contracts'
 import { LOCALES, type Locale, type ThemeMode } from '@shared/schemas/settings'
+import {
+  AUTO_DATE_FORMAT,
+  DATE_FORMAT_PRESETS,
+  formatWithPattern,
+  isValidDatePattern
+} from '@shared/utils/date-format'
 import { APP_AUTHOR, APP_NAME } from '@shared/constants/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -26,9 +32,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAppInfo } from '@/hooks/use-app-info'
-import { useT, type Translate } from '@/i18n'
+import { useLocale, useT, type Translate } from '@/i18n'
 import type { MessageKey } from '@/i18n/en'
-import { formatBytes } from '@/lib/format'
+import { formatBytes, formatShortDate, toIsoDay } from '@/lib/format'
 import { isElectron, notely } from '@/lib/notely-api'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useUiStore } from '@/stores/ui-store'
@@ -127,6 +133,10 @@ function SelectSetting<T extends string>({
   )
 }
 
+/**
+ * Number field that keeps what is being typed (e.g. "1" on the way to "18") and saves as soon as
+ * the value is valid; leaving the field puts back the nearest valid value.
+ */
 function NumberSetting({
   label,
   value,
@@ -142,19 +152,37 @@ function NumberSetting({
   step?: number
   onChange: (value: number) => void
 }) {
+  const [draft, setDraft] = useState(String(value))
+  const [editing, setEditing] = useState(false)
+  const valid = (next: number) => Number.isFinite(next) && next >= min && next <= max
+  const shown = editing ? draft : String(value)
   return (
     <Input
       type="number"
       aria-label={label}
+      aria-invalid={(editing && !valid(Number(draft))) || undefined}
       min={min}
       max={max}
       step={step}
       className="w-24"
-      value={value}
-      onChange={(event) => {
-        const next = Number(event.target.value)
-        if (Number.isFinite(next) && next >= min && next <= max) onChange(next)
+      value={shown}
+      onFocus={() => {
+        setDraft(String(value))
+        setEditing(true)
       }}
+      onChange={(event) => {
+        setDraft(event.target.value)
+        const next = Number(event.target.value)
+        if (event.target.value !== '' && valid(next) && next !== value) onChange(next)
+      }}
+      onBlur={() => {
+        setEditing(false)
+        const next = Number(draft)
+        if (draft === '' || !Number.isFinite(next)) return
+        const clamped = Math.min(max, Math.max(min, next))
+        if (clamped !== value) onChange(clamped)
+      }}
+      onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
     />
   )
 }
@@ -214,6 +242,7 @@ export function GeneralSection() {
           onChange={(startupPage) => void update({ general: { startupPage } })}
         />
       </SettingsRow>
+      <DateFormatSetting />
       <SettingsRow
         label={t('general.timerNotifications')}
         description={t('general.timerNotificationsHint')}
@@ -231,6 +260,86 @@ export function GeneralSection() {
         </Button>
       </SettingsRow>
     </SettingsGroup>
+  )
+}
+
+const CUSTOM_DATE_FORMAT = '__custom__'
+
+/** Date format: automatic (by language), a preset or a custom token pattern, with a preview. */
+function DateFormatSetting() {
+  const t = useT()
+  const locale = useLocale()
+  const pattern = useSettingsStore((state) => state.settings.general.dateFormat)
+  const update = useUpdate(t)
+  const isPreset =
+    pattern === AUTO_DATE_FORMAT || (DATE_FORMAT_PRESETS as readonly string[]).includes(pattern)
+  const [customOpen, setCustomOpen] = useState(!isPreset)
+  const [draft, setDraft] = useState(isPreset ? 'DD/MM/YYYY' : pattern)
+  const now = new Date()
+  const example = (value: string) =>
+    value === AUTO_DATE_FORMAT
+      ? formatShortDate(toIsoDay(now), locale)
+      : formatWithPattern(now, value, locale)
+  const draftValid = isValidDatePattern(draft)
+  const items = [
+    {
+      value: AUTO_DATE_FORMAT,
+      label: t('dateFormat.auto', { example: example(AUTO_DATE_FORMAT) })
+    },
+    ...DATE_FORMAT_PRESETS.map((value) => ({ value, label: `${value} · ${example(value)}` })),
+    { value: CUSTOM_DATE_FORMAT, label: t('dateFormat.custom') }
+  ]
+  const saveDraft = () => {
+    if (draftValid && draft !== pattern) void update({ general: { dateFormat: draft } })
+  }
+
+  return (
+    <>
+      <SettingsRow
+        label={t('dateFormat.label')}
+        description={t('dateFormat.hint', { example: example(pattern) })}
+      >
+        <SelectSetting
+          label={t('dateFormat.label')}
+          className="w-64"
+          value={customOpen ? CUSTOM_DATE_FORMAT : pattern}
+          items={items}
+          onChange={(value) => {
+            if (value === CUSTOM_DATE_FORMAT) {
+              setCustomOpen(true)
+              if (pattern !== AUTO_DATE_FORMAT) setDraft(pattern)
+              return
+            }
+            setCustomOpen(false)
+            void update({ general: { dateFormat: value } })
+          }}
+        />
+      </SettingsRow>
+      {customOpen && (
+        <SettingsRow label={t('dateFormat.customLabel')} description={t('dateFormat.tokens')}>
+          <div className="flex flex-col items-end gap-1">
+            <Input
+              aria-label={t('dateFormat.customLabel')}
+              aria-invalid={!draftValid || undefined}
+              value={draft}
+              maxLength={40}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={saveDraft}
+              onKeyDown={(event) => event.key === 'Enter' && saveDraft()}
+              className="h-8 w-64 font-mono text-sm"
+            />
+            <span
+              className={cn('text-xs', draftValid ? 'text-muted-foreground' : 'text-destructive')}
+              aria-live="polite"
+            >
+              {draftValid
+                ? t('dateFormat.preview', { example: example(draft) })
+                : t('dateFormat.invalid')}
+            </span>
+          </div>
+        </SettingsRow>
+      )}
+    </>
   )
 }
 
@@ -405,7 +514,7 @@ export function EditorSection() {
             onCheckedChange={(spellcheck) => void update({ editor: { spellcheck } })}
           />
         </SettingsRow>
-        <SettingsRow label={t('editor.wordWrap')}>
+        <SettingsRow label={t('editor.wordWrap')} description={t('editor.wordWrapHint')}>
           <Switch
             aria-label={t('editor.wordWrap')}
             checked={editor.wordWrap}

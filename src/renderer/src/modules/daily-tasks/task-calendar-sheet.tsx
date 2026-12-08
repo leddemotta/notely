@@ -15,6 +15,7 @@ import { useLocale, useT } from '@/i18n'
 import { formatDay, parseIsoDay, shiftDay, toIsoDay, todayIso } from '@/lib/format'
 import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
+import { useDatePattern } from '@/hooks/use-date-format'
 
 /** How many days the "Upcoming" and "Past days" lists show. */
 const LIST_LIMIT = 30
@@ -85,6 +86,7 @@ function CalendarBody({
 }): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
+  const datePattern = useDatePattern()
   const [month, setMonth] = useState(() => parseIsoDay(day))
   const [counts, setCounts] = useState<Map<string, TaskCalendarDay>>(new Map())
   const [upcoming, setUpcoming] = useState<TaskCalendarDay[]>([])
@@ -178,7 +180,7 @@ function CalendarBody({
                 )}
               >
                 <CalendarDaysIcon className="text-muted-foreground size-4 shrink-0" />
-                <span className="flex-1 truncate">{formatDay(item.date, locale)}</span>
+                <span className="flex-1 truncate">{formatDay(item.date, locale, datePattern)}</span>
                 <span
                   className={cn(
                     'text-xs tabular-nums',

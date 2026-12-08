@@ -21,6 +21,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { DatePicker } from '@/components/shared/date-picker'
 import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { useT } from '@/i18n'
 import { appendTranscript } from '@/lib/audio'
@@ -190,12 +191,11 @@ function TaskEditForm({
         </div>
         <Field>
           <FieldLabel htmlFor="task-date">{t('tasks.dateLabel')}</FieldLabel>
-          <Input
+          <DatePicker
             id="task-date"
-            type="date"
             value={date}
-            onChange={(event) => event.target.value && setDate(event.target.value)}
-            className="w-44"
+            onChange={(next) => next && setDate(next)}
+            className="w-56"
           />
         </Field>
       </FieldGroup>

@@ -16,6 +16,8 @@ import type { MessageKey } from '@/i18n/en'
 import { formatBytes } from '@/lib/format'
 import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
+import { useDatePattern } from '@/hooks/use-date-format'
+import { formatDateTime } from '@/lib/format'
 
 interface NoteHistoryDialogProps {
   noteId: string | null
@@ -94,7 +96,7 @@ function HistoryContent({
     }
   }
 
-  const format = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  const datePattern = useDatePattern()
   const currentText = content && content.id === selected ? content.text : null
 
   if (versions === null) {
@@ -119,7 +121,9 @@ function HistoryContent({
                 selected === version.id && 'bg-accent'
               )}
             >
-              <span className="font-medium">{format.format(version.createdAt)}</span>
+              <span className="font-medium">
+                {formatDateTime(version.createdAt, locale, datePattern)}
+              </span>
               <span className="text-muted-foreground flex items-center gap-1">
                 <Badge variant="outline" className="text-[10px]">
                   {t(`notes.versionReason.${version.reason}` as MessageKey)}

@@ -37,6 +37,8 @@ export interface SourceEditorProps {
   readOnly?: boolean
   lineNumbers?: boolean
   wordWrap?: boolean
+  /** Underline misspelled words (Settings › Editor › Spellcheck). */
+  spellcheck?: boolean
   onSave?: () => void
   /** Accessible name of the text area. */
   label: string
@@ -50,6 +52,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
     readOnly = false,
     lineNumbers: showLineNumbers = true,
     wordWrap = true,
+    spellcheck = true,
     onSave,
     label
   },
@@ -62,13 +65,16 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
   const compartments = useRef({
     readOnly: new Compartment(),
     lineNumbers: new Compartment(),
-    wrap: new Compartment()
+    wrap: new Compartment(),
+    attributes: new Compartment()
   })
+  const contentAttributes = (spell: boolean) =>
+    EditorView.contentAttributes.of({ 'aria-label': label, spellcheck: String(spell) })
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const { readOnly: ro, lineNumbers: ln, wrap } = compartments.current
+    const { readOnly: ro, lineNumbers: ln, wrap, attributes } = compartments.current
     const state = EditorState.create({
       doc: value,
       extensions: [
@@ -85,7 +91,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         bracketMatching(),
         indentOnInput(),
         syntaxHighlighting(notelyHighlightStyle),
-        EditorView.contentAttributes.of({ 'aria-label': label }),
+        attributes.of(contentAttributes(spellcheck)),
         search({ top: true }),
         markdown({ base: markdownLanguage, codeLanguages: languages }),
         keymap.of([
@@ -144,6 +150,14 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
       effects: compartments.current.wrap.reconfigure(wordWrap ? EditorView.lineWrapping : [])
     })
   }, [wordWrap])
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: compartments.current.attributes.reconfigure(contentAttributes(spellcheck))
+    })
+    // `label` only changes with the language; it is applied together with spellcheck.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spellcheck, label])
 
   useImperativeHandle(
     ref,

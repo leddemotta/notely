@@ -729,6 +729,23 @@ export const en = {
   'general.minimizeToTrayHint':
     'Closing the window keeps Notely running in the system tray, off the taskbar. Quit from the tray icon menu.',
   'general.startupPage': 'Default startup page',
+  'datePicker.placeholder': 'Pick a date',
+  'datePicker.noDate': 'No date',
+  'datePicker.typeDate': 'Type a date',
+  'datePicker.typeHint': 'Type the date as {format} and press Enter',
+  'datePicker.apply': 'Use the typed date',
+  'datePicker.invalid': 'Not a valid date. Use {format}.',
+  'datePicker.tooEarly': 'Pick {date} or later.',
+  'datePicker.clear': 'No date',
+  'dateFormat.label': 'Date format',
+  'dateFormat.hint': 'How dates are written across Notely. Today: {example}',
+  'dateFormat.auto': 'Automatic (by language) · {example}',
+  'dateFormat.custom': 'Custom…',
+  'dateFormat.customLabel': 'Custom format',
+  'dateFormat.tokens':
+    'YYYY year · MM month (01) · M (1) · MMM Dec · MMMM December · DD day (08) · D (8) · ddd weekday · [text] literal text',
+  'dateFormat.preview': 'Preview: {example}',
+  'dateFormat.invalid': 'Add at least a day, month or year (DD, MM, YYYY…).',
   'general.timerNotifications': 'Notify when a quick task ends',
   'general.timerNotificationsHint':
     'Shows a Windows notification when the time of a quick task runs out, even with Notely minimized or in the tray.',
@@ -757,7 +774,9 @@ export const en = {
   'density.comfortable': 'Comfortable',
   'density.compact': 'Compact',
 
-  'editor.note': 'These preferences are saved now and applied by the Markdown editor in Phase 2.',
+  'editor.note': 'Changes apply right away to the open note.',
+  'editor.wordWrapHint':
+    'Applies to the Markdown source editor; the visual editor always wraps lines.',
   'editor.mode': 'Mode',
   'editor.defaultMode': 'Default editor mode',
   'editor.visual': 'Visual editor',

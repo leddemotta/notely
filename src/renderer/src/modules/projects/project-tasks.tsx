@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { Menu } from '@base-ui/react/menu'
 import { EllipsisIcon, FlagIcon, ListChecksIcon, PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Project } from '@shared/schemas/projects'
@@ -23,6 +24,7 @@ import { TaskActionItems } from '@/modules/daily-tasks/task-actions-menu'
 import { TaskEditDialog } from '@/modules/daily-tasks/task-edit-dialog'
 import { TaskViewDialog } from '@/modules/daily-tasks/task-view-dialog'
 import { useTasksStore } from '@/stores/tasks-store'
+import { useDatePattern } from '@/hooks/use-date-format'
 
 const errorToast = (t: Translate) => (error: unknown) =>
   toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
@@ -143,7 +145,10 @@ function ProjectTaskRow({
 }) {
   const t = useT()
   const locale = useLocale()
+  const datePattern = useDatePattern()
   const { toggle, remove, duplicate, update, moveToDay, setStatus } = useTasksStore()
+  const dropdownActions = useRef<Menu.Root.Actions>(null)
+  const contextActions = useRef<Menu.Root.Actions>(null)
   const done = task.status === 'completed'
   const todo = task.status === 'todo'
 
@@ -159,7 +164,9 @@ function ProjectTaskRow({
       void duplicate(task.id, target)
         .then(() => {
           if (target)
-            toast.success(t('tasks.duplicatedTo', { day: formatShortDate(target, locale) }))
+            toast.success(
+              t('tasks.duplicatedTo', { day: formatShortDate(target, locale, datePattern) })
+            )
         })
         .catch(errorToast(t)),
     onDelete: () =>
@@ -168,7 +175,9 @@ function ProjectTaskRow({
         .catch(errorToast(t)),
     onMove: (day: string) =>
       void moveToDay(task.id, day)
-        .then(() => toast.success(t('tasks.movedTo', { day: formatShortDate(day, locale) })))
+        .then(() =>
+          toast.success(t('tasks.movedTo', { day: formatShortDate(day, locale, datePattern) }))
+        )
         .catch(errorToast(t)),
     onSetPriority: (priority: Task['priority']) =>
       void update({ id: task.id, patch: { priority } }).catch(errorToast(t)),
@@ -189,7 +198,7 @@ function ProjectTaskRow({
   }
 
   return (
-    <ContextMenu>
+    <ContextMenu actionsRef={contextActions}>
       <ContextMenuTrigger
         render={<li />}
         className={cn(
@@ -224,10 +233,10 @@ function ProjectTaskRow({
         )}
         {!todo && (
           <span className="text-muted-foreground text-xs">
-            {formatShortDate(task.scheduledDate, locale)}
+            {formatShortDate(task.scheduledDate, locale, datePattern)}
           </span>
         )}
-        <DropdownMenu>
+        <DropdownMenu actionsRef={dropdownActions}>
           <DropdownMenuTrigger
             render={
               <Button
@@ -241,12 +250,20 @@ function ProjectTaskRow({
             <EllipsisIcon className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <TaskActionItems kind="dropdown" {...actions} />
+            <TaskActionItems
+              kind="dropdown"
+              closeMenu={() => dropdownActions.current?.close()}
+              {...actions}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
-        <TaskActionItems kind="context" {...actions} />
+        <TaskActionItems
+          kind="context"
+          closeMenu={() => contextActions.current?.close()}
+          {...actions}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )

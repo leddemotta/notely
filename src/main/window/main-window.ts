@@ -62,7 +62,8 @@ export function createMainWindow(options: MainWindowOptions): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: false,
-      spellcheck: settings.editor.spellcheck,
+      // Always available; Settings › Editor › Spellcheck turns it on and off for the session.
+      spellcheck: true,
       devTools: is.dev
     }
   })

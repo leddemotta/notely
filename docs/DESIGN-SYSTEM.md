@@ -35,6 +35,10 @@ The preset's `menuColor: default-translucent` gave dropdown, context and select 
 
 `DialogContent` is capped at `100dvh - 2rem` and scrolls inside (`overflow-y-auto`), so a long form (e.g. a task with a long description) never pushes its buttons off the screen.
 
+### Date picker (v1.14.0)
+
+Dates are picked with `DatePicker` (popover) or `DatePanel` (inline, inside menus) from `components/shared/date-picker.tsx`, built on the shadcn `calendar` and `popover`. Do not use `<input type="date">`. Dates shown to the user go through `useDateFormat()` / `useDatePattern()` so they follow Settings › General › Date format.
+
 ### Deviation: sidebar shortcut
 
 The generated `sidebar.tsx` binds Ctrl/Cmd+B to toggle the sidebar and persists state in a cookie. Both were removed: Ctrl+B is reserved for **Bold** in the editor, and the state is persisted in `settings.json` (`appearance.sidebarCollapsed`).

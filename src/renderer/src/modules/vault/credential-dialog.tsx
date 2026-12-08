@@ -24,6 +24,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
+import { DatePicker } from '@/components/shared/date-picker'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
 import { CREDENTIAL_TYPE_KEYS, ENVIRONMENT_KEYS, IDENTIFIER_TYPE_KEYS } from '@/lib/vault-labels'
@@ -186,11 +187,12 @@ function ApiKeyForm({
           </Field>
           <Field>
             <FieldLabel htmlFor="api-expiration">{t('apiKeys.colExpires')}</FieldLabel>
-            <Input
+            <DatePicker
               id="api-expiration"
-              type="date"
               value={expirationDate}
-              onChange={(e) => setExpirationDate(e.target.value)}
+              onChange={setExpirationDate}
+              clearable
+              placeholder={t('datePicker.noDate')}
             />
           </Field>
         </div>

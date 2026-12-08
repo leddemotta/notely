@@ -1,4 +1,12 @@
-import { app, BrowserWindow, clipboard, nativeTheme, powerMonitor, safeStorage } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  nativeTheme,
+  powerMonitor,
+  safeStorage,
+  session
+} from 'electron'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { APP_ID } from '@shared/constants/app'
@@ -201,6 +209,8 @@ async function bootstrap(): Promise<void> {
   })
   const applySystemSettings = (next = settingsService.current) => {
     tray?.sync(next.general.minimizeToTray, next.general.language)
+    // Spellcheck is switched for the whole session, so the setting applies without a restart.
+    session.defaultSession.setSpellCheckerEnabled(next.editor.spellcheck)
     if (app.isPackaged) {
       app.setLoginItemSettings({ openAtLogin: next.general.startWithWindows })
     }
@@ -210,7 +220,8 @@ async function bootstrap(): Promise<void> {
     if (
       next.general.minimizeToTray !== previous.general.minimizeToTray ||
       next.general.language !== previous.general.language ||
-      next.general.startWithWindows !== previous.general.startWithWindows
+      next.general.startWithWindows !== previous.general.startWithWindows ||
+      next.editor.spellcheck !== previous.editor.spellcheck
     ) {
       applySystemSettings(next)
     }
