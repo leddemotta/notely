@@ -27,6 +27,14 @@ Token values in `globals.css` (`:root` and `.dark`) are copied verbatim from the
 
 The preset sets `iconLibrary: remixicon`. The specification requires **Lucide React** (listed in the stack and in the UI requirements), so `components.json` uses `"iconLibrary": "lucide"` and every component was generated with Lucide icons. This is the only intentional deviation from the preset.
 
+### Deviation: solid menus (v1.13.0)
+
+The preset's `menuColor: default-translucent` gave dropdown, context and select menus a 70 % popover background over a blur, which made items hard to read over busy content. At the user's request the menus in `dropdown-menu.tsx`, `context-menu.tsx` and `select.tsx` use the solid `bg-popover` token instead (`bg-popover/70` removed). Keep them solid when regenerating these components.
+
+### Dialog height (v1.13.0)
+
+`DialogContent` is capped at `100dvh - 2rem` and scrolls inside (`overflow-y-auto`), so a long form (e.g. a task with a long description) never pushes its buttons off the screen.
+
 ### Deviation: sidebar shortcut
 
 The generated `sidebar.tsx` binds Ctrl/Cmd+B to toggle the sidebar and persists state in a cookie. Both were removed: Ctrl+B is reserved for **Bold** in the editor, and the state is persisted in `settings.json` (`appearance.sidebarCollapsed`).

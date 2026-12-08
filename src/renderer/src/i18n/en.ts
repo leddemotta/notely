@@ -13,6 +13,7 @@ export const en = {
   'common.retry': 'Retry',
   'common.add': 'Add',
   'common.save': 'Save',
+  'common.undo': 'Undo',
   'common.rename': 'Rename',
   'common.reset': 'Reset',
   'common.copy': 'Copy',
@@ -352,6 +353,21 @@ export const en = {
   'quickNotes.resize': 'Resize quick notes',
   'quickNotes.placeholder': 'Jot a quick note… Ctrl+Enter to add',
   'quickNotes.itemPlaceholder': 'Write your note…',
+  'quickNotes.itemLabel': 'Quick note text',
+  'quickNotes.itemHint': 'Click to edit. Changes are saved as you type.',
+  'quickNotes.edit': 'Edit quick note',
+  'quickNotes.editTitle': 'Edit quick note',
+  'quickNotes.editDescription': 'Changes are saved to the quick note when you press Save.',
+  'quickNotes.editSaveHint': 'to save',
+  'quickNotes.saveToVault': 'Save to vault',
+  'quickNotes.saveToVaultHint': 'Save an API key or password from this note in the vault',
+  'quickNotes.saveAsApiKey': 'As an API key',
+  'quickNotes.saveAsPassword': 'As a password',
+  'quickNotes.vaultNotSetUp': 'Create your vault first to keep keys and passwords.',
+  'quickNotes.openVault': 'Open Passwords',
+  'quickNotes.savedToVault': 'Saved in the vault',
+  'quickNotes.secretRemoved': 'The secret was taken out of the quick note.',
+  'quickNotes.vaultMarker': '[saved in the vault: {name}]',
   'quickNotes.emptyTitle': 'No quick notes yet',
   'quickNotes.emptyDescription':
     'Write a thought above to keep it handy until you send it to a project note or task.',
@@ -713,6 +729,12 @@ export const en = {
   'general.minimizeToTrayHint':
     'Closing the window keeps Notely running in the system tray, off the taskbar. Quit from the tray icon menu.',
   'general.startupPage': 'Default startup page',
+  'general.timerNotifications': 'Notify when a quick task ends',
+  'general.timerNotificationsHint':
+    'Shows a Windows notification when the time of a quick task runs out, even with Notely minimized or in the tray.',
+  'general.tour': 'Guided tour',
+  'general.tourHint': 'A short walk through the main parts of Notely.',
+  'general.tourStart': 'Start the tour',
 
   'appearance.themeGroup': 'Theme',
   'appearance.colorTheme': 'Color theme',
@@ -1073,7 +1095,42 @@ export const en = {
   'project.removeLogo': 'Remove',
   'project.openFolder': 'Open folder',
   'project.favorite': 'Favorite',
-  'project.loadFailed': 'Could not load projects'
+  'project.loadFailed': 'Could not load projects',
+  'tour.progress': 'Step {current} of {total}',
+  'tour.skip': 'Skip tour',
+  'tour.back': 'Back',
+  'tour.next': 'Next',
+  'tour.start': 'Show me around',
+  'tour.finish': 'Finish',
+  'tour.welcomeTitle': 'Welcome to Notely',
+  'tour.welcomeBody':
+    'Your tasks, notes, links and passwords in one place, stored only on this computer. This quick tour shows where everything is.',
+  'tour.navTitle': 'Main areas',
+  'tour.navBody':
+    'Daily Tasks, Projects, Bookmarks and Passwords are always here. Collapse the sidebar to icons with the button at the top.',
+  'tour.addTitle': 'Add a task',
+  'tour.addBody':
+    'Type and press Enter. The microphone dictates, the timer makes it a quick task of 15 to 60 minutes and the flag sets the priority.',
+  'tour.boardTitle': 'Your day as a board',
+  'tour.boardBody':
+    'Drag cards from To do to Doing to Done. Right-click a card for more actions; the ⋯ of a column moves all its cards to another day.',
+  'tour.quickNotesTitle': 'Quick notes',
+  'tour.quickNotesBody':
+    'Jot anything down without leaving the board. Later send it to a project note, turn it into a task or save a key in the vault.',
+  'tour.calendarTitle': 'Calendar',
+  'tour.calendarBody': 'See which days have tasks and jump to any of them.',
+  'tour.projectsTitle': 'Projects',
+  'tour.projectsBody':
+    'Each project keeps Markdown notes, tasks, links, media and its credentials together.',
+  'tour.vaultTitle': 'Passwords and API keys',
+  'tour.vaultBody':
+    'The vault encrypts them with your master password. Set it up the first time you open it.',
+  'tour.searchTitle': 'Search and commands',
+  'tour.searchBody':
+    'Press Ctrl+K to find notes, tasks, projects and links, or to run any action without the mouse.',
+  'tour.settingsTitle': 'Make it yours',
+  'tour.settingsBody':
+    'Language, theme, backups and shortcuts are in Settings. You can take this tour again from Settings › General.'
 } as const
 
 export type MessageKey = keyof typeof en

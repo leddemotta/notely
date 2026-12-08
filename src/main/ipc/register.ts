@@ -3,6 +3,7 @@ import { APP_AUTHOR, APP_NAME } from '@shared/constants/app'
 import { DATA_DIRECTORIES, type DataDirectoryKey } from '@shared/constants/storage'
 import { ipcContracts, type IpcChannel, type WindowState } from '@shared/ipc/contracts'
 import { isAllowedExternalUrl } from '@shared/utils/url'
+import type { Task } from '@shared/schemas/tasks'
 import type { DatabaseHandle } from '@main/database/client'
 import type { SettingsService } from '@main/services/settings/settings-service'
 import {
@@ -54,6 +55,8 @@ export interface IpcDependencies {
   assets: AssetService
   conversion: ConversionService
   tasks: TaskService
+  /** Desktop notification for quick tasks whose timer ran out. */
+  onTimersExpired?: (tasks: Task[]) => void
   quickNotes: QuickNoteService
   bookmarks: BookmarkService
   media: MediaService
@@ -199,7 +202,7 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     notes: deps.notes,
     history: deps.history
   })
-  registerTaskHandlers(register, { tasks: deps.tasks })
+  registerTaskHandlers(register, { tasks: deps.tasks, onTimersExpired: deps.onTimersExpired })
   registerQuickNoteHandlers(register, { quickNotes: deps.quickNotes })
   registerBookmarkHandlers(register, { bookmarks: deps.bookmarks })
   registerMediaHandlers(register, { media: deps.media, getMainWindow: deps.getMainWindow })

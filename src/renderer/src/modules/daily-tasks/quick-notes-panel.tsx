@@ -53,6 +53,7 @@ import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useTasksStore } from '@/stores/tasks-store'
+import { QuickNoteEditButton, SaveToVaultMenu } from './quick-note-actions'
 
 const NEW_NOTE_VALUE = '__new__'
 
@@ -384,6 +385,7 @@ function QuickNoteCard({
   const lastSavedRef = useRef(item.content)
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const onSaveRef = useRef(onSaveContent)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     onSaveRef.current = onSaveContent
@@ -418,6 +420,19 @@ function QuickNoteCard({
     }, 450)
   }
 
+  /** Replaces the whole text (edit dialog, vault redaction) and saves it right away. */
+  const replaceContent = async (value: string): Promise<void> => {
+    setContent(value)
+    latestContentRef.current = value
+    await flushSave()
+  }
+
+  const selectedText = (): string => {
+    const element = textareaRef.current
+    if (!element || element.selectionStart === element.selectionEnd) return ''
+    return element.value.slice(element.selectionStart, element.selectionEnd)
+  }
+
   const project = projects.find((entry) => entry.id === item.projectId) ?? null
   const isEmpty = content.trim().length === 0
 
@@ -435,12 +450,15 @@ function QuickNoteCard({
       className="group bg-card hover:border-border/80 flex flex-col gap-2 rounded-xl border p-3 transition-colors"
     >
       <textarea
+        ref={textareaRef}
         value={content}
         onChange={(event) => handleChange(event.target.value)}
         onBlur={() => void flushSave()}
         placeholder={t('quickNotes.itemPlaceholder')}
+        aria-label={t('quickNotes.itemLabel')}
+        title={t('quickNotes.itemHint')}
         rows={1}
-        className="placeholder:text-muted-foreground field-sizing-content min-h-6 w-full resize-none bg-transparent text-sm leading-relaxed outline-none select-text"
+        className="placeholder:text-muted-foreground hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-ring/30 -mx-1.5 -my-1 field-sizing-content max-h-[50vh] min-h-6 w-[calc(100%+0.75rem)] cursor-text resize-none rounded-lg bg-transparent px-1.5 py-1 text-sm leading-relaxed transition-colors outline-none select-text focus-visible:ring-2"
       />
       <div className="flex items-center gap-1 border-t pt-1.5">
         <ProjectPickerButton
@@ -450,6 +468,7 @@ function QuickNoteCard({
           onSelect={onChangeProject}
         />
         <div className="flex-1" />
+        <QuickNoteEditButton t={t} content={content} onSave={replaceContent} />
         <TransferToNotePopover
           t={t}
           quickNoteId={item.id}
@@ -469,6 +488,15 @@ function QuickNoteCard({
           initialProjectId={item.projectId ?? defaultProjectId}
           onBeforeConvert={flushSave}
           onConvert={onCreateTask}
+        />
+        <SaveToVaultMenu
+          t={t}
+          content={content}
+          disabled={isEmpty}
+          projects={projects}
+          projectId={item.projectId}
+          getSelection={selectedText}
+          onReplaceContent={replaceContent}
         />
         <Tooltip>
           <TooltipTrigger

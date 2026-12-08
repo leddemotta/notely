@@ -102,6 +102,16 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 12 — Quick notes editing and vault, tour, notifications ✅ (2026-12-08)
+
+- [x] Quick notes: edit button with a larger editor dialog (dictation, Ctrl+Enter saves), and the inline text shows it is editable (hover/focus background, hint).
+- [x] Quick notes → vault: "Save to vault" (as an API key or a password) opens the vault form prefilled from the note (secret, login, website, name; the selected text wins as the secret), unlocking the vault first when needed; after saving, the secret is replaced in the note by a marker, with Undo. Extraction in `lib/credential-extract.ts`, unit tests.
+- [x] Solid menus: dropdown, context and select menus no longer use a translucent background.
+- [x] Dialogs scroll inside when their content is taller than the window (the task edit dialog's Save button stays reachable; long descriptions scroll in the field).
+- [x] First-run guided tour (10 steps with a spotlight; new installs only, existing installs are marked as done; replay from Settings › General); `general.tourCompleted`.
+- [x] Windows notification when a quick task's time runs out (click to open Notely; toggle in Settings › General, `general.timerNotifications`).
+- [x] English and Portuguese; unit tests (extraction, tour placement, notification texts, settings upgrade) and e2e tests (tour, quick note edit, save to vault, tour accessibility).
+
 ## Phase 11 — Calendar, quick notes drawer, quick tasks ✅ (2026-12-06)
 
 - [x] Calendar drawer (header icon) with a month calendar marking the days with tasks (dot: open tasks, or all done) and the upcoming and past days with their counts; picking a day opens it on the board. Replaces the History menu. `tasks:calendar` (counts per day, "To do" included), shadcn `calendar` (react-day-picker).

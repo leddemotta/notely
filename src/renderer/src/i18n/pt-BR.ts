@@ -11,6 +11,7 @@ export const ptBR: Record<MessageKey, string> = {
   'common.retry': 'Tentar novamente',
   'common.add': 'Adicionar',
   'common.save': 'Salvar',
+  'common.undo': 'Desfazer',
   'common.rename': 'Renomear',
   'common.reset': 'Redefinir',
   'common.copy': 'Copiar',
@@ -349,6 +350,22 @@ export const ptBR: Record<MessageKey, string> = {
   'quickNotes.resize': 'Redimensionar anotações rápidas',
   'quickNotes.placeholder': 'Escreva uma anotação rápida… Ctrl+Enter para adicionar',
   'quickNotes.itemPlaceholder': 'Escreva sua anotação…',
+  'quickNotes.itemLabel': 'Texto da anotação rápida',
+  'quickNotes.itemHint': 'Clique para editar. As alterações são salvas enquanto você digita.',
+  'quickNotes.edit': 'Editar anotação rápida',
+  'quickNotes.editTitle': 'Editar anotação rápida',
+  'quickNotes.editDescription':
+    'As alterações são salvas na anotação quando você clicar em Salvar.',
+  'quickNotes.editSaveHint': 'para salvar',
+  'quickNotes.saveToVault': 'Salvar no cofre',
+  'quickNotes.saveToVaultHint': 'Salvar no cofre uma API key ou senha desta anotação',
+  'quickNotes.saveAsApiKey': 'Como API key',
+  'quickNotes.saveAsPassword': 'Como senha',
+  'quickNotes.vaultNotSetUp': 'Crie seu cofre primeiro para guardar chaves e senhas.',
+  'quickNotes.openVault': 'Abrir Senhas',
+  'quickNotes.savedToVault': 'Salvo no cofre',
+  'quickNotes.secretRemoved': 'O segredo foi retirado da anotação rápida.',
+  'quickNotes.vaultMarker': '[salvo no cofre: {name}]',
   'quickNotes.emptyTitle': 'Nenhuma anotação rápida ainda',
   'quickNotes.emptyDescription':
     'Escreva algo acima para manter por perto até enviar para uma nota de projeto ou tarefa.',
@@ -707,6 +724,12 @@ export const ptBR: Record<MessageKey, string> = {
   'general.minimizeToTrayHint':
     'Fechar a janela mantém o Notely rodando na bandeja do sistema, fora da barra de tarefas. Para sair, use o menu do ícone na bandeja.',
   'general.startupPage': 'Página inicial padrão',
+  'general.timerNotifications': 'Avisar quando uma tarefa rápida terminar',
+  'general.timerNotificationsHint':
+    'Mostra uma notificação do Windows quando o tempo de uma tarefa rápida acaba, mesmo com o Notely minimizado ou na bandeja.',
+  'general.tour': 'Tour guiado',
+  'general.tourHint': 'Um passeio rápido pelas principais partes do Notely.',
+  'general.tourStart': 'Iniciar o tour',
 
   'appearance.themeGroup': 'Tema',
   'appearance.colorTheme': 'Tema de cores',
@@ -1072,5 +1095,40 @@ export const ptBR: Record<MessageKey, string> = {
   'project.removeLogo': 'Remover',
   'project.openFolder': 'Abrir pasta',
   'project.favorite': 'Favorito',
-  'project.loadFailed': 'Não foi possível carregar os projetos'
+  'project.loadFailed': 'Não foi possível carregar os projetos',
+  'tour.progress': 'Passo {current} de {total}',
+  'tour.skip': 'Pular tour',
+  'tour.back': 'Voltar',
+  'tour.next': 'Próximo',
+  'tour.start': 'Mostrar o Notely',
+  'tour.finish': 'Concluir',
+  'tour.welcomeTitle': 'Bem-vindo ao Notely',
+  'tour.welcomeBody':
+    'Suas tarefas, notas, links e senhas em um só lugar, guardados apenas neste computador. Este tour rápido mostra onde fica cada coisa.',
+  'tour.navTitle': 'Áreas principais',
+  'tour.navBody':
+    'Tarefas do Dia, Projetos, Links e Senhas ficam sempre aqui. Recolha a barra lateral para ícones com o botão no topo.',
+  'tour.addTitle': 'Adicione uma tarefa',
+  'tour.addBody':
+    'Digite e pressione Enter. O microfone dita, o cronômetro cria uma tarefa rápida de 15 a 60 minutos e a bandeira define a prioridade.',
+  'tour.boardTitle': 'Seu dia em um quadro',
+  'tour.boardBody':
+    'Arraste os cartões de A fazer para Fazendo e Concluído. Clique com o botão direito em um cartão para mais ações; o ⋯ de uma coluna move todos os cartões para outro dia.',
+  'tour.quickNotesTitle': 'Anotações rápidas',
+  'tour.quickNotesBody':
+    'Anote qualquer coisa sem sair do quadro. Depois envie para uma nota de projeto, transforme em tarefa ou salve uma chave no cofre.',
+  'tour.calendarTitle': 'Calendário',
+  'tour.calendarBody': 'Veja quais dias têm tarefas e vá direto para qualquer um deles.',
+  'tour.projectsTitle': 'Projetos',
+  'tour.projectsBody':
+    'Cada projeto reúne notas em Markdown, tarefas, links, mídias e suas credenciais.',
+  'tour.vaultTitle': 'Senhas e API keys',
+  'tour.vaultBody':
+    'O cofre criptografa tudo com sua senha mestra. Configure na primeira vez que abrir.',
+  'tour.searchTitle': 'Pesquisa e comandos',
+  'tour.searchBody':
+    'Pressione Ctrl+K para encontrar notas, tarefas, projetos e links, ou para executar qualquer ação sem o mouse.',
+  'tour.settingsTitle': 'Do seu jeito',
+  'tour.settingsBody':
+    'Idioma, tema, backups e atalhos ficam em Configurações. Você pode refazer este tour em Configurações › Geral.'
 }

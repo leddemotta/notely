@@ -1,8 +1,16 @@
+import type { Task } from '@shared/schemas/tasks'
 import { TaskError, type TaskService } from '@main/services/tasks/task-service'
 import { IpcHandlerError } from '@main/ipc/create-handler'
 import type { RegisterFn } from '@main/ipc/types'
 
-export function registerTaskHandlers(register: RegisterFn, services: { tasks: TaskService }): void {
+export function registerTaskHandlers(
+  register: RegisterFn,
+  services: {
+    tasks: TaskService
+    /** Called with the quick tasks whose timer just ran out (desktop notification). */
+    onTimersExpired?: (tasks: Task[]) => void
+  }
+): void {
   const guard = <T>(fn: () => T): T => {
     try {
       return fn()
@@ -38,6 +46,7 @@ export function registerTaskHandlers(register: RegisterFn, services: { tasks: Ta
   register('tasks:timer', (input) => guard(() => services.tasks.timer(input)))
   register('tasks:expire-timers', () => {
     const expired = services.tasks.expireTimers()
+    if (expired.length > 0) services.onTimersExpired?.(expired)
     return { expired, nextEndsAt: services.tasks.nextTimerEnd() }
   })
 }

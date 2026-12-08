@@ -38,8 +38,19 @@ type Props<E> = {
   projects: Project[]
   /** Project preselected for a new entry (e.g. when adding from a project's page). */
   defaultProjectId?: string
+  /** Values prefilled in a new entry (e.g. taken from a quick note). */
+  initial?: CredentialDraft
   onClose: () => void
-  onSaved: () => void
+  /** Called after a successful save with the name the entry was saved under. */
+  onSaved: (name: string) => void
+}
+
+/** Prefill for a new vault entry. */
+export interface CredentialDraft {
+  name?: string
+  secret?: string
+  loginIdentifier?: string
+  websiteUrl?: string
 }
 
 const fail = (fallback: string) => (error: unknown) =>
@@ -55,15 +66,22 @@ export function ApiKeyDialog(props: Props<ApiKeySummary>): React.JSX.Element {
   )
 }
 
-function ApiKeyForm({ entry, projects, defaultProjectId, onClose, onSaved }: Props<ApiKeySummary>) {
+function ApiKeyForm({
+  entry,
+  projects,
+  defaultProjectId,
+  initial,
+  onClose,
+  onSaved
+}: Props<ApiKeySummary>) {
   const t = useT()
-  const [name, setName] = useState(entry?.name ?? '')
-  const [secret, setSecret] = useState('')
+  const [name, setName] = useState(entry?.name ?? initial?.name ?? '')
+  const [secret, setSecret] = useState(entry ? '' : (initial?.secret ?? ''))
   const [credentialType, setCredentialType] = useState<CredentialType>(
     entry?.credentialType ?? 'api_key'
   )
   const [environment, setEnvironment] = useState<Environment>(entry?.environment ?? 'development')
-  const [websiteUrl, setWebsiteUrl] = useState(entry?.websiteUrl ?? '')
+  const [websiteUrl, setWebsiteUrl] = useState(entry?.websiteUrl ?? initial?.websiteUrl ?? '')
   const [category, setCategory] = useState(entry?.category ?? '')
   const [projectId, setProjectId] = useState(
     entry ? (entry.projectId ?? NONE) : (defaultProjectId ?? NONE)
@@ -101,7 +119,7 @@ function ApiKeyForm({ entry, projects, defaultProjectId, onClose, onSaved }: Pro
       }
       setSecret('')
       toast.success(editing ? t('vault.entryUpdated') : t('vault.entryCreated'))
-      onSaved()
+      onSaved(name.trim())
       onClose()
     } catch (error) {
       fail(t('settings.saveFailed'))(error)
@@ -223,17 +241,21 @@ function PasswordForm({
   entry,
   projects,
   defaultProjectId,
+  initial,
   onClose,
   onSaved
 }: Props<PasswordSummary>) {
   const t = useT()
-  const [name, setName] = useState(entry?.name ?? '')
-  const [loginIdentifier, setLoginIdentifier] = useState(entry?.loginIdentifier ?? '')
-  const [identifierType, setIdentifierType] = useState<IdentifierType>(
-    entry?.identifierType ?? 'email'
+  const [name, setName] = useState(entry?.name ?? initial?.name ?? '')
+  const [loginIdentifier, setLoginIdentifier] = useState(
+    entry?.loginIdentifier ?? initial?.loginIdentifier ?? ''
   )
-  const [secret, setSecret] = useState('')
-  const [websiteUrl, setWebsiteUrl] = useState(entry?.websiteUrl ?? '')
+  const [identifierType, setIdentifierType] = useState<IdentifierType>(
+    entry?.identifierType ??
+      (initial?.loginIdentifier && !initial.loginIdentifier.includes('@') ? 'username' : 'email')
+  )
+  const [secret, setSecret] = useState(entry ? '' : (initial?.secret ?? ''))
+  const [websiteUrl, setWebsiteUrl] = useState(entry?.websiteUrl ?? initial?.websiteUrl ?? '')
   const [category, setCategory] = useState(entry?.category ?? '')
   const [projectId, setProjectId] = useState(
     entry ? (entry.projectId ?? NONE) : (defaultProjectId ?? NONE)
@@ -269,7 +291,7 @@ function PasswordForm({
       }
       setSecret('')
       toast.success(editing ? t('vault.entryUpdated') : t('vault.entryCreated'))
-      onSaved()
+      onSaved(name.trim())
       onClose()
     } catch (error) {
       fail(t('settings.saveFailed'))(error)

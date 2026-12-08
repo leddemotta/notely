@@ -37,6 +37,7 @@ import { SearchService } from '@main/services/search/search-service'
 import { BackupService, applyPendingRestore } from '@main/services/backup/backup-service'
 import { TemplateService } from '@main/services/templates/template-service'
 import { AppTray } from '@main/window/tray'
+import { TimerNotifier } from '@main/window/timer-notifier'
 import { UpdateService, type Updater } from '@main/services/updates/update-service'
 import { autoUpdater } from 'electron-updater'
 import packageJson from '../../package.json'
@@ -249,6 +250,7 @@ async function bootstrap(): Promise<void> {
       media.resolveThumbnailPath(sourceId, relativePath)
   })
 
+  const timerNotifier = new TimerNotifier(() => showMainWindow())
   registerIpcHandlers({
     getMainWindow: () => mainWindow,
     settings,
@@ -263,6 +265,10 @@ async function bootstrap(): Promise<void> {
     assets,
     conversion,
     tasks,
+    onTimersExpired: (expired) => {
+      const current = settings?.current.general
+      if (current?.timerNotifications) timerNotifier.notify(expired, current.language)
+    },
     quickNotes,
     bookmarks,
     media,

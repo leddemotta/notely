@@ -143,6 +143,7 @@ function TaskEditForm({
           <Textarea
             id="task-description"
             rows={3}
+            className="max-h-[40vh] overflow-y-auto"
             value={description}
             onChange={(event) => changeDescription(event.target.value)}
           />

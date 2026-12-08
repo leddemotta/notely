@@ -4,6 +4,7 @@ import {
   MonitorIcon,
   MoonIcon,
   RefreshCwIcon,
+  SparklesIcon,
   SunIcon,
   TriangleAlertIcon
 } from 'lucide-react'
@@ -30,6 +31,7 @@ import type { MessageKey } from '@/i18n/en'
 import { formatBytes } from '@/lib/format'
 import { isElectron, notely } from '@/lib/notely-api'
 import { useSettingsStore } from '@/stores/settings-store'
+import { useUiStore } from '@/stores/ui-store'
 import { useVaultStore } from '@/stores/vault-store'
 import { ChangeMasterPasswordDialog, PinDialog, VaultBackupButtons } from './vault-settings'
 import { ShortcutSettings } from './shortcut-settings'
@@ -164,6 +166,7 @@ function NumberSetting({
 export function GeneralSection() {
   const t = useT()
   const general = useSettingsStore((state) => state.settings.general)
+  const setTourOpen = useUiStore((state) => state.setTourOpen)
   const update = useUpdate(t)
   const localeItems = LOCALES.map((value) => ({
     value,
@@ -210,6 +213,22 @@ export function GeneralSection() {
           ]}
           onChange={(startupPage) => void update({ general: { startupPage } })}
         />
+      </SettingsRow>
+      <SettingsRow
+        label={t('general.timerNotifications')}
+        description={t('general.timerNotificationsHint')}
+      >
+        <Switch
+          aria-label={t('general.timerNotifications')}
+          checked={general.timerNotifications}
+          onCheckedChange={(timerNotifications) => void update({ general: { timerNotifications } })}
+        />
+      </SettingsRow>
+      <SettingsRow label={t('general.tour')} description={t('general.tourHint')}>
+        <Button variant="outline" size="sm" onClick={() => setTourOpen(true)}>
+          <SparklesIcon />
+          {t('general.tourStart')}
+        </Button>
       </SettingsRow>
     </SettingsGroup>
   )

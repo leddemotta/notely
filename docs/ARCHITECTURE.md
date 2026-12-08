@@ -36,6 +36,7 @@
 - `services/templates` — built-in localized templates and user Markdown templates with placeholder rendering.
 - `services/storage/relocate-data.ts` — copies the data root and writes `data-location.json`.
 - `window/tray.ts` — system tray (created only while close-to-tray is enabled).
+- `window/timer-notifier.ts` — Windows notifications when quick task timers run out (texts in `timer-notices.ts`); called from the `tasks:expire-timers` handler when `general.timerNotifications` is on.
 - `services/vault` — `vault-crypto.ts` (Argon2id via hash-wasm, AES-256-GCM seal/open, wipe), `VaultService` (keyring, records, PIN, throttling, auto-lock, backup) and `ClipboardGuard`; Electron `safeStorage`, `clipboard` and `powerMonitor` are injected from `index.ts` so the service is unit-testable.
 - `services/bookmarks` — `metadata-fetcher.ts` (SSRF-safe fetch with manual redirects, Cheerio parsing, favicon download) and `BookmarkService` (normalisation, duplicates, categories, favicon cache) over `BookmarkRepository`.
 - `services/tasks` — `TaskService` (CRUD, toggling with `completed_at`, per-day ordering, move pending, carry-over of unfinished past tasks to today, clear completed, summaries, day history) over `TaskRepository`.
@@ -57,6 +58,7 @@ Runs with `sandbox: true`. Exposes `window.notely` with namespaced methods (`app
 - `stores/` — `settings-store` (mirror of settings.json with optimistic updates), `ui-store` (transient UI), `vault-store` (lock state only), `demo-store` (Phase 1 demo data).
 - `modules/<feature>/` — one folder per sidebar module.
 - `lib/notely-api.ts` — access to the bridge with an in-memory fallback for plain-browser previews.
+- `modules/onboarding/` — first-run guided tour (`AppTour`, steps in `tour-steps.ts`, geometry in `lib/tour-placement.ts`); targets are marked with `data-tour` attributes; opened by `ui-store.tourOpen`.
 - `i18n/` — flat message dictionaries (`en.ts` is the key source of truth, `pt-BR.ts` must cover every key), pure `translate()` and the `useT()` / `useLocale()` hooks bound to `settings.general.language`. Dates use `Intl` with the active locale.
 
 ### Shared (`src/shared`)

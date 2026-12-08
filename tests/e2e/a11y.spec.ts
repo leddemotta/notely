@@ -29,6 +29,17 @@ test.beforeAll(async () => {
   await page.getByRole('heading', { name: 'Today' }).waitFor()
 })
 
+test('the first-run tour has no serious accessibility violations', async () => {
+  const tour = page.getByRole('dialog', { name: 'Welcome to Notely' })
+  await expect(tour).toBeVisible()
+  expect(await audit('tour-welcome')).toEqual([])
+  await tour.getByRole('button', { name: 'Show me around' }).click()
+  await expect(page.locator('[data-slot="app-tour"] [data-step="nav"]')).toBeVisible()
+  expect(await audit('tour-step')).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-slot="app-tour"]')).toBeHidden()
+})
+
 test.afterAll(async () => {
   await app?.close()
   await fs.rm(userData, { recursive: true, force: true })

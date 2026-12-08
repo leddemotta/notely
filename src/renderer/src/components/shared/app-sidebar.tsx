@@ -103,12 +103,12 @@ export function AppSidebar(): React.JSX.Element {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <SidebarMenu>
+            <SidebarMenu data-tour="nav">
               {mainItems.map((item) => {
                 const Icon = ICONS[item.id]
                 const label = t(NAV_LABEL_KEYS[item.id])
                 return (
-                  <SidebarMenuItem key={item.id}>
+                  <SidebarMenuItem key={item.id} data-tour={`nav-${item.id}`}>
                     <SidebarMenuButton
                       render={<NavLink to={item.path} />}
                       isActive={isActive(item.path)}
@@ -142,7 +142,7 @@ export function AppSidebar(): React.JSX.Element {
 
       <SidebarFooter>
         <SidebarMenu>
-          <SidebarMenuItem>
+          <SidebarMenuItem data-tour="nav-settings">
             <SidebarMenuButton
               render={<NavLink to={settingsItem.path} />}
               isActive={isActive(settingsItem.path)}

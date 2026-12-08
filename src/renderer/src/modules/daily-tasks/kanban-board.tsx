@@ -114,7 +114,10 @@ export function KanbanBoard({
       onDragEnd={onDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
-      <div className="scrollbar-primary grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto @3xl:grid-cols-3 @3xl:overflow-hidden">
+      <div
+        data-tour="board"
+        className="scrollbar-primary grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto @3xl:grid-cols-3 @3xl:overflow-hidden"
+      >
         {BOARD_STATUS_ORDER.map((status) => (
           <KanbanColumn
             key={status}

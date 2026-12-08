@@ -42,6 +42,25 @@ describe('SettingsService', () => {
     expect(settings.editor).toEqual(DEFAULT_SETTINGS.editor)
   })
 
+  it('shows the first-run tour only to new installs', async () => {
+    const fresh = await new SettingsService(filePath).load()
+    expect(fresh.general.tourCompleted).toBe(false)
+    expect(fresh.general.timerNotifications).toBe(true)
+
+    // A settings file from before the tour existed (no tourCompleted) is an existing install.
+    await fs.writeFile(filePath, JSON.stringify({ general: { language: 'pt-BR' } }), 'utf8')
+    const upgraded = await new SettingsService(filePath).load()
+    expect(upgraded.general.tourCompleted).toBe(true)
+    expect(upgraded.general.language).toBe('pt-BR')
+    const raw = JSON.parse(await fs.readFile(filePath, 'utf8'))
+    expect(raw.general.tourCompleted).toBe(true)
+
+    // Once the flag is stored, it is kept as it is.
+    await fs.writeFile(filePath, JSON.stringify({ general: { tourCompleted: false } }), 'utf8')
+    const pending = await new SettingsService(filePath).load()
+    expect(pending.general.tourCompleted).toBe(false)
+  })
+
   it('notifies subscribers with previous and next values', async () => {
     const service = new SettingsService(filePath)
     await service.load()

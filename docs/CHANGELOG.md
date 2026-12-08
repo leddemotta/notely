@@ -4,6 +4,20 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-08 — Quick notes to the vault, guided tour, timer notifications
+
+### Added
+
+- **Save a key from a quick note to the vault**: the lock button on a quick note saves it as an API key or a password. The vault form opens with what Notely finds in the note: the secret (well-known key prefixes, `key:`/`token:`/`senha:`/`password:` lines or any random-looking token; selected text wins), the login, the website and a name. A locked vault asks for the master password first. After saving, the secret is replaced in the note by "[saved in the vault: name]" (Undo in the toast), so it does not stay in plain text.
+- **Edit quick notes in a dialog**: the pencil button opens a larger editor with dictation; Ctrl+Enter saves. The inline text now highlights on hover and focus to show it can be edited in place.
+- **Guided tour** for new installs: ten steps with a spotlight on the sidebar, task field, board, quick notes, calendar, projects, vault, search and settings (keyboard: arrows, Escape). Existing installs are not interrupted; anyone can replay it from Settings › General (`general.tourCompleted`).
+- **Windows notification when a quick task ends**, even with Notely minimized or in the tray; clicking it brings the window back. It can be turned off in Settings › General (`general.timerNotifications`).
+
+### Changed
+
+- Dropdown, context and select menus have a solid background instead of a translucent one, so their items are easy to read.
+- Dialogs are capped to the window height and scroll inside; the task edit dialog's description field scrolls after 40 % of the window height, so Save is always reachable.
+
 ## [1.12.0] — 2026-12-06 — Calendar drawer, quick notes drawer, quick tasks
 
 ### Added

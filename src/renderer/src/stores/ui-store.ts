@@ -12,6 +12,9 @@ interface UiState {
   setProjectsView: (view: ViewMode) => void
   bookmarksView: ViewMode
   setBookmarksView: (view: ViewMode) => void
+  /** The guided tour of the interface (first run, or replayed from Settings). */
+  tourOpen: boolean
+  setTourOpen: (open: boolean) => void
 }
 
 /** Transient UI state that is not persisted between sessions. */
@@ -24,5 +27,7 @@ export const useUiStore = create<UiState>((set) => ({
   projectsView: 'grid',
   setProjectsView: (view) => set({ projectsView: view }),
   bookmarksView: 'grid',
-  setBookmarksView: (view) => set({ bookmarksView: view })
+  setBookmarksView: (view) => set({ bookmarksView: view }),
+  tourOpen: false,
+  setTourOpen: (open) => set({ tourOpen: open })
 }))

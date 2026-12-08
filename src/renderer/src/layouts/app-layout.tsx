@@ -7,6 +7,7 @@ import { CommandPalette } from '@/components/shared/command-palette'
 import { NewProjectDialog } from '@/components/shared/new-project-dialog'
 import { RecoveryKeyDialog } from '@/components/shared/recovery-key-dialog'
 import { UnlockVaultDialog } from '@/components/shared/unlock-vault-dialog'
+import { AppTour } from '@/modules/onboarding/app-tour'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { useQuickTimerWatcher } from '@/hooks/use-quick-timer-watcher'
 import { useSettingsStore } from '@/stores/settings-store'
@@ -90,6 +91,7 @@ export function AppLayout(): React.JSX.Element {
       <NewProjectDialog />
       <RecoveryKeyDialog />
       <UnlockVaultDialog />
+      <AppTour />
     </SidebarProvider>
   )
 }

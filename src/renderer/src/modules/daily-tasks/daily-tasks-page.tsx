@@ -428,7 +428,7 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const boardColumn = (
     <div className="@container flex h-full min-h-0 flex-col gap-3 px-5 pt-4 pb-3">
-      <form onSubmit={(event) => void submit(event)} className="shrink-0">
+      <form onSubmit={(event) => void submit(event)} className="shrink-0" data-tour="task-adder">
         <InputGroup className="bg-card">
           <InputGroupAddon>
             <PlusIcon />
@@ -724,6 +724,7 @@ export function DailyTasksPage(): React.JSX.Element {
                   size="icon"
                   aria-label={t('tasks.calendar')}
                   aria-haspopup="dialog"
+                  data-tour="calendar"
                   onClick={() => setCalendarOpen(true)}
                 />
               }
@@ -739,6 +740,7 @@ export function DailyTasksPage(): React.JSX.Element {
                   variant={notesOpen ? 'secondary' : 'outline'}
                   size="sm"
                   aria-haspopup="dialog"
+                  data-tour="quick-notes"
                   onClick={() => setNotesOpen(true)}
                 />
               }

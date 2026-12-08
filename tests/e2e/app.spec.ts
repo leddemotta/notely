@@ -76,6 +76,35 @@ test.afterAll(async () => {
   else console.log(`[e2e] user data kept at ${userData}`)
 })
 
+test('walks a new install through the guided tour once', async () => {
+  const tour = page.locator('[data-slot="app-tour"]')
+  await expect(page.getByRole('dialog', { name: 'Welcome to Notely' })).toBeVisible()
+  await page.getByRole('button', { name: 'Show me around' }).click()
+  await expect(page.getByRole('dialog', { name: 'Main areas' })).toBeVisible()
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Add a task' })).toBeVisible()
+  await expect(page.getByText('Step 3 of 10')).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('dialog', { name: 'Main areas' })).toBeVisible()
+  // Skipping ends the tour for good.
+  await tour.getByRole('button', { name: 'Skip tour' }).click()
+  await expect(tour).toBeHidden()
+  await expect
+    .poll(async () => {
+      const raw = JSON.parse(await fs.readFile(join(userData, 'settings', 'settings.json'), 'utf8'))
+      return raw.general.tourCompleted
+    })
+    .toBe(true)
+  // It can be replayed from Settings › General.
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Start the tour' }).click()
+  await expect(page.getByRole('dialog', { name: 'Welcome to Notely' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(tour).toBeHidden()
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await page.getByRole('heading', { name: 'Today' }).waitFor()
+})
+
 test('starts on Daily Tasks with a hardened renderer', async () => {
   expect(page.url()).toMatch(/#\/tasks$/)
   await expect(page.getByRole('link', { name: 'Daily Tasks', exact: true }).first()).toBeVisible()
@@ -332,6 +361,34 @@ test('opens quick notes in a resizable drawer', async () => {
   await expect(drawer).toBeHidden()
 })
 
+test('edits a quick note and saves a key from it to the vault', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Quick notes/ }).click()
+  const drawer = page.getByRole('dialog', { name: 'Quick notes' })
+  await drawer.getByPlaceholder(/Jot a quick note/).fill('Draft to edit')
+  await drawer.getByRole('button', { name: 'Add' }).click()
+  const note = drawer.locator('[data-slot="quick-note-card"]')
+  await expect(note.first().getByLabel('Quick note text')).toHaveValue('Draft to edit')
+
+  // Edit in the dialog.
+  await note.first().getByRole('button', { name: 'Edit quick note' }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit quick note' })
+  await editor.getByRole('textbox').fill('Example service sk-test-4f9aQ2zT7bX1cV8nM3kL6pR0')
+  await editor.getByRole('button', { name: 'Save' }).click()
+  await expect(editor).toBeHidden()
+  const text = note.first().getByLabel('Quick note text')
+  await expect(text).toHaveValue('Example service sk-test-4f9aQ2zT7bX1cV8nM3kL6pR0')
+
+  // Inline editing still works.
+  await text.click()
+  await text.press('End')
+  await text.pressSequentially(' ')
+  await expect(text).toHaveValue('Example service sk-test-4f9aQ2zT7bX1cV8nM3kL6pR0 ')
+
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+})
+
 test('moves the cards a column shows to the next day from the column menu', async () => {
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   const input = page.getByPlaceholder(/Add a task/)
@@ -505,6 +562,39 @@ test('creates the vault, stores an encrypted API key and unlocks it after a rest
   await page.getByRole('button', { name: 'Recover vault' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 15000 })
   await expect(page.getByRole('button', { name: 'Lock', exact: true })).toBeVisible()
+  await page.keyboard.press('Control+Shift+L')
+  await expect(page.getByRole('button', { name: 'Unlock vault' })).toBeVisible()
+})
+
+test('saves an API key written in a quick note to the vault and takes it out of the note', async () => {
+  const key = 'sk-test-4f9aQ2zT7bX1cV8nM3kL6pR0'
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Quick notes/ }).click()
+  const drawer = page.getByRole('dialog', { name: 'Quick notes' })
+  const note = drawer.locator('[data-slot="quick-note-card"]').first()
+  await expect(note.getByLabel('Quick note text')).toHaveValue(new RegExp(key))
+
+  // The vault is locked: the unlock dialog comes first, then the prefilled API key form.
+  await note.getByRole('button', { name: 'Save to vault' }).click()
+  await page.getByRole('menuitem', { name: 'As an API key' }).click()
+  const unlockDialog = page.getByRole('dialog').filter({ hasText: 'Vault is locked' })
+  await unlockDialog.getByLabel('Master password').fill('e2e recovered password 43')
+  await unlockDialog.getByRole('button', { name: 'Unlock', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Add API key' })
+  await expect(form).toBeVisible({ timeout: 15000 })
+  await expect(form.getByLabel('Name')).toHaveValue('Example service')
+  await expect(form.getByLabel('Secret')).toHaveValue(key)
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(form).toBeHidden()
+
+  // The secret leaves the quick note (the database copy too); Undo is offered in the toast.
+  await expect(note.getByLabel('Quick note text')).toHaveValue(
+    'Example service [saved in the vault: Example service] '
+  )
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+  await openApiKeys()
+  await expect(page.getByRole('cell', { name: /Example service/ })).toBeVisible()
   await page.keyboard.press('Control+Shift+L')
   await expect(page.getByRole('button', { name: 'Unlock vault' })).toBeVisible()
 })

@@ -31,7 +31,14 @@ export const generalSettingsSchema = z.object({
   /** Closing the window hides it to the tray (off the taskbar) instead of quitting. */
   minimizeToTray: z.boolean().default(true),
   startupPage: z.enum(STARTUP_PAGES).default('tasks'),
-  taskSort: z.enum(TASK_SORTS).default('manual')
+  taskSort: z.enum(TASK_SORTS).default('manual'),
+  /** Windows notification when a quick task's time runs out. */
+  timerNotifications: z.boolean().default(true),
+  /**
+   * The first-run tour was finished or skipped. A fresh install starts with false; settings files
+   * written before the tour existed are upgraded to true by the settings service.
+   */
+  tourCompleted: z.boolean().default(false)
 })
 
 export const appearanceSettingsSchema = z.object({

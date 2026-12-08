@@ -43,11 +43,12 @@ export class SettingsService {
     }
     const parsed = settingsSchema.safeParse(raw)
     if (parsed.success) {
-      this.settings = parsed.data
+      this.settings = upgradeExistingInstall(raw, parsed.data)
+      if (this.settings !== parsed.data) await this.persist()
       return this.settings
     }
     // Keep whatever is valid, section by section, and discard the rest.
-    const recovered = recoverSettings(raw)
+    const recovered = upgradeExistingInstall(raw, recoverSettings(raw))
     await this.quarantineCorruptFile()
     this.settings = recovered
     await this.persist()
@@ -100,6 +101,18 @@ export class SettingsService {
       // Nothing to quarantine.
     }
   }
+}
+
+/**
+ * A settings file written before the first-run tour existed belongs to an existing install: the
+ * tour is marked as done so only new installs see it.
+ */
+function upgradeExistingInstall(raw: unknown, settings: AppSettings): AppSettings {
+  const general =
+    typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>).general : undefined
+  const hasTourFlag = typeof general === 'object' && general !== null && 'tourCompleted' in general
+  if (hasTourFlag || settings.general.tourCompleted) return settings
+  return { ...settings, general: { ...settings.general, tourCompleted: true } }
 }
 
 function recoverSettings(raw: unknown): AppSettings {

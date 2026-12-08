@@ -13,6 +13,7 @@ export function SearchButton(): React.JSX.Element {
     <Button
       variant="outline"
       size="sm"
+      data-tour="search"
       className="bg-muted/40 text-muted-foreground h-7 w-56 justify-start gap-2 pr-1.5 font-normal shadow-none xl:w-64"
       onClick={() => openPalette(true)}
     >
