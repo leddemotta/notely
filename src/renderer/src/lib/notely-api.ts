@@ -52,7 +52,8 @@ function createFallbackApi(): NotelyApi {
       reset: async () => {
         settings = DEFAULT_SETTINGS
         return settings
-      }
+      },
+      onChanged: noop
     },
     shell: {
       openExternal: async (url) => {

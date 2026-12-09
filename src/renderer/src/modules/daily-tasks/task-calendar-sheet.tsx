@@ -6,6 +6,7 @@ import type { TaskCalendarDay } from '@shared/schemas/tasks'
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
 import {
   Sheet,
+  SheetBody,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -57,9 +58,8 @@ export function TaskCalendarSheet({
         side="right"
         className="gap-0 data-[side=right]:w-[22rem] data-[side=right]:sm:max-w-[22rem]"
       >
-        <SheetHeader className="pb-2">
+        <SheetHeader>
           <SheetTitle>{t('tasks.calendar')}</SheetTitle>
-          <SheetDescription>{t('tasks.calendarDescription')}</SheetDescription>
         </SheetHeader>
         {/* Mounted on each opening, so it starts on the month of the day on the board. */}
         <CalendarBody
@@ -199,7 +199,8 @@ function CalendarBody({
   )
 
   return (
-    <div className="scrollbar-primary flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-6">
+    <SheetBody className="px-4">
+      <SheetDescription>{t('tasks.calendarDescription')}</SheetDescription>
       <Calendar
         mode="single"
         required
@@ -236,6 +237,6 @@ function CalendarBody({
       </div>
       {dayList(t('tasks.upcoming'), upcoming)}
       {dayList(t('tasks.pastDays'), past)}
-    </div>
+    </SheetBody>
   )
 }

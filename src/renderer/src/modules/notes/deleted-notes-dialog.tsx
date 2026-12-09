@@ -5,6 +5,7 @@ import type { Note } from '@shared/schemas/notes'
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -15,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -42,51 +44,55 @@ export function DeletedNotesDialog({ open, onClose }: DeletedNotesDialogProps) {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t('notes.trash')}</DialogTitle>
-          <DialogDescription>{t('notes.purgeDescription')}</DialogDescription>
         </DialogHeader>
-        {deletedNotes.length === 0 ? (
-          <p className="text-muted-foreground py-4 text-sm">{t('notes.trashEmpty')}</p>
-        ) : (
-          <ul className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto">
-            {deletedNotes.map((note) => (
-              <li
-                key={note.id}
-                className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm"
-              >
-                <FileTextIcon className="text-muted-foreground size-4 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate">{note.title}</div>
-                  <div className="text-muted-foreground text-xs">
-                    {note.deletedAt ? formatDateTime(note.deletedAt, locale, datePattern) : ''}
+        <DialogBody>
+          <DialogDescription>{t('notes.purgeDescription')}</DialogDescription>
+          {deletedNotes.length === 0 ? (
+            <p className="text-muted-foreground py-4 text-sm">{t('notes.trashEmpty')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {deletedNotes.map((note) => (
+                <li
+                  key={note.id}
+                  className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm"
+                >
+                  <FileTextIcon className="text-muted-foreground size-4 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{note.title}</div>
+                    <div className="text-muted-foreground text-xs">
+                      {note.deletedAt ? formatDateTime(note.deletedAt, locale, datePattern) : ''}
+                    </div>
                   </div>
-                </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  onClick={() => {
-                    void restoreNote(note.id)
-                      .then(() => toast.success(t('notes.restored')))
-                      .catch((error: unknown) =>
-                        toast.error(error instanceof Error ? error.message : t('editor.saveFailed'))
-                      )
-                  }}
-                >
-                  <RotateCcwIcon />
-                  {t('notes.restore')}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="text-destructive size-7"
-                  aria-label={t('notes.purge')}
-                  onClick={() => setPendingPurge(note)}
-                >
-                  <Trash2Icon className="size-3.5" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => {
+                      void restoreNote(note.id)
+                        .then(() => toast.success(t('notes.restored')))
+                        .catch((error: unknown) =>
+                          toast.error(
+                            error instanceof Error ? error.message : t('editor.saveFailed')
+                          )
+                        )
+                    }}
+                  >
+                    <RotateCcwIcon />
+                    {t('notes.restore')}
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="text-destructive size-7"
+                    aria-label={t('notes.purge')}
+                    onClick={() => setPendingPurge(note)}
+                  >
+                    <Trash2Icon className="size-3.5" />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogBody>
       </DialogContent>
       <AlertDialog
         open={pendingPurge !== null}
@@ -97,8 +103,10 @@ export function DeletedNotesDialog({ open, onClose }: DeletedNotesDialogProps) {
             <AlertDialogTitle>
               {t('notes.purgeTitle', { name: pendingPurge?.title ?? '' })}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t('notes.purgeDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('notes.purgeDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction

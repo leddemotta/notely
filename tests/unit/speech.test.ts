@@ -11,7 +11,12 @@ import {
   type PipelineLoader,
   type PipelineLoaderOptions
 } from '@main/services/speech/transcription-service'
-import { SPEECH_SAMPLE_RATE, type SpeechModelProgress } from '@shared/schemas/speech'
+import {
+  resolveTranscriptionLanguage,
+  SPEECH_SAMPLE_RATE,
+  type SpeechModelProgress
+} from '@shared/schemas/speech'
+import { DEFAULT_SETTINGS, settingsPatchSchema } from '@shared/schemas/settings'
 
 /** One second of a 440 Hz tone at the given amplitude. */
 const tone = (amplitude: number, seconds = 1) => {
@@ -23,6 +28,19 @@ const tone = (amplitude: number, seconds = 1) => {
 }
 
 describe('speech helpers', () => {
+  it('picks the transcription language from the voice setting, not only the interface', () => {
+    expect(DEFAULT_SETTINGS.general.voiceLanguage).toBe('app')
+    expect(resolveTranscriptionLanguage('app', 'pt-BR')).toBe('portuguese')
+    expect(resolveTranscriptionLanguage('app', 'en')).toBe('english')
+    // Portuguese speech with an English interface stays Portuguese.
+    expect(resolveTranscriptionLanguage('portuguese', 'en')).toBe('portuguese')
+    expect(resolveTranscriptionLanguage('english', 'pt-BR')).toBe('english')
+    expect(resolveTranscriptionLanguage('auto', 'en')).toBe('auto')
+    expect(settingsPatchSchema.safeParse({ general: { voiceLanguage: 'klingon' } }).success).toBe(
+      false
+    )
+  })
+
   it('tells silence from speech-like energy', () => {
     expect(hasSpeechEnergy(new Float32Array(0))).toBe(false)
     expect(hasSpeechEnergy(new Float32Array(SPEECH_SAMPLE_RATE))).toBe(false)

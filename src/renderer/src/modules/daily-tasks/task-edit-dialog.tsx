@@ -5,6 +5,7 @@ import type { Task, TaskPriority } from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -118,87 +119,89 @@ function TaskEditForm({
     <form onSubmit={submit}>
       <DialogHeader>
         <DialogTitle>{t('tasks.editTitle')}</DialogTitle>
-        <DialogDescription>{t('tasks.editDescription')}</DialogDescription>
       </DialogHeader>
-      <FieldGroup className="py-4">
-        <Field>
-          <FieldLabel htmlFor="task-title">{t('tasks.titleLabel')}</FieldLabel>
-          <Input
-            id="task-title"
-            autoFocus
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </Field>
-        <Field>
-          <div className="flex items-center justify-between">
-            <FieldLabel htmlFor="task-description">{t('tasks.descriptionLabel')}</FieldLabel>
-            <VoiceRecorder
-              compact
-              recorderRef={voiceRef}
-              onAppendTranscript={(text) =>
-                changeDescription(appendTranscript(descriptionRef.current, text))
-              }
+      <DialogBody>
+        <DialogDescription>{t('tasks.editDescription')}</DialogDescription>
+        <FieldGroup className="py-4">
+          <Field>
+            <FieldLabel htmlFor="task-title">{t('tasks.titleLabel')}</FieldLabel>
+            <Input
+              id="task-title"
+              autoFocus
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
             />
+          </Field>
+          <Field>
+            <div className="flex items-center justify-between">
+              <FieldLabel htmlFor="task-description">{t('tasks.descriptionLabel')}</FieldLabel>
+              <VoiceRecorder
+                compact
+                recorderRef={voiceRef}
+                onAppendTranscript={(text) =>
+                  changeDescription(appendTranscript(descriptionRef.current, text))
+                }
+              />
+            </div>
+            <Textarea
+              id="task-description"
+              rows={3}
+              className="max-h-[40vh] overflow-y-auto"
+              value={description}
+              onChange={(event) => changeDescription(event.target.value)}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field>
+              <FieldLabel>{t('tasks.project')}</FieldLabel>
+              <Select
+                items={projectItems}
+                value={projectId}
+                onValueChange={(value) => setProjectId(String(value))}
+              >
+                <SelectTrigger className="w-full" aria-label={t('tasks.project')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {projectItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel>{t('tasks.priority')}</FieldLabel>
+              <Select
+                items={priorityItems}
+                value={priority}
+                onValueChange={(value) => setPriority(String(value))}
+              >
+                <SelectTrigger className="w-full" aria-label={t('tasks.priority')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {priorityItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
-          <Textarea
-            id="task-description"
-            rows={3}
-            className="max-h-[40vh] overflow-y-auto"
-            value={description}
-            onChange={(event) => changeDescription(event.target.value)}
-          />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
           <Field>
-            <FieldLabel>{t('tasks.project')}</FieldLabel>
-            <Select
-              items={projectItems}
-              value={projectId}
-              onValueChange={(value) => setProjectId(String(value))}
-            >
-              <SelectTrigger className="w-full" aria-label={t('tasks.project')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {projectItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="task-date">{t('tasks.dateLabel')}</FieldLabel>
+            <DatePicker
+              id="task-date"
+              value={date}
+              onChange={(next) => next && setDate(next)}
+              className="w-56"
+            />
           </Field>
-          <Field>
-            <FieldLabel>{t('tasks.priority')}</FieldLabel>
-            <Select
-              items={priorityItems}
-              value={priority}
-              onValueChange={(value) => setPriority(String(value))}
-            >
-              <SelectTrigger className="w-full" aria-label={t('tasks.priority')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {priorityItems.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-        </div>
-        <Field>
-          <FieldLabel htmlFor="task-date">{t('tasks.dateLabel')}</FieldLabel>
-          <DatePicker
-            id="task-date"
-            value={date}
-            onChange={(next) => next && setDate(next)}
-            className="w-56"
-          />
-        </Field>
-      </FieldGroup>
+        </FieldGroup>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {t('common.cancel')}

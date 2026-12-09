@@ -21,6 +21,7 @@ import type { Note } from '@shared/schemas/notes'
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -701,8 +702,10 @@ export function NoteEditor({ note }: NoteEditorProps) {
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>{t('editor.conflictTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('editor.conflictDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('editor.conflictDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel
               onClick={() => {

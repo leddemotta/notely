@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import type { BackupOverview } from '@shared/schemas/backup'
 import {
   AlertDialog,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -47,8 +48,10 @@ function RestartDialog({
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        <AlertDialogBody>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogBody>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('system.later')}</AlertDialogCancel>
           <Button onClick={() => void notely.app.relaunch()}>{t('system.restartNow')}</Button>
@@ -88,8 +91,10 @@ export function DataDirectoryButton(): React.JSX.Element {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('storage.changeTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('storage.changeDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('storage.changeDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <Button onClick={() => void change()}>{t('storage.chooseFolder')}</Button>
@@ -239,8 +244,10 @@ export function BackupActions({
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('backup.restoreTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('backup.restoreDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('backup.restoreDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <Button variant="destructive" onClick={() => void restore(confirmRestore ?? null)}>

@@ -22,6 +22,7 @@ import type { Project, ProjectStatus } from '@shared/schemas/projects'
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -329,8 +330,10 @@ export function ProjectsPage(): React.JSX.Element {
             <AlertDialogTitle>
               {t('projects.deleteTitle', { name: pendingDelete?.name ?? '' })}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t('projects.deleteDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('projects.deleteDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction

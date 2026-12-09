@@ -53,6 +53,8 @@ import { registerIpcHandlers } from '@main/ipc/register'
 import type { TrustedOrigins } from '@main/security/sender'
 import { registerAssetProtocolHandler, registerAssetScheme } from '@main/security/asset-protocol'
 import { createMainWindow, resolveRendererFile, sendToRenderer } from '@main/window/main-window'
+import { QuickNoteWindow } from '@main/window/quick-note-window'
+import type { IpcEventChannel, IpcEventPayload } from '@shared/ipc/contracts'
 import { logger } from '@main/utils/logger'
 
 // Allows tests (and power users) to run against an isolated data directory.
@@ -64,6 +66,7 @@ let settings: SettingsService | null = null
 let watcher: NoteWatcher | null = null
 let vault: VaultService | null = null
 let tray: AppTray | null = null
+let quickNoteWindow: QuickNoteWindow | null = null
 let backupTimer: NodeJS.Timeout | null = null
 let isQuitting = false
 const trustedWebContentsIds = new Set<number>()
@@ -71,6 +74,20 @@ const trustedWebContentsIds = new Set<number>()
 const rendererUrl =
   is.dev && process.env.ELECTRON_RENDERER_URL ? process.env.ELECTRON_RENDERER_URL : undefined
 const rendererFile = resolveRendererFile()
+
+/** Sends an event to every trusted window (main and floating quick note), optionally but one. */
+function broadcast<E extends IpcEventChannel>(
+  channel: E,
+  payload: IpcEventPayload<E>,
+  exceptWebContentsId?: number
+): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (window.isDestroyed()) continue
+    const id = window.webContents.id
+    if (id === exceptWebContentsId || !trustedWebContentsIds.has(id)) continue
+    sendToRenderer(window, channel, payload)
+  }
+}
 
 const origins = (): TrustedOrigins => ({
   devServerUrl: rendererUrl,
@@ -148,7 +165,7 @@ async function bootstrap(): Promise<void> {
   // The speech model lives under userData (not the data root): it is a download, not user data.
   const speech = new TranscriptionService({
     cacheDir: join(app.getPath('userData'), 'models', 'whisper'),
-    onProgress: (progress) => sendToRenderer(mainWindow, 'speech:model-progress', progress)
+    onProgress: (progress) => broadcast('speech:model-progress', progress)
   })
 
   const settingsService = settings
@@ -195,12 +212,22 @@ async function bootstrap(): Promise<void> {
   backupTimer = setInterval(runAutomaticBackup, 3 * 60 * 60 * 1000)
   backupTimer.unref()
 
+  quickNoteWindow = new QuickNoteWindow({
+    settings,
+    preloadPath: join(__dirname, '../preload/index.js'),
+    rendererUrl,
+    rendererFile,
+    onCreated: (id) => trustedWebContentsIds.add(id),
+    onClosed: (id) => trustedWebContentsIds.delete(id)
+  })
+
   tray = new AppTray({
     open: () => showMainWindow(),
     newTask: () => {
       showMainWindow()
       sendToRenderer(mainWindow, 'app:command', { command: 'new-task' })
     },
+    newQuickNote: () => quickNoteWindow?.open(),
     lockVault: () => vaultService.lock('manual'),
     quit: () => {
       isQuitting = true
@@ -281,6 +308,11 @@ async function bootstrap(): Promise<void> {
       if (current?.timerNotifications) timerNotifier.notify(expired, current.language)
     },
     quickNotes,
+    quickNoteWindow: {
+      open: () => quickNoteWindow?.open(),
+      setOnTop: (value) => quickNoteWindow?.setOnTop(value) ?? value,
+      onChanged: (senderId) => broadcast('quick-notes:changed', {}, senderId)
+    },
     bookmarks,
     media,
     speech,
@@ -373,6 +405,8 @@ function createWindow(): void {
     if (settings?.current.security.lockOnMinimize) vault?.lock('minimize')
   })
   mainWindow.on('closed', () => {
+    // Closing Notely for real also closes the floating quick note window.
+    quickNoteWindow?.close()
     mainWindow = null
   })
 }

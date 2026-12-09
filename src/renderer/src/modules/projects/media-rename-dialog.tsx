@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -142,83 +143,85 @@ function RenameForm({
             ? t('media.renameFileTitle', { name: files[0].name })
             : t('media.bulkRenameTitle', { count: files.length })}
         </DialogTitle>
+      </DialogHeader>
+      <DialogBody>
         <DialogDescription>
           {single ? t('media.renameFileDescription') : t('media.bulkRenameDescription')}
         </DialogDescription>
-      </DialogHeader>
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="media-base-name">{t('media.baseName')}</FieldLabel>
-          <Input
-            id="media-base-name"
-            autoFocus
-            value={baseName}
-            maxLength={MEDIA_RENAME_LIMITS.maxBaseNameLength}
-            placeholder={t('media.baseNamePlaceholder')}
-            aria-invalid={invalid}
-            onChange={(event) => setBaseName(event.target.value)}
-          />
-          {invalid && (
-            <FieldDescription className="text-destructive">
-              {t('media.renameInvalidName')}
-            </FieldDescription>
-          )}
-        </Field>
-        {!single && (
-          <div className="grid grid-cols-[7rem_1fr] gap-4">
-            <Field>
-              <FieldLabel htmlFor="media-start-number">{t('media.startNumber')}</FieldLabel>
-              <Input
-                id="media-start-number"
-                type="number"
-                min={0}
-                step={1}
-                inputMode="numeric"
-                value={start}
-                onChange={(event) => setStart(event.target.value)}
-              />
-            </Field>
-            <Field>
-              <FieldLabel>{t('media.numberPosition')}</FieldLabel>
-              <Select
-                items={positionItems}
-                value={position}
-                onValueChange={(value) => setPosition(value as SequenceNumberPosition)}
-              >
-                <SelectTrigger className="w-full" aria-label={t('media.numberPosition')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {positionItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          </div>
-        )}
-        <Field>
-          <FieldLabel>{t('media.preview')}</FieldLabel>
-          <ol
-            aria-label={t('media.preview')}
-            className="bg-muted/50 text-muted-foreground flex flex-col gap-0.5 rounded-lg border px-3 py-2 font-mono text-xs"
-          >
-            {names.slice(0, PREVIEW_LINES).map((name, index) => (
-              <li
-                key={`${files[index].sourceId}/${files[index].relativePath}`}
-                className="truncate"
-              >
-                <span className="text-foreground">{trimmed ? name : files[index].name}</span>
-              </li>
-            ))}
-            {names.length > PREVIEW_LINES && (
-              <li>{t('media.previewMore', { count: names.length - PREVIEW_LINES })}</li>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="media-base-name">{t('media.baseName')}</FieldLabel>
+            <Input
+              id="media-base-name"
+              autoFocus
+              value={baseName}
+              maxLength={MEDIA_RENAME_LIMITS.maxBaseNameLength}
+              placeholder={t('media.baseNamePlaceholder')}
+              aria-invalid={invalid}
+              onChange={(event) => setBaseName(event.target.value)}
+            />
+            {invalid && (
+              <FieldDescription className="text-destructive">
+                {t('media.renameInvalidName')}
+              </FieldDescription>
             )}
-          </ol>
-        </Field>
-      </FieldGroup>
+          </Field>
+          {!single && (
+            <div className="grid grid-cols-[7rem_1fr] gap-4">
+              <Field>
+                <FieldLabel htmlFor="media-start-number">{t('media.startNumber')}</FieldLabel>
+                <Input
+                  id="media-start-number"
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={start}
+                  onChange={(event) => setStart(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>{t('media.numberPosition')}</FieldLabel>
+                <Select
+                  items={positionItems}
+                  value={position}
+                  onValueChange={(value) => setPosition(value as SequenceNumberPosition)}
+                >
+                  <SelectTrigger className="w-full" aria-label={t('media.numberPosition')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {positionItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+          )}
+          <Field>
+            <FieldLabel>{t('media.preview')}</FieldLabel>
+            <ol
+              aria-label={t('media.preview')}
+              className="bg-muted/50 text-muted-foreground flex flex-col gap-0.5 rounded-lg border px-3 py-2 font-mono text-xs"
+            >
+              {names.slice(0, PREVIEW_LINES).map((name, index) => (
+                <li
+                  key={`${files[index].sourceId}/${files[index].relativePath}`}
+                  className="truncate"
+                >
+                  <span className="text-foreground">{trimmed ? name : files[index].name}</span>
+                </li>
+              ))}
+              {names.length > PREVIEW_LINES && (
+                <li>{t('media.previewMore', { count: names.length - PREVIEW_LINES })}</li>
+              )}
+            </ol>
+          </Field>
+        </FieldGroup>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {t('common.cancel')}

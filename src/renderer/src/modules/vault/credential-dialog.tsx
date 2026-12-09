@@ -14,6 +14,7 @@ import type { Project } from '@shared/schemas/projects'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -133,89 +134,91 @@ function ApiKeyForm({
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{editing ? t('apiKeys.editTitle') : t('apiKeys.add')}</DialogTitle>
-        <DialogDescription>{t('vault.formDescription')}</DialogDescription>
       </DialogHeader>
-      <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
-        <Field>
-          <FieldLabel htmlFor="api-name">{t('vault.name')}</FieldLabel>
-          <Input id="api-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <SecretInput
-          id="api-secret"
-          label={t('apiKeys.colSecret')}
-          value={secret}
-          onChange={setSecret}
-          editing={editing}
-          multiline={multiline}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            id="api-type"
-            label={t('apiKeys.colType')}
-            value={credentialType}
-            onChange={(value) => setCredentialType(value as CredentialType)}
-            items={CREDENTIAL_TYPES.map((value) => ({
-              value,
-              label: t(CREDENTIAL_TYPE_KEYS[value])
-            }))}
-          />
-          <SelectField
-            id="api-environment"
-            label={t('apiKeys.colEnvironment')}
-            value={environment}
-            onChange={(value) => setEnvironment(value as Environment)}
-            items={ENVIRONMENTS.map((value) => ({ value, label: t(ENVIRONMENT_KEYS[value]) }))}
-          />
-        </div>
-        <Field>
-          <FieldLabel htmlFor="api-url">{t('vault.website')}</FieldLabel>
-          <Input
-            id="api-url"
-            placeholder="https://"
-            value={websiteUrl}
-            onChange={(e) => setWebsiteUrl(e.target.value)}
-          />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <DialogBody>
+        <DialogDescription>{t('vault.formDescription')}</DialogDescription>
+        <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
           <Field>
-            <FieldLabel htmlFor="api-category">{t('vault.category')}</FieldLabel>
+            <FieldLabel htmlFor="api-name">{t('vault.name')}</FieldLabel>
+            <Input id="api-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <SecretInput
+            id="api-secret"
+            label={t('apiKeys.colSecret')}
+            value={secret}
+            onChange={setSecret}
+            editing={editing}
+            multiline={multiline}
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              id="api-type"
+              label={t('apiKeys.colType')}
+              value={credentialType}
+              onChange={(value) => setCredentialType(value as CredentialType)}
+              items={CREDENTIAL_TYPES.map((value) => ({
+                value,
+                label: t(CREDENTIAL_TYPE_KEYS[value])
+              }))}
+            />
+            <SelectField
+              id="api-environment"
+              label={t('apiKeys.colEnvironment')}
+              value={environment}
+              onChange={(value) => setEnvironment(value as Environment)}
+              items={ENVIRONMENTS.map((value) => ({ value, label: t(ENVIRONMENT_KEYS[value]) }))}
+            />
+          </div>
+          <Field>
+            <FieldLabel htmlFor="api-url">{t('vault.website')}</FieldLabel>
             <Input
-              id="api-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              id="api-url"
+              placeholder="https://"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
             />
           </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="api-category">{t('vault.category')}</FieldLabel>
+              <Input
+                id="api-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="api-expiration">{t('apiKeys.colExpires')}</FieldLabel>
+              <DatePicker
+                id="api-expiration"
+                value={expirationDate}
+                onChange={setExpirationDate}
+                clearable
+                placeholder={t('datePicker.noDate')}
+              />
+            </Field>
+          </div>
+          <SelectField
+            id="api-project"
+            label={t('apiKeys.colProject')}
+            value={projectId}
+            onChange={setProjectId}
+            items={[
+              { value: NONE, label: t('bookmarks.noProject') },
+              ...projects.map((project) => ({ value: project.id, label: project.name }))
+            ]}
+          />
           <Field>
-            <FieldLabel htmlFor="api-expiration">{t('apiKeys.colExpires')}</FieldLabel>
-            <DatePicker
-              id="api-expiration"
-              value={expirationDate}
-              onChange={setExpirationDate}
-              clearable
-              placeholder={t('datePicker.noDate')}
+            <FieldLabel htmlFor="api-description">{t('vault.description')}</FieldLabel>
+            <Textarea
+              id="api-description"
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
         </div>
-        <SelectField
-          id="api-project"
-          label={t('apiKeys.colProject')}
-          value={projectId}
-          onChange={setProjectId}
-          items={[
-            { value: NONE, label: t('bookmarks.noProject') },
-            ...projects.map((project) => ({ value: project.id, label: project.name }))
-          ]}
-        />
-        <Field>
-          <FieldLabel htmlFor="api-description">{t('vault.description')}</FieldLabel>
-          <Textarea
-            id="api-description"
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </Field>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
           {t('common.cancel')}
@@ -306,81 +309,83 @@ function PasswordForm({
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{editing ? t('passwords.editTitle') : t('passwords.add')}</DialogTitle>
-        <DialogDescription>{t('vault.formDescription')}</DialogDescription>
       </DialogHeader>
-      <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
-        <Field>
-          <FieldLabel htmlFor="pw-name">{t('vault.name')}</FieldLabel>
-          <Input id="pw-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+      <DialogBody>
+        <DialogDescription>{t('vault.formDescription')}</DialogDescription>
+        <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
           <Field>
-            <FieldLabel htmlFor="pw-login">{t('passwords.colLogin')}</FieldLabel>
+            <FieldLabel htmlFor="pw-name">{t('vault.name')}</FieldLabel>
+            <Input id="pw-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+            <Field>
+              <FieldLabel htmlFor="pw-login">{t('passwords.colLogin')}</FieldLabel>
+              <Input
+                id="pw-login"
+                autoComplete="off"
+                value={loginIdentifier}
+                onChange={(e) => setLoginIdentifier(e.target.value)}
+              />
+            </Field>
+            <SelectField
+              id="pw-identifier-type"
+              label={t('passwords.identifierType')}
+              value={identifierType}
+              onChange={(value) => setIdentifierType(value as IdentifierType)}
+              items={IDENTIFIER_TYPES.map((value) => ({
+                value,
+                label: t(IDENTIFIER_TYPE_KEYS[value])
+              }))}
+            />
+          </div>
+          <SecretInput
+            id="pw-secret"
+            label={t('passwords.colPassword')}
+            value={secret}
+            onChange={setSecret}
+            editing={editing}
+            onGenerate={() => setGeneratorOpen(true)}
+          />
+          <Field>
+            <FieldLabel htmlFor="pw-url">{t('vault.website')}</FieldLabel>
             <Input
-              id="pw-login"
-              autoComplete="off"
-              value={loginIdentifier}
-              onChange={(e) => setLoginIdentifier(e.target.value)}
+              id="pw-url"
+              placeholder="https://"
+              value={websiteUrl}
+              onChange={(e) => setWebsiteUrl(e.target.value)}
             />
           </Field>
-          <SelectField
-            id="pw-identifier-type"
-            label={t('passwords.identifierType')}
-            value={identifierType}
-            onChange={(value) => setIdentifierType(value as IdentifierType)}
-            items={IDENTIFIER_TYPES.map((value) => ({
-              value,
-              label: t(IDENTIFIER_TYPE_KEYS[value])
-            }))}
-          />
-        </div>
-        <SecretInput
-          id="pw-secret"
-          label={t('passwords.colPassword')}
-          value={secret}
-          onChange={setSecret}
-          editing={editing}
-          onGenerate={() => setGeneratorOpen(true)}
-        />
-        <Field>
-          <FieldLabel htmlFor="pw-url">{t('vault.website')}</FieldLabel>
-          <Input
-            id="pw-url"
-            placeholder="https://"
-            value={websiteUrl}
-            onChange={(e) => setWebsiteUrl(e.target.value)}
-          />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="pw-category">{t('vault.category')}</FieldLabel>
+              <Input
+                id="pw-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              />
+            </Field>
+            <SelectField
+              id="pw-project"
+              label={t('passwords.colProject')}
+              value={projectId}
+              onChange={setProjectId}
+              items={[
+                { value: NONE, label: t('bookmarks.noProject') },
+                ...projects.map((project) => ({ value: project.id, label: project.name }))
+              ]}
+            />
+          </div>
           <Field>
-            <FieldLabel htmlFor="pw-category">{t('vault.category')}</FieldLabel>
-            <Input
-              id="pw-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+            <FieldLabel htmlFor="pw-notes">{t('vault.notes')}</FieldLabel>
+            <Textarea
+              id="pw-notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
             />
           </Field>
-          <SelectField
-            id="pw-project"
-            label={t('passwords.colProject')}
-            value={projectId}
-            onChange={setProjectId}
-            items={[
-              { value: NONE, label: t('bookmarks.noProject') },
-              ...projects.map((project) => ({ value: project.id, label: project.name }))
-            ]}
-          />
         </div>
-        <Field>
-          <FieldLabel htmlFor="pw-notes">{t('vault.notes')}</FieldLabel>
-          <Textarea
-            id="pw-notes"
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </Field>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
           {t('common.cancel')}

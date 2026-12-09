@@ -10,7 +10,13 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { StorageUsage } from '@shared/ipc/contracts'
-import { LOCALES, type Locale, type ThemeMode } from '@shared/schemas/settings'
+import {
+  LOCALES,
+  VOICE_LANGUAGES,
+  type Locale,
+  type ThemeMode,
+  type VoiceLanguage
+} from '@shared/schemas/settings'
 import {
   AUTO_DATE_FORMAT,
   DATE_FORMAT_PRESETS,
@@ -208,6 +214,18 @@ export function GeneralSection() {
           value={general.language}
           items={localeItems}
           onChange={(language) => void update({ general: { language } })}
+        />
+      </SettingsRow>
+      <SettingsRow label={t('general.voiceLanguage')} description={t('general.voiceLanguageHint')}>
+        <SelectSetting<VoiceLanguage>
+          label={t('general.voiceLanguage')}
+          value={general.voiceLanguage}
+          items={VOICE_LANGUAGES.map((value) => ({
+            value,
+            label: t(`voiceLanguage.${value}`)
+          }))}
+          className="w-56"
+          onChange={(voiceLanguage) => void update({ general: { voiceLanguage } })}
         />
       </SettingsRow>
       <SettingsRow

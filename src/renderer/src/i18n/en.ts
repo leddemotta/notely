@@ -347,6 +347,11 @@ export const en = {
 
   // Quick notes (scratchpad on Daily Tasks)
   'quickNotes.title': 'Quick notes',
+  'quickNotes.openWindow': 'Open in a floating window',
+  'quickNotes.windowTitle': 'Quick note',
+  'quickNotes.pinWindow': 'Keep on top of other windows',
+  'quickNotes.unpinWindow': 'Stop keeping on top',
+  'quickNotes.savedFromWindow': 'Saved to quick notes',
   'quickNotes.description': 'Capture loose thoughts and send them to a project note or task.',
   'quickNotes.toggle': 'Quick notes',
   'quickNotes.show': 'Open quick notes',
@@ -749,6 +754,13 @@ export const en = {
   'general.timerNotifications': 'Notify when a quick task ends',
   'general.timerNotificationsHint':
     'Shows a Windows notification when the time of a quick task runs out, even with Notely minimized or in the tray.',
+  'general.voiceLanguage': 'Voice notes language',
+  'general.voiceLanguageHint':
+    'Language of the text written from your recordings, separate from the interface language.',
+  'voiceLanguage.app': 'Same as the interface',
+  'voiceLanguage.auto': 'Language I speak (detect)',
+  'voiceLanguage.portuguese': 'Portuguese',
+  'voiceLanguage.english': 'English',
   'general.tour': 'Guided tour',
   'general.tourHint': 'A short walk through the main parts of Notely.',
   'general.tourStart': 'Start the tour',

@@ -1,4 +1,4 @@
-import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent } from '@/components/ui/dialog'
 import { LockedView, VaultFormsEmbedded } from '@/components/shared/vault-locked-state'
 import { useT } from '@/i18n'
 import { useVaultStore } from '@/stores/vault-store'
@@ -20,9 +20,11 @@ export function UnlockVaultDialog(): React.JSX.Element {
   return (
     <Dialog open={visible} onOpenChange={(next) => !next && close()}>
       <DialogContent className="sm:max-w-sm" aria-label={t('vault.lockedTitle')}>
-        <VaultFormsEmbedded>
-          <LockedView moduleName={moduleName ?? t('vault.moduleGeneric')} />
-        </VaultFormsEmbedded>
+        <DialogBody className="py-6">
+          <VaultFormsEmbedded>
+            <LockedView moduleName={moduleName ?? t('vault.moduleGeneric')} />
+          </VaultFormsEmbedded>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   )

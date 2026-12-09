@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AUTO_DATE_FORMAT, isValidDatePattern } from '../utils/date-format'
+import { TRANSCRIPTION_LANGUAGES } from './speech'
 
 export const THEME_MODES = ['light', 'dark', 'system'] as const
 export const themeModeSchema = z.enum(THEME_MODES)
@@ -25,6 +26,12 @@ export type TaskSort = (typeof TASK_SORTS)[number]
 export const LOCALES = ['en', 'pt-BR'] as const
 export const localeSchema = z.enum(LOCALES)
 export type Locale = z.infer<typeof localeSchema>
+/**
+ * Language of the voice transcription output: `app` follows the interface language, `auto` keeps
+ * whatever language was spoken, or a fixed language.
+ */
+export const VOICE_LANGUAGES = ['app', ...TRANSCRIPTION_LANGUAGES] as const
+export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number]
 
 export const generalSettingsSchema = z.object({
   language: localeSchema.default('en'),
@@ -40,6 +47,8 @@ export const generalSettingsSchema = z.object({
     .default(AUTO_DATE_FORMAT),
   /** Windows notification when a quick task's time runs out. */
   timerNotifications: z.boolean().default(true),
+  /** Output language of voice notes, independent of the interface language. */
+  voiceLanguage: z.enum(VOICE_LANGUAGES).default('app'),
   /**
    * The first-run tour was finished or skipped. A fresh install starts with false; settings files
    * written before the tour existed are upgraded to true by the settings service.
@@ -105,8 +114,19 @@ export const windowBoundsSchema = z.object({
   isMaximized: z.boolean().default(false)
 })
 
+/** Position and size of the floating quick note window (null: centred, default size). */
+export const quickNoteWindowBoundsSchema = z.object({
+  x: z.number().int(),
+  y: z.number().int(),
+  width: z.number().int().min(280),
+  height: z.number().int().min(200)
+})
+
 export const windowSettingsSchema = z.object({
-  bounds: windowBoundsSchema.default({ width: 1280, height: 800, isMaximized: false })
+  bounds: windowBoundsSchema.default({ width: 1280, height: 800, isMaximized: false }),
+  quickNoteBounds: quickNoteWindowBoundsSchema.nullable().default(null),
+  /** The floating quick note window stays above other windows. */
+  quickNoteOnTop: z.boolean().default(true)
 })
 
 export const settingsSchema = z.object({

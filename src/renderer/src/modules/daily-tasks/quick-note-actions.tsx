@@ -6,6 +6,7 @@ import type { Project } from '@shared/schemas/projects'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -132,7 +133,6 @@ function QuickNoteEditForm({
 
   return (
     <form
-      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault()
         void submit()
@@ -140,36 +140,38 @@ function QuickNoteEditForm({
     >
       <DialogHeader>
         <DialogTitle>{t('quickNotes.editTitle')}</DialogTitle>
-        <DialogDescription>{t('quickNotes.editDescription')}</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-2">
-        <Textarea
-          ref={textareaRef}
-          aria-label={t('quickNotes.editTitle')}
-          value={value}
-          onChange={(event) => change(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              void submit()
-            }
-          }}
-          placeholder={t('quickNotes.itemPlaceholder')}
-          className="max-h-[55vh] min-h-40 overflow-y-auto leading-relaxed"
-        />
-        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          <VoiceRecorder
-            compact
-            recorderRef={voiceRef}
-            onAppendTranscript={(text) => change(appendTranscript(valueRef.current, text))}
+      <DialogBody>
+        <DialogDescription>{t('quickNotes.editDescription')}</DialogDescription>
+        <div className="flex flex-col gap-2">
+          <Textarea
+            ref={textareaRef}
+            aria-label={t('quickNotes.editTitle')}
+            value={value}
+            onChange={(event) => change(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault()
+                void submit()
+              }
+            }}
+            placeholder={t('quickNotes.itemPlaceholder')}
+            className="max-h-[55vh] min-h-40 overflow-y-auto leading-relaxed"
           />
-          <span className="flex-1" />
-          <Kbd>Ctrl</Kbd>
-          <span>+</span>
-          <Kbd>Enter</Kbd>
-          <span>{t('quickNotes.editSaveHint')}</span>
+          <div className="text-muted-foreground flex items-center gap-2 text-xs">
+            <VoiceRecorder
+              compact
+              recorderRef={voiceRef}
+              onAppendTranscript={(text) => change(appendTranscript(valueRef.current, text))}
+            />
+            <span className="flex-1" />
+            <Kbd>Ctrl</Kbd>
+            <span>+</span>
+            <Kbd>Enter</Kbd>
+            <span>{t('quickNotes.editSaveHint')}</span>
+          </div>
         </div>
-      </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel} disabled={saving}>
           {t('common.cancel')}

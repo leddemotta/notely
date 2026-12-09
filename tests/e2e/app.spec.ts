@@ -389,6 +389,37 @@ test('edits a quick note and saves a key from it to the vault', async () => {
   await expect(drawer).toBeHidden()
 })
 
+test('writes a quick note in the floating window and the drawer shows it', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Quick notes/ }).click()
+  const drawer = page.getByRole('dialog', { name: 'Quick notes' })
+  const [floating] = await Promise.all([
+    app.waitForEvent('window'),
+    drawer.getByRole('button', { name: 'Open in a floating window' }).click()
+  ])
+  await floating.waitForLoadState('domcontentloaded')
+  await expect(floating.getByRole('heading', { name: 'Quick note' })).toBeVisible()
+  const pin = floating.getByRole('button', { name: 'Stop keeping on top' })
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  const box = floating.getByPlaceholder(/Jot a quick note/)
+  await box.fill('Written beside another app')
+  await box.press('Control+Enter')
+  await expect(box).toHaveValue('')
+  // The main window reloads its list when another window changes the quick notes.
+  await expect(
+    drawer.locator('[data-slot="quick-note-card"]').first().getByLabel('Quick note text')
+  ).toHaveValue('Written beside another app')
+  await floating.getByRole('button', { name: 'Close' }).click()
+  await expect.poll(() => app.windows().length).toBe(1)
+  // Later tests expect the note written in the drawer to be the newest one.
+  const cards = drawer.locator('[data-slot="quick-note-card"]')
+  const total = await cards.count()
+  await cards.first().getByRole('button', { name: 'Delete' }).click()
+  await expect(cards).toHaveCount(total - 1)
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
+})
+
 test('moves the cards a column shows to the next day from the column menu', async () => {
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   const input = page.getByPlaceholder(/Add a task/)

@@ -4,6 +4,19 @@ All notable changes to Notely. Format based on Keep a Changelog; versions follow
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-09 — Floating quick note window, dialog layout, voice notes language
+
+### Added
+
+- **Floating quick note window**: the new button in the quick notes drawer header ("Open in a floating window", also "New quick note" in the tray menu) opens a small independent window with the quick note composer (project, dictation, Ctrl+Enter to add), so a note can be written next to a browser or another app. It stays on top of other windows while the pin is on (default), remembers its position and size (`window.quickNoteBounds`, `window.quickNoteOnTop`) and follows the theme and language of the main window. Notes go to the same list; the drawer refreshes when another window changes it (`quick-notes:open-window`, `quick-notes:set-window-on-top`, events `quick-notes:changed` and `settings:changed`).
+- **Voice notes language** (Settings › General): the language of the text written from recordings is chosen apart from the interface language: same as the interface (default, as before), the language spoken (detected), Portuguese or English (`general.voiceLanguage`).
+
+### Changed
+
+- **Dialogs and drawers** have a fixed header and footer with full-width separators; only the content between them scrolls (`DialogBody`, `SheetBody`, `AlertDialogBody`). Titles are a little larger; the descriptions moved from the header to the top of the content, in a smaller size, so the header stays short.
+- The quick notes drawer shows its title, a primary counter and the floating-window button in its header.
+- Window controls (minimize, close) act on the window that asked, so the floating window has its own.
+
 ## [1.14.0] — 2026-12-08 — Date picker, date format, editor settings fixes
 
 ### Added

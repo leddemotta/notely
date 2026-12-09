@@ -254,6 +254,10 @@ export const ipcContracts = {
     input: transferQuickNoteToNoteInputSchema,
     output: transferQuickNoteToNoteResultSchema
   },
+  /** Opens (or focuses) the small floating window for writing a quick note beside other apps. */
+  'quick-notes:open-window': { input: noInput, output: z.void() },
+  /** Keeps the floating quick note window above other windows (saved in the settings). */
+  'quick-notes:set-window-on-top': { input: z.boolean(), output: z.boolean() },
 
   // Bookmarks
   'bookmarks:list': { input: bookmarkListQuerySchema, output: z.array(bookmarkSchema) },
@@ -405,7 +409,11 @@ export const ipcEvents = {
   'vault:state-changed': vaultStateEventSchema,
   'updates:state-changed': updateStateSchema,
   'speech:model-progress': speechModelProgressSchema,
-  'app:command': z.object({ command: z.enum(['new-task', 'open-settings']) })
+  'app:command': z.object({ command: z.enum(['new-task', 'open-settings']) }),
+  /** Quick notes were changed from another window: reload the list. */
+  'quick-notes:changed': z.object({}),
+  /** Settings changed in another window (sent to the floating quick note window). */
+  'settings:changed': settingsSchema
 } as const
 
 export type IpcEvents = typeof ipcEvents

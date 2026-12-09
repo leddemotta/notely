@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
-  CheckIcon,
   CopyIcon,
   FileInputIcon,
-  FolderIcon,
   ListChecksIcon,
-  PlusIcon,
   StickyNoteIcon,
   Trash2Icon,
   TriangleAlertIcon
@@ -15,16 +12,8 @@ import { toast } from 'sonner'
 import type { Folder, Note } from '@shared/schemas/notes'
 import type { Project } from '@shared/schemas/projects'
 import type { QuickNote } from '@shared/schemas/quick-notes'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -42,18 +31,16 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
-import { VoiceRecorder } from '@/components/shared/voice-recorder'
 import { useT, type Translate } from '@/i18n'
-import { appendTranscript } from '@/lib/audio'
 import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useTasksStore } from '@/stores/tasks-store'
 import { QuickNoteEditButton, SaveToVaultMenu } from './quick-note-actions'
+import { ProjectPickerButton, QuickNoteComposer } from './quick-note-composer'
 
 const NEW_NOTE_VALUE = '__new__'
 
@@ -95,18 +82,15 @@ function formatNoteLabel(note: Note, folders: Folder[]): string {
 export function QuickNotesPanel({ day, dayLabel }: QuickNotesPanelProps): React.JSX.Element {
   const t = useT()
   const projects = useProjectsStore((state) => state.projects)
-  const { items, loading, error, load, create, update, remove, transferToNote } =
-    useQuickNotesStore()
+  const { items, loading, error, load, update, remove, transferToNote } = useQuickNotesStore()
   const createTask = useTasksStore((state) => state.create)
-
-  const [draft, setDraft] = useState('')
-  const [newProjectId, setNewProjectId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const composerRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     void load()
   }, [load])
+
+  // The floating quick note window (or another window) changed the list.
+  useEffect(() => notely.quickNotes.onChanged(() => void load()), [load])
 
   const activeProjects = useMemo(
     () => projects.filter((project) => project.status !== 'archived'),
@@ -116,85 +100,9 @@ export function QuickNotesPanel({ day, dayLabel }: QuickNotesPanelProps): React.
     () => activeProjects.find((project) => project.isSystem) ?? activeProjects[0] ?? null,
     [activeProjects]
   )
-  const selectedNewProject = activeProjects.find((project) => project.id === newProjectId)
-
-  const handleCreate = async () => {
-    const content = draft.trim()
-    if (content.length === 0 || creating) return
-    setCreating(true)
-    setDraft('')
-    try {
-      await create({ content, projectId: newProjectId })
-      composerRef.current?.focus()
-    } catch (err) {
-      setDraft(content)
-      errorToast(t)(err)
-    } finally {
-      setCreating(false)
-    }
-  }
-
   return (
-    <aside
-      aria-label={t('quickNotes.title')}
-      className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-6 py-5"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="font-heading text-sm font-semibold">{t('quickNotes.title')}</h2>
-            {items.length > 0 && (
-              <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">
-                {items.length}
-              </Badge>
-            )}
-          </div>
-          <p className="text-muted-foreground mt-0.5 text-xs">{t('quickNotes.description')}</p>
-        </div>
-      </div>
-
-      {/* Quick capture composer */}
-      <div className="bg-card focus-within:ring-ring/30 flex flex-col gap-2 rounded-xl border p-2.5 shadow-2xs transition-shadow focus-within:ring-2">
-        <Textarea
-          ref={composerRef}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault()
-              void handleCreate()
-            }
-          }}
-          placeholder={t('quickNotes.placeholder')}
-          className="min-h-14 rounded-lg border-0 bg-transparent px-1 py-1 shadow-none focus-visible:ring-0"
-        />
-        <div className="flex items-center justify-between gap-2 border-t pt-2">
-          <ProjectPickerButton
-            t={t}
-            projects={activeProjects}
-            selected={selectedNewProject ?? null}
-            onSelect={setNewProjectId}
-          />
-          <div className="flex-1" />
-          <VoiceRecorder
-            compact
-            onAppendTranscript={(text) => {
-              setDraft((current) => appendTranscript(current, text))
-              composerRef.current?.focus()
-            }}
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={draft.trim().length === 0 || creating}
-            onClick={() => void handleCreate()}
-          >
-            <PlusIcon className="size-3.5" />
-            {t('common.add')}
-          </Button>
-        </div>
-      </div>
+    <section aria-label={t('quickNotes.title')} className="flex w-full flex-col gap-4">
+      <QuickNoteComposer projects={activeProjects} />
 
       {error ? (
         <EmptyState
@@ -263,83 +171,7 @@ export function QuickNotesPanel({ day, dayLabel }: QuickNotesPanelProps): React.
           ))}
         </ul>
       )}
-    </aside>
-  )
-}
-
-interface ProjectPickerButtonProps {
-  t: Translate
-  projects: Project[]
-  selected: Project | null
-  onSelect: (projectId: string | null) => void
-}
-
-function ProjectPickerButton({
-  t,
-  projects,
-  selected,
-  onSelect
-}: ProjectPickerButtonProps): React.JSX.Element {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground hover:text-foreground h-7 max-w-44 gap-1.5 px-2 text-xs font-normal"
-            title={t('quickNotes.assignProject')}
-          />
-        }
-      >
-        {selected ? (
-          selected.logoUrl ? (
-            <img
-              src={selected.logoUrl}
-              alt=""
-              className="size-3.5 shrink-0 rounded-sm border object-cover"
-            />
-          ) : (
-            <span
-              className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: selected.color ?? 'var(--primary)' }}
-            />
-          )
-        ) : (
-          <FolderIcon className="size-3.5 shrink-0" />
-        )}
-        <span className="truncate">{selected ? selected.name : t('quickNotes.noProject')}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-48">
-        <DropdownMenuItem onClick={() => onSelect(null)}>
-          <FolderIcon className="size-3.5" />
-          <span className="flex-1 truncate">{t('quickNotes.noProject')}</span>
-          {selected === null && <CheckIcon className="size-3.5" />}
-        </DropdownMenuItem>
-        {projects.length > 0 && <DropdownMenuSeparator />}
-        {projects.map((project) => (
-          <DropdownMenuItem key={project.id} onClick={() => onSelect(project.id)}>
-            {project.logoUrl ? (
-              <img
-                src={project.logoUrl}
-                alt=""
-                className="size-3.5 shrink-0 rounded-sm border object-cover"
-              />
-            ) : (
-              <span className="flex size-3.5 shrink-0 items-center justify-center">
-                <span
-                  className="size-2 rounded-full"
-                  style={{ backgroundColor: project.color ?? 'var(--primary)' }}
-                />
-              </span>
-            )}
-            <span className="flex-1 truncate">{project.name}</span>
-            {selected?.id === project.id && <CheckIcon className="size-3.5" />}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </section>
   )
 }
 

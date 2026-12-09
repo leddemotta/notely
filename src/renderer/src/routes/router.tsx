@@ -8,12 +8,19 @@ import { ProjectDetailPage } from '@/modules/projects/project-detail-page'
 import { BookmarksPage } from '@/modules/bookmarks/bookmarks-page'
 import { VaultPage } from '@/modules/vault/vault-page'
 import { SettingsPage } from '@/modules/settings/settings-page'
+import { QuickNoteWindowPage } from '@/modules/daily-tasks/quick-note-window-page'
 
 /**
  * HashRouter keeps navigation working when the renderer is loaded from `file://` in the
  * packaged application (no server-side routing is available there).
  */
 export const router = createHashRouter([
+  // Floating quick note window (a separate BrowserWindow, no sidebar or title bar of the app).
+  {
+    path: '/quick-note-window',
+    element: <QuickNoteWindowPage />,
+    errorElement: <RouteError />
+  },
   {
     path: '/',
     element: <AppLayout />,

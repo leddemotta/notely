@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -142,81 +143,83 @@ function BookmarkForm({
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{bookmark ? t('bookmarks.editTitle') : t('bookmarks.add')}</DialogTitle>
+      </DialogHeader>
+      <DialogBody>
         <DialogDescription>
           {bookmark ? t('bookmarks.editDescription') : t('bookmarks.addDescription')}
         </DialogDescription>
-      </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="bookmark-url">{t('bookmarks.urlLabel')}</FieldLabel>
-        <Input
-          id="bookmark-url"
-          autoFocus
-          placeholder="https://example.com/article"
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          required
-        />
-        {duplicate && (
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            {t('bookmarks.duplicateWarning', { title: duplicate.title })}
-          </p>
-        )}
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="bookmark-title">{t('bookmarks.titleLabel')}</FieldLabel>
-        <Input
-          id="bookmark-title"
-          placeholder={bookmark ? '' : t('bookmarks.titleAuto')}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="bookmark-description">{t('bookmarks.descriptionLabel')}</FieldLabel>
-        <Textarea
-          id="bookmark-description"
-          rows={2}
-          placeholder={bookmark ? '' : t('bookmarks.descriptionAuto')}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </Field>
-      <div className="grid gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel>{t('bookmarks.categoryLabel')}</FieldLabel>
-          <SelectField
-            label={t('bookmarks.categoryLabel')}
-            items={categoryItems}
-            value={categoryId}
-            onChange={setCategoryId}
+          <FieldLabel htmlFor="bookmark-url">{t('bookmarks.urlLabel')}</FieldLabel>
+          <Input
+            id="bookmark-url"
+            autoFocus
+            placeholder="https://example.com/article"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            required
+          />
+          {duplicate && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              {t('bookmarks.duplicateWarning', { title: duplicate.title })}
+            </p>
+          )}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="bookmark-title">{t('bookmarks.titleLabel')}</FieldLabel>
+          <Input
+            id="bookmark-title"
+            placeholder={bookmark ? '' : t('bookmarks.titleAuto')}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
           />
         </Field>
         <Field>
-          <FieldLabel>{t('bookmarks.projectLabel')}</FieldLabel>
-          <SelectField
-            label={t('bookmarks.projectLabel')}
-            items={projectItems}
-            value={projectId}
-            onChange={setProjectId}
+          <FieldLabel htmlFor="bookmark-description">{t('bookmarks.descriptionLabel')}</FieldLabel>
+          <Textarea
+            id="bookmark-description"
+            rows={2}
+            placeholder={bookmark ? '' : t('bookmarks.descriptionAuto')}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
-      </div>
-      <div className="flex flex-col gap-2">
-        <CheckRow
-          id="bookmark-favorite"
-          label={t('bookmarks.favorite')}
-          checked={isFavorite}
-          onChange={setIsFavorite}
-        />
-        {!bookmark && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel>{t('bookmarks.categoryLabel')}</FieldLabel>
+            <SelectField
+              label={t('bookmarks.categoryLabel')}
+              items={categoryItems}
+              value={categoryId}
+              onChange={setCategoryId}
+            />
+          </Field>
+          <Field>
+            <FieldLabel>{t('bookmarks.projectLabel')}</FieldLabel>
+            <SelectField
+              label={t('bookmarks.projectLabel')}
+              items={projectItems}
+              value={projectId}
+              onChange={setProjectId}
+            />
+          </Field>
+        </div>
+        <div className="flex flex-col gap-2">
           <CheckRow
-            id="bookmark-fetch"
-            label={t('bookmarks.fetchMetadata')}
-            checked={fetchMetadata}
-            onChange={setFetchMetadata}
+            id="bookmark-favorite"
+            label={t('bookmarks.favorite')}
+            checked={isFavorite}
+            onChange={setIsFavorite}
           />
-        )}
-      </div>
+          {!bookmark && (
+            <CheckRow
+              id="bookmark-fetch"
+              label={t('bookmarks.fetchMetadata')}
+              checked={fetchMetadata}
+              onChange={setFetchMetadata}
+            />
+          )}
+        </div>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
           {t('common.cancel')}

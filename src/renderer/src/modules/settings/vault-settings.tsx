@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { MASTER_PASSWORD_MIN_LENGTH } from '@shared/schemas/vault'
 import {
   AlertDialog,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -14,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -87,47 +89,49 @@ function ChangeMasterForm({ onClose }: { onClose: () => void }) {
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{t('security.changeMaster')}</DialogTitle>
-        <DialogDescription>{t('security.changeMasterDescription')}</DialogDescription>
       </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="master-current">{t('security.currentPassword')}</FieldLabel>
-        <PasswordInput
-          id="master-current"
-          autoComplete="current-password"
-          autoFocus
-          value={current}
-          onChange={(event) => setCurrent(event.target.value)}
-        />
-        {error && <p className="text-destructive text-xs">{error}</p>}
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="master-next">{t('security.newPassword')}</FieldLabel>
-        <PasswordInput
-          id="master-next"
-          autoComplete="new-password"
-          value={next}
-          onChange={(event) => setNext(event.target.value)}
-        />
-        <StrengthMeter t={t} score={next.length === 0 ? -1 : passwordStrength(next)} />
-        {next.length > 0 && next.length < MASTER_PASSWORD_MIN_LENGTH && (
-          <FieldDescription className="text-destructive">
-            {t('vault.tooShort', { min: MASTER_PASSWORD_MIN_LENGTH })}
-          </FieldDescription>
-        )}
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="master-confirm">{t('vault.confirmPassword')}</FieldLabel>
-        <PasswordInput
-          id="master-confirm"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={(event) => setConfirm(event.target.value)}
-          aria-invalid={mismatch}
-        />
-        {mismatch && (
-          <FieldDescription className="text-destructive">{t('vault.mismatch')}</FieldDescription>
-        )}
-      </Field>
+      <DialogBody>
+        <DialogDescription>{t('security.changeMasterDescription')}</DialogDescription>
+        <Field>
+          <FieldLabel htmlFor="master-current">{t('security.currentPassword')}</FieldLabel>
+          <PasswordInput
+            id="master-current"
+            autoComplete="current-password"
+            autoFocus
+            value={current}
+            onChange={(event) => setCurrent(event.target.value)}
+          />
+          {error && <p className="text-destructive text-xs">{error}</p>}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="master-next">{t('security.newPassword')}</FieldLabel>
+          <PasswordInput
+            id="master-next"
+            autoComplete="new-password"
+            value={next}
+            onChange={(event) => setNext(event.target.value)}
+          />
+          <StrengthMeter t={t} score={next.length === 0 ? -1 : passwordStrength(next)} />
+          {next.length > 0 && next.length < MASTER_PASSWORD_MIN_LENGTH && (
+            <FieldDescription className="text-destructive">
+              {t('vault.tooShort', { min: MASTER_PASSWORD_MIN_LENGTH })}
+            </FieldDescription>
+          )}
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="master-confirm">{t('vault.confirmPassword')}</FieldLabel>
+          <PasswordInput
+            id="master-confirm"
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+            aria-invalid={mismatch}
+          />
+          {mismatch && (
+            <FieldDescription className="text-destructive">{t('vault.mismatch')}</FieldDescription>
+          )}
+        </Field>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           {t('common.cancel')}
@@ -187,30 +191,32 @@ function PinForm({ onClose }: { onClose: () => void }) {
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{t('security.pinTitle')}</DialogTitle>
-        <DialogDescription>{t('security.pinDescription')}</DialogDescription>
       </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="pin-new">{t('vault.pin')}</FieldLabel>
-        <PasswordInput
-          id="pin-new"
-          inputMode="numeric"
-          autoComplete="off"
-          autoFocus
-          value={pin}
-          onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 12))}
-        />
-        <FieldDescription>{t('security.pinRules')}</FieldDescription>
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="pin-confirm">{t('security.confirmPin')}</FieldLabel>
-        <PasswordInput
-          id="pin-confirm"
-          inputMode="numeric"
-          autoComplete="off"
-          value={confirm}
-          onChange={(event) => setConfirm(event.target.value.replace(/\D/g, '').slice(0, 12))}
-        />
-      </Field>
+      <DialogBody>
+        <DialogDescription>{t('security.pinDescription')}</DialogDescription>
+        <Field>
+          <FieldLabel htmlFor="pin-new">{t('vault.pin')}</FieldLabel>
+          <PasswordInput
+            id="pin-new"
+            inputMode="numeric"
+            autoComplete="off"
+            autoFocus
+            value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, '').slice(0, 12))}
+          />
+          <FieldDescription>{t('security.pinRules')}</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="pin-confirm">{t('security.confirmPin')}</FieldLabel>
+          <PasswordInput
+            id="pin-confirm"
+            inputMode="numeric"
+            autoComplete="off"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value.replace(/\D/g, '').slice(0, 12))}
+          />
+        </Field>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
           {t('common.cancel')}
@@ -296,24 +302,26 @@ export function VaultBackupButtons({ disabled }: { disabled: boolean }): React.J
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('security.restoreTitle')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('security.restoreDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
-          <Field>
-            <FieldLabel htmlFor="restore-password">{t('security.backupPassword')}</FieldLabel>
-            <PasswordInput
-              id="restore-password"
-              autoComplete="off"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  void restore()
-                }
-              }}
-            />
-            {error && <p className="text-destructive text-xs">{error}</p>}
-          </Field>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('security.restoreDescription')}</AlertDialogDescription>
+            <Field>
+              <FieldLabel htmlFor="restore-password">{t('security.backupPassword')}</FieldLabel>
+              <PasswordInput
+                id="restore-password"
+                autoComplete="off"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void restore()
+                  }
+                }}
+              />
+              {error && <p className="text-destructive text-xs">{error}</p>}
+            </Field>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={pending}>{t('common.cancel')}</AlertDialogCancel>
             <Button

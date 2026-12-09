@@ -20,6 +20,18 @@ export const TRANSCRIPTION_LANGUAGES = ['auto', 'portuguese', 'english'] as cons
 export const transcriptionLanguageSchema = z.enum(TRANSCRIPTION_LANGUAGES)
 export type TranscriptionLanguage = z.infer<typeof transcriptionLanguageSchema>
 
+/**
+ * The language sent to the model for a voice-language setting: `app` follows the interface
+ * language (pt-BR → Portuguese, otherwise English); the other values pass through.
+ */
+export function resolveTranscriptionLanguage(
+  setting: 'app' | TranscriptionLanguage,
+  locale: string
+): TranscriptionLanguage {
+  if (setting !== 'app') return setting
+  return locale === 'pt-BR' ? 'portuguese' : 'english'
+}
+
 export const transcribeAudioInputSchema = z.object({
   /** PCM samples in [-1, 1], 16 kHz, one channel. */
   audio: z

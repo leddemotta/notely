@@ -78,7 +78,9 @@ const notelyApi = {
   settings: {
     get: methodNoInput('settings:get'),
     update: method('settings:update'),
-    reset: methodNoInput('settings:reset')
+    reset: methodNoInput('settings:reset'),
+    onChanged: (listener: (payload: IpcEventPayload<'settings:changed'>) => void) =>
+      subscribe('settings:changed', listener)
   },
   shell: {
     openExternal: method('shell:open-external'),
@@ -148,7 +150,11 @@ const notelyApi = {
     create: method('quick-notes:create'),
     update: method('quick-notes:update'),
     delete: method('quick-notes:delete'),
-    transferToNote: method('quick-notes:transfer-to-note')
+    transferToNote: method('quick-notes:transfer-to-note'),
+    openWindow: methodNoInput('quick-notes:open-window'),
+    setWindowOnTop: method('quick-notes:set-window-on-top'),
+    onChanged: (listener: (payload: IpcEventPayload<'quick-notes:changed'>) => void) =>
+      subscribe('quick-notes:changed', listener)
   },
   search: {
     global: method('search:global')

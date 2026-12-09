@@ -5,16 +5,19 @@ import icon from '../../../resources/icon.png?asset'
 export interface TrayActions {
   open: () => void
   newTask: () => void
+  newQuickNote: () => void
   lockVault: () => void
   quit: () => void
 }
 
-type LabelKey = 'open' | 'newTask' | 'lockVault' | 'quit' | 'hiddenTitle' | 'hiddenText'
+type LabelKey =
+  'open' | 'newTask' | 'newQuickNote' | 'lockVault' | 'quit' | 'hiddenTitle' | 'hiddenText'
 
 const LABELS: Record<Locale, Record<LabelKey, string>> = {
   en: {
     open: 'Open Notely',
     newTask: 'New task',
+    newQuickNote: 'New quick note',
     lockVault: 'Lock vault',
     quit: 'Quit Notely',
     hiddenTitle: 'Notely is still running',
@@ -23,6 +26,7 @@ const LABELS: Record<Locale, Record<LabelKey, string>> = {
   'pt-BR': {
     open: 'Abrir o Notely',
     newTask: 'Nova tarefa',
+    newQuickNote: 'Nova nota rápida',
     lockVault: 'Bloquear cofre',
     quit: 'Sair do Notely',
     hiddenTitle: 'O Notely continua aberto',
@@ -59,6 +63,7 @@ export class AppTray {
       Menu.buildFromTemplate([
         { label: labels.open, click: () => this.actions.open() },
         { label: labels.newTask, click: () => this.actions.newTask() },
+        { label: labels.newQuickNote, click: () => this.actions.newQuickNote() },
         { type: 'separator' },
         { label: labels.lockVault, click: () => this.actions.lockVault() },
         { type: 'separator' },

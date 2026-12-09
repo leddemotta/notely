@@ -8,6 +8,7 @@ import { normalizeWebUrl } from '@shared/utils/url'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -257,50 +258,54 @@ function ProjectEditForm({
     <form onSubmit={onSubmit}>
       <DialogHeader>
         <DialogTitle>{t('project.edit')}</DialogTitle>
-        <DialogDescription>{t('project.newDescription')}</DialogDescription>
       </DialogHeader>
-      <div className="mt-4 flex items-center gap-3">
-        <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
-          {logoUrl ? (
-            <img src={logoUrl} alt="" className="size-full object-cover" />
-          ) : (
-            <ImageIcon className="text-muted-foreground size-5" />
-          )}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">{t('project.logo')}</span>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                void pickLogo(project.id).then((updated) => updated && setLogoUrl(updated.logoUrl))
-              }
-            >
-              {t('project.pickLogo')}
-            </Button>
-            {logoUrl && (
+      <DialogBody>
+        <DialogDescription>{t('project.newDescription')}</DialogDescription>
+        <div className="mt-4 flex items-center gap-3">
+          <div className="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border">
+            {logoUrl ? (
+              <img src={logoUrl} alt="" className="size-full object-cover" />
+            ) : (
+              <ImageIcon className="text-muted-foreground size-5" />
+            )}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">{t('project.logo')}</span>
+            <div className="flex gap-2">
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
-                onClick={() => void removeLogo(project.id).then(() => setLogoUrl(null))}
+                variant="outline"
+                onClick={() =>
+                  void pickLogo(project.id).then(
+                    (updated) => updated && setLogoUrl(updated.logoUrl)
+                  )
+                }
               >
-                <Trash2Icon />
-                {t('project.removeLogo')}
+                {t('project.pickLogo')}
               </Button>
-            )}
+              {logoUrl && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void removeLogo(project.id).then(() => setLogoUrl(null))}
+                >
+                  <Trash2Icon />
+                  {t('project.removeLogo')}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
-      <ProjectFormFields
-        form={form}
-        t={t}
-        idPrefix="edit-project"
-        showStatus
-        locked={project.isSystem}
-      />
+        <ProjectFormFields
+          form={form}
+          t={t}
+          idPrefix="edit-project"
+          showStatus
+          locked={project.isSystem}
+        />
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {t('common.cancel')}

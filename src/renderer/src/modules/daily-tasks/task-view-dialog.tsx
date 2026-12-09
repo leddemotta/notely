@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -72,15 +73,17 @@ export function TaskViewDialog({
                 )}
               </div>
             </DialogHeader>
-            <div className="max-h-[50vh] overflow-y-auto">
-              {task.description ? (
-                <p className="text-sm leading-relaxed wrap-break-word whitespace-pre-wrap select-text">
-                  {task.description}
-                </p>
-              ) : (
-                <p className="text-muted-foreground text-sm">{t('tasks.noDescription')}</p>
-              )}
-            </div>
+            <DialogBody>
+              <div>
+                {task.description ? (
+                  <p className="text-sm leading-relaxed wrap-break-word whitespace-pre-wrap select-text">
+                    {task.description}
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground text-sm">{t('tasks.noDescription')}</p>
+                )}
+              </div>
+            </DialogBody>
             <DialogFooter className="items-center sm:justify-between">
               <span className="text-muted-foreground text-xs">
                 {task.completedAt

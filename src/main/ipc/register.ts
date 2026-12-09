@@ -1,4 +1,4 @@
-import { app, ipcMain, shell, type BrowserWindow } from 'electron'
+import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { APP_AUTHOR, APP_NAME } from '@shared/constants/app'
 import { DATA_DIRECTORIES, type DataDirectoryKey } from '@shared/constants/storage'
 import { ipcContracts, type IpcChannel, type WindowState } from '@shared/ipc/contracts'
@@ -58,6 +58,12 @@ export interface IpcDependencies {
   /** Desktop notification for quick tasks whose timer ran out. */
   onTimersExpired?: (tasks: Task[]) => void
   quickNotes: QuickNoteService
+  /** Floating quick note window and cross-window refresh (see `QuickNoteWindow`). */
+  quickNoteWindow?: {
+    open: () => void
+    setOnTop: (value: boolean) => boolean
+    onChanged: (senderWebContentsId: number) => void
+  }
   bookmarks: BookmarkService
   media: MediaService
   speech: TranscriptionService
@@ -79,6 +85,10 @@ export function getWindowState(window: BrowserWindow | null): WindowState {
 }
 
 export function registerIpcHandlers(deps: IpcDependencies): void {
+  /** Window controls act on the window that asked (the main or the floating quick note window). */
+  const senderWindow = (event: IpcMainInvokeEvent): BrowserWindow | null =>
+    BrowserWindow.fromWebContents(event.sender) ?? deps.getMainWindow()
+
   const register = <C extends IpcChannel>(channel: C, implementation: HandlerImplementation<C>) => {
     ipcMain.handle(
       channel,
@@ -119,12 +129,12 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     }
   })
 
-  register('window:minimize', () => {
-    deps.getMainWindow()?.minimize()
+  register('window:minimize', (_input, event) => {
+    senderWindow(event)?.minimize()
   })
 
-  register('window:toggle-maximize', () => {
-    const window = deps.getMainWindow()
+  register('window:toggle-maximize', (_input, event) => {
+    const window = senderWindow(event)
     if (window) {
       if (window.isMaximized()) window.unmaximize()
       else window.maximize()
@@ -132,14 +142,14 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     return getWindowState(window)
   })
 
-  register('window:close', () => {
-    deps.getMainWindow()?.close()
+  register('window:close', (_input, event) => {
+    senderWindow(event)?.close()
   })
 
-  register('window:get-state', () => getWindowState(deps.getMainWindow()))
+  register('window:get-state', (_input, event) => getWindowState(senderWindow(event)))
 
-  register('window:edit-action', (action) => {
-    const contents = deps.getMainWindow()?.webContents
+  register('window:edit-action', (action, event) => {
+    const contents = senderWindow(event)?.webContents
     if (!contents || contents.isDestroyed()) return
     contents[action]()
   })
@@ -203,7 +213,12 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     history: deps.history
   })
   registerTaskHandlers(register, { tasks: deps.tasks, onTimersExpired: deps.onTimersExpired })
-  registerQuickNoteHandlers(register, { quickNotes: deps.quickNotes })
+  registerQuickNoteHandlers(register, {
+    quickNotes: deps.quickNotes,
+    onChanged: deps.quickNoteWindow?.onChanged,
+    openWindow: deps.quickNoteWindow?.open,
+    setWindowOnTop: deps.quickNoteWindow?.setOnTop
+  })
   registerBookmarkHandlers(register, { bookmarks: deps.bookmarks })
   registerMediaHandlers(register, { media: deps.media, getMainWindow: deps.getMainWindow })
   registerSpeechHandlers(register, { speech: deps.speech })

@@ -7,6 +7,7 @@ import { normalizeWebUrl } from '@shared/utils/url'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -67,9 +68,11 @@ export function NewProjectDialog(): React.JSX.Element {
         <form onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>{t('project.newTitle')}</DialogTitle>
-            <DialogDescription>{t('project.newDescription')}</DialogDescription>
           </DialogHeader>
-          <ProjectFormFields form={form} t={t} idPrefix="new-project" showStatus={false} />
+          <DialogBody>
+            <DialogDescription>{t('project.newDescription')}</DialogDescription>
+            <ProjectFormFields form={form} t={t} idPrefix="new-project" showStatus={false} />
+          </DialogBody>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               {t('common.cancel')}

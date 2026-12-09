@@ -6,6 +6,7 @@ import type { NoteTemplate } from '@shared/schemas/templates'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -104,86 +105,88 @@ function TemplatePicker({ projectId, folderId, onClose, onCreated }: NewFromTemp
     <>
       <DialogHeader>
         <DialogTitle>{t('templates.newTitle')}</DialogTitle>
-        <DialogDescription>{t('templates.newDescription')}</DialogDescription>
       </DialogHeader>
-      {templates === null ? (
-        <div className="flex h-72 items-center justify-center">
-          <Spinner />
-        </div>
-      ) : (
-        <div className="grid h-80 grid-cols-[14rem_1fr] gap-3">
-          <ScrollArea className="rounded-lg border">
-            <div className="flex flex-col gap-0.5 p-1.5">
-              {[true, false].map((builtIn) =>
-                group(builtIn).length === 0 ? null : (
-                  <div key={String(builtIn)} className="flex flex-col gap-0.5">
-                    <p className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium uppercase">
-                      {builtIn ? t('templates.builtIn') : t('templates.mine')}
-                    </p>
-                    {group(builtIn).map((template) => (
-                      <div
-                        key={template.id}
-                        className={cn(
-                          'group flex items-center gap-1 rounded-md',
-                          template.id === selectedId ? 'bg-accent' : 'hover:bg-accent/50'
-                        )}
-                      >
-                        <button
-                          type="button"
-                          className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left"
-                          onClick={() => setSelectedId(template.id)}
-                        >
-                          <span className="w-full truncate text-sm">{template.name}</span>
-                          {template.description && (
-                            <span className="text-muted-foreground w-full truncate text-xs">
-                              {template.description}
-                            </span>
-                          )}
-                        </button>
-                        {!template.builtIn && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                            aria-label={t('templates.delete')}
-                            onClick={() => void remove(template)}
-                          >
-                            <Trash2Icon className="size-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )
-              )}
-            </div>
-          </ScrollArea>
-          <div className="flex min-h-0 flex-col gap-3">
-            <Field>
-              <FieldLabel htmlFor="template-note-title">{t('templates.noteTitle')}</FieldLabel>
-              <Input
-                id="template-note-title"
-                autoFocus
-                placeholder={selected?.name ?? ''}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    void create()
-                  }
-                }}
-              />
-            </Field>
-            <ScrollArea className="bg-muted/40 min-h-0 flex-1 rounded-lg border">
-              <pre className="p-3 font-mono text-xs whitespace-pre-wrap">
-                {selected?.content ?? ''}
-              </pre>
-            </ScrollArea>
-            <p className="text-muted-foreground text-xs">{t('templates.variables')}</p>
+      <DialogBody>
+        <DialogDescription>{t('templates.newDescription')}</DialogDescription>
+        {templates === null ? (
+          <div className="flex h-72 items-center justify-center">
+            <Spinner />
           </div>
-        </div>
-      )}
+        ) : (
+          <div className="grid h-80 grid-cols-[14rem_1fr] gap-3">
+            <ScrollArea className="rounded-lg border">
+              <div className="flex flex-col gap-0.5 p-1.5">
+                {[true, false].map((builtIn) =>
+                  group(builtIn).length === 0 ? null : (
+                    <div key={String(builtIn)} className="flex flex-col gap-0.5">
+                      <p className="text-muted-foreground px-2 pt-2 pb-1 text-xs font-medium uppercase">
+                        {builtIn ? t('templates.builtIn') : t('templates.mine')}
+                      </p>
+                      {group(builtIn).map((template) => (
+                        <div
+                          key={template.id}
+                          className={cn(
+                            'group flex items-center gap-1 rounded-md',
+                            template.id === selectedId ? 'bg-accent' : 'hover:bg-accent/50'
+                          )}
+                        >
+                          <button
+                            type="button"
+                            className="flex min-w-0 flex-1 flex-col items-start px-2 py-1.5 text-left"
+                            onClick={() => setSelectedId(template.id)}
+                          >
+                            <span className="w-full truncate text-sm">{template.name}</span>
+                            {template.description && (
+                              <span className="text-muted-foreground w-full truncate text-xs">
+                                {template.description}
+                              </span>
+                            )}
+                          </button>
+                          {!template.builtIn && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                              aria-label={t('templates.delete')}
+                              onClick={() => void remove(template)}
+                            >
+                              <Trash2Icon className="size-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )
+                )}
+              </div>
+            </ScrollArea>
+            <div className="flex min-h-0 flex-col gap-3">
+              <Field>
+                <FieldLabel htmlFor="template-note-title">{t('templates.noteTitle')}</FieldLabel>
+                <Input
+                  id="template-note-title"
+                  autoFocus
+                  placeholder={selected?.name ?? ''}
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void create()
+                    }
+                  }}
+                />
+              </Field>
+              <ScrollArea className="bg-muted/40 min-h-0 flex-1 rounded-lg border">
+                <pre className="p-3 font-mono text-xs whitespace-pre-wrap">
+                  {selected?.content ?? ''}
+                </pre>
+              </ScrollArea>
+              <p className="text-muted-foreground text-xs">{t('templates.variables')}</p>
+            </div>
+          </div>
+        )}
+      </DialogBody>
       <DialogFooter>
         <Button variant="outline" onClick={onClose} disabled={creating}>
           {t('common.cancel')}
@@ -246,18 +249,20 @@ function SaveTemplateForm({
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>{t('templates.saveTitle')}</DialogTitle>
-        <DialogDescription>{t('templates.saveDescription')}</DialogDescription>
       </DialogHeader>
-      <Field>
-        <FieldLabel htmlFor="template-name">{t('templates.name')}</FieldLabel>
-        <Input
-          id="template-name"
-          autoFocus
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <FieldDescription>{t('templates.replaceHint')}</FieldDescription>
-      </Field>
+      <DialogBody>
+        <DialogDescription>{t('templates.saveDescription')}</DialogDescription>
+        <Field>
+          <FieldLabel htmlFor="template-name">{t('templates.name')}</FieldLabel>
+          <Input
+            id="template-name"
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+          <FieldDescription>{t('templates.replaceHint')}</FieldDescription>
+        </Field>
+      </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
           {t('common.cancel')}

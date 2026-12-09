@@ -22,6 +22,7 @@ import type { Folder, Note } from '@shared/schemas/notes'
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -482,8 +483,10 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
             <AlertDialogTitle>
               {t('notes.deleteFolderTitle', { name: pendingFolderDelete?.name ?? '' })}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t('notes.deleteFolderDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('notes.deleteFolderDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -68,48 +69,50 @@ export function RecoveryKeyDialog(): React.JSX.Element {
             <KeyRoundIcon className="size-4" />
             {t('recovery.saveTitle')}
           </DialogTitle>
-          <DialogDescription>{t('recovery.saveDescription')}</DialogDescription>
         </DialogHeader>
-        {recoveryKey ? (
-          <div className="flex flex-col gap-3">
-            <output
-              aria-label={t('recovery.keyLabel')}
-              className="bg-muted rounded-lg border px-3 py-3 text-center font-mono text-base tracking-wider break-all select-all"
-            >
-              {recoveryKey}
-            </output>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() =>
-                void notely.vault
-                  .copyText({ text: recoveryKey })
-                  .then(({ clearsInSeconds }) =>
-                    toast.success(t('recovery.copied', { seconds: clearsInSeconds }))
-                  )
-                  .catch(() => toast.error(t('settings.saveFailed')))
-              }
-            >
-              <CopyIcon />
-              {t('recovery.copy')}
-            </Button>
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id="recovery-saved"
-                checked={saved}
-                onCheckedChange={(value) => setSaved(value === true)}
-              />
-              <Label htmlFor="recovery-saved" className="text-sm leading-snug font-normal">
-                {t('recovery.saved')}
-              </Label>
+        <DialogBody>
+          <DialogDescription>{t('recovery.saveDescription')}</DialogDescription>
+          {recoveryKey ? (
+            <div className="flex flex-col gap-3">
+              <output
+                aria-label={t('recovery.keyLabel')}
+                className="bg-muted rounded-lg border px-3 py-3 text-center font-mono text-base tracking-wider break-all select-all"
+              >
+                {recoveryKey}
+              </output>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  void notely.vault
+                    .copyText({ text: recoveryKey })
+                    .then(({ clearsInSeconds }) =>
+                      toast.success(t('recovery.copied', { seconds: clearsInSeconds }))
+                    )
+                    .catch(() => toast.error(t('settings.saveFailed')))
+                }
+              >
+                <CopyIcon />
+                {t('recovery.copy')}
+              </Button>
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="recovery-saved"
+                  checked={saved}
+                  onCheckedChange={(value) => setSaved(value === true)}
+                />
+                <Label htmlFor="recovery-saved" className="text-sm leading-snug font-normal">
+                  {t('recovery.saved')}
+                </Label>
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="text-muted-foreground flex items-center gap-2 py-4 text-sm">
-            <Spinner />
-            {t('recovery.generating')}
-          </div>
-        )}
+          ) : (
+            <div className="text-muted-foreground flex items-center gap-2 py-4 text-sm">
+              <Spinner />
+              {t('recovery.generating')}
+            </div>
+          )}
+        </DialogBody>
         <DialogFooter>
           <Button type="button" disabled={!saved} onClick={finish}>
             {t('recovery.done')}

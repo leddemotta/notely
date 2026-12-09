@@ -102,6 +102,13 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 14 — Floating quick note, dialog layout, voice language ✅ (2026-12-09)
+
+- [x] Floating quick note window (independent BrowserWindow on the `/quick-note-window` route, pin to stay on top, remembered bounds), opened from the quick notes drawer and the tray; the drawer reloads when another window changes the quick notes.
+- [x] Dialogs, alert dialogs and drawers: fixed header and footer with full-width separators, scrolling only in the content; larger titles; descriptions moved into the content in a smaller size; primary quick notes counter.
+- [x] Voice notes language setting, independent of the interface language (`general.voiceLanguage`).
+- [x] English and Portuguese; unit tests (voice language, quick note change notifications) and an e2e test (note written in the floating window shows up in the drawer).
+
 ## Phase 13 — Date picker and date format ✅ (2026-12-08)
 
 - [x] Editor settings fixed: typed numbers, line height on paragraphs, live spellcheck in both editors.

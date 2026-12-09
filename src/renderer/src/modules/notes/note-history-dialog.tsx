@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -32,11 +33,18 @@ export function NoteHistoryDialog({ noteId, onClose, onRestored }: NoteHistoryDi
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t('notes.history')}</DialogTitle>
-          <DialogDescription>{t('notes.historyEmpty')}</DialogDescription>
         </DialogHeader>
-        {noteId && (
-          <HistoryContent key={noteId} noteId={noteId} onClose={onClose} onRestored={onRestored} />
-        )}
+        <DialogBody>
+          <DialogDescription>{t('notes.historyEmpty')}</DialogDescription>
+          {noteId && (
+            <HistoryContent
+              key={noteId}
+              noteId={noteId}
+              onClose={onClose}
+              onRestored={onRestored}
+            />
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   )

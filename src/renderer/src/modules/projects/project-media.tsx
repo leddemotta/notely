@@ -39,6 +39,7 @@ import { MEDIA_GROUPS, type MediaGroup } from '@shared/utils/media'
 import {
   AlertDialog,
   AlertDialogAction,
+  AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -58,6 +59,7 @@ import {
 } from '@/components/ui/context-menu'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -758,18 +760,20 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
           <form onSubmit={(event) => void submitRename(event)} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>{t('media.rename')}</DialogTitle>
+            </DialogHeader>
+            <DialogBody>
               <DialogDescription className="truncate" title={renaming?.path}>
                 {renaming?.path}
               </DialogDescription>
-            </DialogHeader>
-            <Input
-              autoFocus
-              value={label}
-              maxLength={120}
-              placeholder={t('media.labelPlaceholder')}
-              aria-label={t('media.labelPlaceholder')}
-              onChange={(event) => setLabel(event.target.value)}
-            />
+              <Input
+                autoFocus
+                value={label}
+                maxLength={120}
+                placeholder={t('media.labelPlaceholder')}
+                aria-label={t('media.labelPlaceholder')}
+                onChange={(event) => setLabel(event.target.value)}
+              />
+            </DialogBody>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setRenaming(null)}>
                 {t('common.cancel')}
@@ -796,8 +800,10 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
             <AlertDialogTitle>
               {t('media.removeTitle', { name: removing?.name ?? '' })}
             </AlertDialogTitle>
-            <AlertDialogDescription>{t('media.removeDescription')}</AlertDialogDescription>
           </AlertDialogHeader>
+          <AlertDialogBody>
+            <AlertDialogDescription>{t('media.removeDescription')}</AlertDialogDescription>
+          </AlertDialogBody>
           <AlertDialogFooter>
             <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => void confirmRemove()}>

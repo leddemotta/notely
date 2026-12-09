@@ -172,3 +172,43 @@ describe('createIpcHandler', () => {
     expect(implementation).not.toHaveBeenCalled()
   })
 })
+
+describe('quick note handlers', () => {
+  it('tell the other windows after a change, never after a read', async () => {
+    const { registerQuickNoteHandlers } = await import('@main/ipc/handlers/quick-notes')
+    const handlers = new Map<string, (input: unknown, event: IpcMainInvokeEvent) => unknown>()
+    const register = ((channel: string, implementation: never) => {
+      handlers.set(channel, implementation)
+    }) as unknown as Parameters<typeof registerQuickNoteHandlers>[0]
+    const note = { id: 'n1', content: 'x' }
+    const quickNotes = {
+      list: vi.fn(() => [note]),
+      create: vi.fn(() => note),
+      update: vi.fn(() => note),
+      delete: vi.fn(),
+      transferToNote: vi.fn()
+    }
+    const onChanged = vi.fn()
+    const openWindow = vi.fn()
+    const setWindowOnTop = vi.fn((value: boolean) => value)
+    registerQuickNoteHandlers(register, {
+      quickNotes: quickNotes as never,
+      onChanged,
+      openWindow,
+      setWindowOnTop
+    })
+    const event = fakeEvent('http://localhost:5173/', 7)
+
+    await handlers.get('quick-notes:list')!(undefined, event)
+    expect(onChanged).not.toHaveBeenCalled()
+    await handlers.get('quick-notes:create')!({ content: 'x', projectId: null }, event)
+    await handlers.get('quick-notes:delete')!({ id: 'n1' }, event)
+    expect(onChanged).toHaveBeenCalledTimes(2)
+    expect(onChanged).toHaveBeenCalledWith(7)
+
+    await handlers.get('quick-notes:open-window')!(undefined, event)
+    expect(openWindow).toHaveBeenCalledOnce()
+    expect(await handlers.get('quick-notes:set-window-on-top')!(false, event)).toBe(false)
+    expect(setWindowOnTop).toHaveBeenCalledWith(false)
+  })
+})

@@ -5,6 +5,7 @@ import type { Category } from '@shared/schemas/bookmarks'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -62,52 +63,54 @@ export function CategoriesDialog({ open, onClose }: CategoriesDialogProps): Reac
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('bookmarks.manageCategories')}</DialogTitle>
-          <DialogDescription>{t('bookmarks.manageCategoriesDescription')}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={(event) => void add(event)}>
-          <InputGroup>
-            <InputGroupAddon>
-              <PlusIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              placeholder={t('bookmarks.newCategory')}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-            <InputGroupAddon align="inline-end">
-              <InputGroupButton
-                type="submit"
-                variant="secondary"
-                disabled={name.trim().length === 0}
-              >
-                {t('common.add')}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
-        </form>
-        <ul className="flex max-h-80 flex-col divide-y overflow-y-auto rounded-lg border">
-          {categories.map((category) => (
-            <CategoryRow
-              key={category.id}
-              category={category}
-              editing={editing?.id === category.id ? editing.name : null}
-              onChange={(value) => setEditing({ id: category.id, name: value })}
-              onStart={() => setEditing({ id: category.id, name: category.name })}
-              onCommit={() => void commitRename()}
-              onCancel={() => setEditing(null)}
-              onDelete={() =>
-                void deleteCategory(category.id)
-                  .then(() => toast.success(t('bookmarks.categoryDeleted')))
-                  .catch(fail)
-              }
-              labels={{
-                rename: t('common.rename'),
-                remove: t('common.delete'),
-                count: t('bookmarks.categoryCount', { count: category.bookmarkCount })
-              }}
-            />
-          ))}
-        </ul>
+        <DialogBody>
+          <DialogDescription>{t('bookmarks.manageCategoriesDescription')}</DialogDescription>
+          <form onSubmit={(event) => void add(event)}>
+            <InputGroup>
+              <InputGroupAddon>
+                <PlusIcon />
+              </InputGroupAddon>
+              <InputGroupInput
+                placeholder={t('bookmarks.newCategory')}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  type="submit"
+                  variant="secondary"
+                  disabled={name.trim().length === 0}
+                >
+                  {t('common.add')}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </form>
+          <ul className="flex flex-col divide-y rounded-lg border">
+            {categories.map((category) => (
+              <CategoryRow
+                key={category.id}
+                category={category}
+                editing={editing?.id === category.id ? editing.name : null}
+                onChange={(value) => setEditing({ id: category.id, name: value })}
+                onStart={() => setEditing({ id: category.id, name: category.name })}
+                onCommit={() => void commitRename()}
+                onCancel={() => setEditing(null)}
+                onDelete={() =>
+                  void deleteCategory(category.id)
+                    .then(() => toast.success(t('bookmarks.categoryDeleted')))
+                    .catch(fail)
+                }
+                labels={{
+                  rename: t('common.rename'),
+                  remove: t('common.delete'),
+                  count: t('bookmarks.categoryCount', { count: category.bookmarkCount })
+                }}
+              />
+            ))}
+          </ul>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   )

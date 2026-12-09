@@ -9,9 +9,9 @@ import {
 import { MicIcon, PauseIcon, PlayIcon, SquareIcon, XIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  resolveTranscriptionLanguage,
   SPEECH_MAX_SECONDS,
-  SPEECH_SAMPLE_RATE,
-  type TranscriptionLanguage
+  SPEECH_SAMPLE_RATE
 } from '@shared/schemas/speech'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -21,6 +21,7 @@ import { canRecordAudio, formatElapsed } from '@/lib/audio'
 import { SpeechCapture } from '@/lib/audio-capture'
 import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
+import { useSettingsStore } from '@/stores/settings-store'
 
 export type VoiceStatus = 'idle' | 'recording' | 'paused' | 'downloading-model' | 'transcribing'
 
@@ -68,6 +69,7 @@ export function VoiceRecorder({
 }: VoiceRecorderProps): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
+  const voiceLanguage = useSettingsStore((state) => state.settings.general.voiceLanguage)
   const [status, setStatusState] = useState<VoiceStatus>('idle')
   const [elapsedMs, setElapsedMs] = useState(0)
   const [progress, setProgress] = useState<number | null>(null)
@@ -93,7 +95,8 @@ export function VoiceRecorder({
     latest.current.onStatusChange?.(next)
   }, [])
 
-  const language: TranscriptionLanguage = locale === 'pt-BR' ? 'portuguese' : 'english'
+  // Settings › General › Voice notes language; "app" follows the interface language.
+  const language = resolveTranscriptionLanguage(voiceLanguage, locale)
 
   const currentElapsed = () =>
     accumulatedRef.current +

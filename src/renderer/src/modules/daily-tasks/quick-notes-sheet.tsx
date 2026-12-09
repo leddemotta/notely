@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { PictureInPicture2Icon } from 'lucide-react'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle
+} from '@/components/ui/sheet'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useT } from '@/i18n'
+import { notely } from '@/lib/notely-api'
+import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { QuickNotesPanel } from './quick-notes-panel'
 
@@ -35,6 +49,7 @@ export function QuickNotesSheet({
   const t = useT()
   const savedWidth = useSettingsStore((state) => state.settings.appearance.quickNotesWidth)
   const updateSettings = useSettingsStore((state) => state.update)
+  const count = useQuickNotesStore((state) => state.items.length)
   const [width, setWidth] = useState(savedWidth)
   const dragging = useRef(false)
 
@@ -80,7 +95,33 @@ export function QuickNotesSheet({
         className="gap-0 p-0 data-[side=right]:sm:max-w-none"
         style={{ width: shown, maxWidth: `calc(100vw - ${WINDOW_MARGIN}px)` }}
       >
-        <SheetTitle className="sr-only">{t('quickNotes.title')}</SheetTitle>
+        <SheetHeader>
+          <div className="flex items-center gap-2">
+            <SheetTitle>{t('quickNotes.title')}</SheetTitle>
+            {count > 0 && <Badge className="h-5 px-1.5 text-[11px]">{count}</Badge>}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-muted-foreground hover:text-foreground ml-auto"
+                    aria-label={t('quickNotes.openWindow')}
+                    onClick={() =>
+                      void notely.quickNotes
+                        .openWindow()
+                        .catch(() => toast.error(t('settings.saveFailed')))
+                    }
+                  />
+                }
+              >
+                <PictureInPicture2Icon />
+              </TooltipTrigger>
+              <TooltipContent>{t('quickNotes.openWindow')}</TooltipContent>
+            </Tooltip>
+          </div>
+        </SheetHeader>
         <div
           role="separator"
           aria-orientation="vertical"
@@ -99,9 +140,10 @@ export function QuickNotesSheet({
         >
           <span className="bg-border group-hover/resize:bg-primary group-focus-visible/resize:bg-primary h-10 w-1 rounded-full transition-colors" />
         </div>
-        <div className="scrollbar-primary min-h-0 flex-1 overflow-y-auto pt-2">
+        <SheetBody>
+          <SheetDescription>{t('quickNotes.description')}</SheetDescription>
           <QuickNotesPanel day={day} dayLabel={dayLabel} />
-        </div>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   )

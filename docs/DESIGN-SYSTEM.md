@@ -31,9 +31,9 @@ The preset sets `iconLibrary: remixicon`. The specification requires **Lucide Re
 
 The preset's `menuColor: default-translucent` gave dropdown, context and select menus a 70 % popover background over a blur, which made items hard to read over busy content. At the user's request the menus in `dropdown-menu.tsx`, `context-menu.tsx` and `select.tsx` use the solid `bg-popover` token instead (`bg-popover/70` removed). Keep them solid when regenerating these components.
 
-### Dialog height (v1.13.0)
+### Dialog layout (v1.13.0, v1.15.0)
 
-`DialogContent` is capped at `100dvh - 2rem` and scrolls inside (`overflow-y-auto`), so a long form (e.g. a task with a long description) never pushes its buttons off the screen.
+`DialogContent` is capped at `100dvh - 2rem`. Dialogs, alert dialogs and drawers have a fixed `Header` (bottom border) and `Footer` (top border) running edge to edge, and only the `DialogBody` / `AlertDialogBody` / `SheetBody` between them scrolls. Put everything that is neither title nor actions inside the body; a `<form>` that is a direct child of `DialogContent` is laid out as a column automatically. Titles are `text-lg`. Descriptions (`text-xs`) go at the top of the body, not in the header, so the header holds only the title (and actions such as the close button); only an `sr-only` description may stay in the header. Deviation from the preset, which pads the whole popup and lets it scroll as one block.
 
 ### Date picker (v1.14.0)
 

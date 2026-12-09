@@ -344,6 +344,11 @@ export const ptBR: Record<MessageKey, string> = {
 
   // Anotações rápidas (rascunho na página inicial)
   'quickNotes.title': 'Anotações rápidas',
+  'quickNotes.openWindow': 'Abrir em uma janela flutuante',
+  'quickNotes.windowTitle': 'Anotação rápida',
+  'quickNotes.pinWindow': 'Manter acima das outras janelas',
+  'quickNotes.unpinWindow': 'Parar de manter acima',
+  'quickNotes.savedFromWindow': 'Salvo nas anotações rápidas',
   'quickNotes.description': 'Capture ideias soltas e envie para uma nota de projeto ou tarefa.',
   'quickNotes.toggle': 'Anotações rápidas',
   'quickNotes.show': 'Abrir anotações rápidas',
@@ -744,6 +749,13 @@ export const ptBR: Record<MessageKey, string> = {
   'general.timerNotifications': 'Avisar quando uma tarefa rápida terminar',
   'general.timerNotificationsHint':
     'Mostra uma notificação do Windows quando o tempo de uma tarefa rápida acaba, mesmo com o Notely minimizado ou na bandeja.',
+  'general.voiceLanguage': 'Idioma das notas de voz',
+  'general.voiceLanguageHint':
+    'Idioma do texto escrito a partir das suas gravações, separado do idioma da interface.',
+  'voiceLanguage.app': 'Igual ao da interface',
+  'voiceLanguage.auto': 'O idioma que eu falar (detectar)',
+  'voiceLanguage.portuguese': 'Português',
+  'voiceLanguage.english': 'Inglês',
   'general.tour': 'Tour guiado',
   'general.tourHint': 'Um passeio rápido pelas principais partes do Notely.',
   'general.tourStart': 'Iniciar o tour',

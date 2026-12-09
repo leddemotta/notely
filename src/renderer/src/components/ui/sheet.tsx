@@ -65,7 +65,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="bg-secondary absolute top-4 right-4"
+                className="bg-secondary absolute top-5 right-4"
                 size="icon-sm"
               />
             }
@@ -83,7 +83,21 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-header"
-      className={cn('flex flex-col gap-1.5 p-6', className)}
+      className={cn('flex shrink-0 flex-col gap-1.5 border-b px-6 pt-6 pr-14 pb-4', className)}
+      {...props}
+    />
+  )
+}
+
+/** The only part of a drawer that scrolls: everything between the header and the footer. */
+function SheetBody({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="sheet-body"
+      className={cn(
+        'scrollbar-primary flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-6 py-5',
+        className
+      )}
       {...props}
     />
   )
@@ -93,7 +107,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('mt-auto flex flex-col gap-2 p-6', className)}
+      className={cn('mt-auto flex shrink-0 flex-col gap-2 border-t px-6 py-4', className)}
       {...props}
     />
   )
@@ -103,7 +117,7 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('font-heading text-foreground text-base font-medium', className)}
+      className={cn('font-heading text-foreground text-lg leading-tight font-medium', className)}
       {...props}
     />
   )
@@ -113,7 +127,7 @@ function SheetDescription({ className, ...props }: SheetPrimitive.Description.Pr
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn('text-muted-foreground text-sm', className)}
+      className={cn('text-muted-foreground text-xs leading-relaxed', className)}
       {...props}
     />
   )
@@ -124,6 +138,7 @@ export {
   SheetTrigger,
   SheetClose,
   SheetContent,
+  SheetBody,
   SheetHeader,
   SheetFooter,
   SheetTitle,
