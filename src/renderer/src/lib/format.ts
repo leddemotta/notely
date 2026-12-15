@@ -47,8 +47,16 @@ export function formatDay(iso: string, locale: Locale = 'en', pattern = AUTO_DAT
   return pattern.includes('ddd') ? text : `${formatWithPattern(date, 'ddd', locale)}, ${text}`
 }
 
-export function formatLongDay(iso: string, locale: Locale = 'en'): string {
-  const text = longDayFormat(locale).format(parseIsoDay(iso))
+/** Day with its full weekday ("Thursday, December 10, 2026"), or the user's date format with the weekday when one is set. */
+export function formatLongDay(
+  iso: string,
+  locale: Locale = 'en',
+  pattern = AUTO_DATE_FORMAT
+): string {
+  const text =
+    pattern === AUTO_DATE_FORMAT
+      ? longDayFormat(locale).format(parseIsoDay(iso))
+      : formatDay(iso, locale, pattern)
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
@@ -79,7 +87,11 @@ export function formatDateTime(
 }
 
 /** Relative time such as "5 min ago" / "há 5 min", using Intl.RelativeTimeFormat. */
-export function formatRelativeDate(iso: string, locale: Locale = 'en'): string {
+export function formatRelativeDate(
+  iso: string,
+  locale: Locale = 'en',
+  pattern = AUTO_DATE_FORMAT
+): string {
   const diffMs = Date.now() - new Date(iso).getTime()
   const minutes = Math.round(diffMs / 60_000)
   const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'narrow' })
@@ -89,7 +101,10 @@ export function formatRelativeDate(iso: string, locale: Locale = 'en'): string {
   if (hours < 24) return rtf.format(-hours, 'hour')
   const days = Math.round(hours / 24)
   if (days < 30) return rtf.format(-days, 'day')
-  return dayFormat(locale).format(new Date(iso))
+  // Older than a month: the date itself, in the user's date format when one is set.
+  return pattern === AUTO_DATE_FORMAT
+    ? dayFormat(locale).format(new Date(iso))
+    : formatShortDate(toIsoDay(new Date(iso)), locale, pattern)
 }
 
 export function formatBytes(bytes: number): string {

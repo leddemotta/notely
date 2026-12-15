@@ -87,6 +87,24 @@ export class TaskAttachmentService {
     return result
   }
 
+  /** URL of the first image of each task (in the order shown in the task), for card thumbnails. */
+  coverUrls(taskIds: string[]): Map<string, string> {
+    const result = new Map<string, string>()
+    for (let start = 0; start < taskIds.length; start += 500) {
+      const chunk = taskIds.slice(start, start + 500)
+      const rows = this.db
+        .select()
+        .from(taskAttachments)
+        .where(inArray(taskAttachments.taskId, chunk))
+        .orderBy(asc(taskAttachments.sortOrder), asc(taskAttachments.createdAt))
+        .all()
+      for (const row of rows) {
+        if (!result.has(row.taskId)) result.set(row.taskId, toDto(row).url)
+      }
+    }
+    return result
+  }
+
   /** Stores pasted or dropped image bytes. */
   async add(input: AddTaskAttachmentInput): Promise<TaskAttachment> {
     const data = addTaskAttachmentInputSchema.parse(input)

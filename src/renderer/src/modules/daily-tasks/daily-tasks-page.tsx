@@ -744,7 +744,7 @@ export function DailyTasksPage(): React.JSX.Element {
   return (
     <PageShell
       title={dayLabel(day)}
-      titleAddon={`· ${formatLongDay(day, locale)}`}
+      titleAddon={`· ${formatLongDay(day, locale, datePattern)}`}
       description={t('tasks.daySummary', {
         done: completed,
         total: dayTotal,

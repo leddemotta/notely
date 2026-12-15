@@ -17,7 +17,7 @@ Notely can be read and changed by AI agents that speak the [Model Context Protoc
      ```
    - **Antigravity app (manual)**: or add the copied `mcpServers` block to `mcp_config.json` (MCP servers › Manage › View raw config, or `.agents\mcp_config.json` in a workspace) and refresh the MCP servers. The token is written as a literal value in `env` (Antigravity does not expand `${VAR}` references there).
 3. Node.js 18 or later must be installed (`node` on the PATH): the client starts the bridge script with it.
-4. Notely must be running for the agent to connect. If it is closed or the switch is off, the bridge exits with a clear message.
+4. Notely must be running for the tools to work. The bridge stays up when Notely is closed, restarted or not open yet: it lists no tools and answers tool calls with a clear "Notely is not running" error, looks for Notely again every 2 seconds, and once it is back replays the client's `initialize` and sends `notifications/tools/list_changed`, so the client reloads the tools without restarting the server. A refused token still ends the bridge.
 
 **Regenerate** creates a new token, disconnects every agent and makes the old token useless; copy the new setup into each client afterwards.
 
@@ -28,6 +28,7 @@ Notely can be read and changed by AI agents that speak the [Model Context Protoc
 | `list_projects`, `get_project`                               | Projects (id, name, status, number of notes)                                               |
 | `list_tasks`                                                 | A day's board (Doing/Done), a day's To do column, or every task of a project               |
 | `create_task`, `update_task`, `complete_task`, `delete_task` | Tasks; new ones go to the day's To do column (today by default), General without a project |
+| `list_tags`, `create_tag`                                    | The shared tags; `tags` (names) on `create_task`/`update_task` replaces a task's tags      |
 | `list_notes`, `read_note`                                    | Folders and notes of a project, Markdown content                                           |
 | `create_note`, `update_note`                                 | New Markdown note; replace or append content (a version is kept in the note history)       |
 | `list_quick_notes`, `create_quick_note`                      | The quick notes beside the board                                                           |

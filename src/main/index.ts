@@ -167,6 +167,7 @@ async function bootstrap(): Promise<void> {
     noteRepository,
     {
       attachmentCounts: (ids) => taskAttachments.counts(ids),
+      coverUrls: (ids) => taskAttachments.coverUrls(ids),
       tagIds: (ids) => tagService.tagIdsFor('task', ids),
       onDeleted: (ids) => {
         tagService.removeEntities('task', ids)
@@ -331,6 +332,7 @@ async function bootstrap(): Promise<void> {
     quickNotes,
     bookmarks,
     search: searchService,
+    tags: tagService,
     today: () => localToday(),
     onChange: ({ scope, projectId, noteId }) => {
       broadcast('data:changed', { scope, projectId: projectId ?? null })

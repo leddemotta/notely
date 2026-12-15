@@ -6,7 +6,13 @@ import {
   parseWithPattern,
   typingPattern
 } from '@shared/utils/date-format'
-import { formatDateTime, formatDay, formatShortDate } from '@/lib/format'
+import {
+  formatDateTime,
+  formatDay,
+  formatLongDay,
+  formatRelativeDate,
+  formatShortDate
+} from '@/lib/format'
 import { settingsSchema } from '@shared/schemas/settings'
 
 const date = new Date(2026, 11, 8) // Tuesday, 8 December 2026
@@ -87,5 +93,12 @@ describe('app date formatters', () => {
     expect(formatDateTime(new Date(2026, 11, 8, 14, 5), 'pt-BR', 'DD/MM/YYYY')).toBe(
       '08/12/2026 14:05'
     )
+  })
+
+  it('use the chosen pattern for long days and old relative dates', () => {
+    expect(formatLongDay('2026-12-08', 'en')).toBe('Tuesday, December 8, 2026')
+    expect(formatLongDay('2026-12-08', 'pt-BR', 'DD/MM/YYYY')).toMatch(/^Ter.*, 08\/12\/2026$/)
+    const old = new Date(2025, 0, 15, 12).toISOString()
+    expect(formatRelativeDate(old, 'pt-BR', 'DD/MM/YYYY')).toBe('15/01/2025')
   })
 })

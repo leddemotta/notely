@@ -102,6 +102,16 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 16 — Polish after Phase 15 ✅ (2026-12-15, v1.16.1 and v1.17.0)
+
+- [x] Refresh button on Daily Tasks; semibold task titles; visible task field border in the light theme.
+- [x] Add to Google Calendar with a day and time range (or all day) and the local time zone.
+- [x] Antigravity MCP setup (`agy mcp add` command and `mcp_config.json` block); Claude Code command fixed (name before `--env`).
+- [x] Floating layers never part of the window drag region (media viewer close button); the blue frame moves the window.
+- [x] MCP tags (`list_tags`, `create_tag`, `tags` on `create_task`/`update_task`); the bridge survives Notely restarts and reconnects.
+- [x] Task view chips at the top of the content; first image as a thumbnail on task cards.
+- [x] Unit tests (calendar time ranges, agy command, MCP tags, card covers) and e2e tests (refresh, Google Calendar range, viewer outside the drag region).
+
 ## Phase 15 — Tags, task images, media previews, MCP for AI agents ✅ (2026-12-15)
 
 - [x] Updates: the automatic check runs right after startup (3 s instead of 15 s) and an available or downloaded update stays as a toast until dismissed; an update found before the window subscribed is shown too. Downloading still needs a click.

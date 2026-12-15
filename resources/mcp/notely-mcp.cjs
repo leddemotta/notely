@@ -8,9 +8,17 @@
  * stdin/stdout. It connects to the running Notely app through a local Windows named pipe, proves
  * it knows the access token (without sending it) and then relays JSON-RPC messages both ways.
  *
+ * The bridge outlives Notely: when the app is closed, restarted or not open yet, it stays up for
+ * the client, answers what it can on its own (no tools while Notely is closed) and checks the pipe
+ * again every few seconds. Once Notely is back it replays the client's `initialize` on the new
+ * connection and sends `notifications/tools/list_changed`, so the client reloads the tools without
+ * having to restart the server. A refused token or a pipe that cannot prove it is Notely still
+ * ends the bridge.
+ *
  * Environment:
- *   NOTELY_MCP_TOKEN  access token copied from Notely › Settings › AI agents (required)
- *   NOTELY_MCP_PIPE   pipe path override (tests); defaults to \\.\pipe\notely-mcp-<user>
+ *   NOTELY_MCP_TOKEN     access token copied from Notely › Settings › AI agents (required)
+ *   NOTELY_MCP_PIPE      pipe path override (tests); defaults to \\.\pipe\notely-mcp-<user>
+ *   NOTELY_MCP_RETRY_MS  how often to look for Notely while it is closed (tests); default 2000
  *
  * Only Node built-ins are used, so the script runs as is from the Notely install folder.
  */
@@ -20,6 +28,14 @@ const os = require('node:os')
 const crypto = require('node:crypto')
 
 const MAX_LINE_BYTES = 8 * 1024 * 1024
+const OFFLINE_MESSAGE =
+  'Notely is not running, or "AI agents" is turned off in Notely > Settings. Open Notely and try again.'
+/** JSON-RPC "server error" code for calls made while Notely is closed. */
+const NOT_RUNNING = -32000
+/** Protocol versions the offline answer to `initialize` may echo (same list as the app). */
+const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
+/** Ids of the requests the bridge sends on its own (replayed `initialize`). */
+const INTERNAL_ID_PREFIX = 'notely-bridge:'
 
 function pipeName(username) {
   const safe =
@@ -34,8 +50,12 @@ function hmac(token, text) {
   return crypto.createHmac('sha256', token).update(text).digest('hex')
 }
 
-function fail(message) {
+function log(message) {
   process.stderr.write('[notely-mcp] ' + message + '\n')
+}
+
+function fail(message) {
+  log(message)
   process.exit(1)
 }
 
@@ -55,6 +75,32 @@ function lineReader(stream, onLine) {
   })
 }
 
+function parse(line) {
+  try {
+    return JSON.parse(line)
+  } catch {
+    return undefined
+  }
+}
+
+function isRequest(message) {
+  return (
+    message !== null &&
+    typeof message === 'object' &&
+    typeof message.method === 'string' &&
+    message.id !== undefined
+  )
+}
+
+function isNotification(message) {
+  return (
+    message !== null &&
+    typeof message === 'object' &&
+    typeof message.method === 'string' &&
+    message.id === undefined
+  )
+}
+
 function main() {
   const token = (process.env.NOTELY_MCP_TOKEN || '').trim()
   if (!token)
@@ -66,65 +112,257 @@ function main() {
     // Keeps the default.
   }
   const path = process.env.NOTELY_MCP_PIPE || pipeName(username)
+  const retryMs = Math.max(50, Number(process.env.NOTELY_MCP_RETRY_MS) || 2000)
 
-  const socket = net.connect(path)
-  const clientNonce = crypto.randomBytes(24).toString('base64url')
-  let serverNonce = null
-  let ready = false
-  /** stdin lines received before the handshake finished. */
-  const waiting = []
+  /** The authenticated connection to Notely, or null while it is closed. */
+  let socket = null
+  /** A connection attempt in progress (resolves to true once authenticated). */
+  let connecting = null
+  /** Client lines waiting for the connection attempt to finish. */
+  let waiting = []
+  /** Ids of client requests sent to Notely and not answered yet. */
+  const inFlight = new Set()
+  /** The client's `initialize` params, replayed on every new connection to Notely. */
+  let initParams = null
+  /** Id of the client's `initialize` while Notely answers it. */
+  let initId
+  /** The client got its `initialize` answer (from Notely or from the bridge). */
+  let initialized = false
+  /** The client sent `notifications/initialized`. */
+  let clientReady = false
+  let retryTimer = null
+  let internalId = 0
+  let offlineLogged = false
+  let stdinClosed = false
 
-  socket.on('error', (error) => {
-    if (error && (error.code === 'ENOENT' || error.code === 'ECONNREFUSED')) {
-      fail('Notely is not running, or "AI agents" is turned off in Notely > Settings.')
-    }
-    fail('Connection to Notely failed: ' + (error && error.message ? error.message : error))
-  })
-  socket.on('close', () => process.exit(ready ? 0 : 1))
+  const reply = (message) => process.stdout.write(JSON.stringify(message) + '\n')
+  const replyError = (id, message) =>
+    reply({ jsonrpc: '2.0', id, error: { code: NOT_RUNNING, message } })
 
-  lineReader(socket, (line) => {
-    if (ready) {
-      process.stdout.write(line + '\n')
+  /** What the bridge answers on its own while Notely is closed. */
+  function answerOffline(message) {
+    if (isNotification(message)) {
+      if (message.method === 'notifications/initialized') clientReady = true
       return
     }
-    let message
-    try {
-      message = JSON.parse(line)
-    } catch {
-      fail('Unexpected answer from Notely')
-    }
-    if (serverNonce === null) {
-      if (!message || message.notely !== 'mcp' || typeof message.nonce !== 'string') {
-        fail('Unexpected answer from Notely')
+    if (!isRequest(message)) return
+    switch (message.method) {
+      case 'initialize': {
+        const requested = message.params && message.params.protocolVersion
+        initParams = message.params || {}
+        initialized = true
+        reply({
+          jsonrpc: '2.0',
+          id: message.id,
+          result: {
+            protocolVersion: PROTOCOL_VERSIONS.includes(requested)
+              ? requested
+              : PROTOCOL_VERSIONS[0],
+            capabilities: { tools: { listChanged: true } },
+            serverInfo: { name: 'notely', title: 'Notely', version: 'offline' },
+            instructions:
+              'Notely is not open right now, so no tools are listed. They appear as soon as Notely is opened with "AI agents" turned on.'
+          }
+        })
+        return
       }
-      serverNonce = message.nonce
-      const proof = hmac(token, 'client:' + serverNonce + ':' + clientNonce)
-      socket.write(JSON.stringify({ nonce: clientNonce, proof: proof }) + '\n')
+      case 'ping':
+        reply({ jsonrpc: '2.0', id: message.id, result: {} })
+        return
+      case 'tools/list':
+        reply({ jsonrpc: '2.0', id: message.id, result: { tools: [] } })
+        return
+      default:
+        replyError(message.id, OFFLINE_MESSAGE)
+    }
+  }
+
+  /** Sends one client line to Notely, keeping track of what is asked. */
+  function forward(line, message) {
+    if (isRequest(message)) {
+      inFlight.add(message.id)
+      if (message.method === 'initialize') {
+        initParams = message.params || {}
+        initId = message.id
+      }
+    } else if (isNotification(message) && message.method === 'notifications/initialized') {
+      clientReady = true
+    }
+    socket.write(line + '\n')
+  }
+
+  /** A line from Notely: swallow answers to the bridge's own requests, pass the rest on. */
+  function fromNotely(line) {
+    const message = parse(line)
+    if (message && typeof message.id === 'string' && message.id.startsWith(INTERNAL_ID_PREFIX)) {
       return
     }
-    if (!message || message.ok !== true) {
-      fail(
-        'Notely refused the access token. Copy the current setup from Notely > Settings > AI agents.'
+    if (message && message.id !== undefined && message.method === undefined) {
+      inFlight.delete(message.id)
+      if (message.id === initId && message.result) {
+        initId = undefined
+        initialized = true
+        // The bridge tells the client when the tools change (Notely closed or reopened).
+        const capabilities = message.result.capabilities || {}
+        message.result.capabilities = { ...capabilities, tools: { listChanged: true } }
+        process.stdout.write(JSON.stringify(message) + '\n')
+        return
+      }
+    }
+    process.stdout.write(line + '\n')
+  }
+
+  /** Notely went away: answer what it will never answer and look for it again. */
+  function onDisconnect() {
+    socket = null
+    if (stdinClosed) process.exit(0)
+    for (const id of inFlight) replyError(id, 'Notely closed the connection. ' + OFFLINE_MESSAGE)
+    inFlight.clear()
+    if (initId !== undefined) initId = undefined
+    if (initialized) reply({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
+    scheduleRetry()
+  }
+
+  function scheduleRetry() {
+    if (retryTimer !== null || stdinClosed) return
+    retryTimer = setTimeout(() => {
+      retryTimer = null
+      if (socket === null && connecting === null) void connect()
+    }, retryMs)
+  }
+
+  /** Opens the pipe and does the token handshake; resolves to true once authenticated. */
+  function connect() {
+    connecting = new Promise((resolveConnect) => {
+      const candidate = net.connect(path)
+      const clientNonce = crypto.randomBytes(24).toString('base64url')
+      let serverNonce = null
+      let ready = false
+      let settled = false
+      const settle = (ok) => {
+        if (settled) return
+        settled = true
+        connecting = null
+        resolveConnect(ok)
+        if (ok) onConnected(candidate)
+        else onConnectFailed()
+      }
+
+      candidate.on('error', (error) => {
+        if (ready) return // `close` follows and handles it.
+        if (error && error.code !== 'ENOENT' && error.code !== 'ECONNREFUSED') {
+          log('Connection to Notely failed: ' + (error.message || error))
+        }
+        settle(false)
+      })
+      candidate.on('close', () => {
+        if (ready) {
+          if (socket === candidate) onDisconnect()
+        } else {
+          settle(false)
+        }
+      })
+
+      lineReader(candidate, (line) => {
+        if (ready) {
+          fromNotely(line)
+          return
+        }
+        const message = parse(line)
+        if (serverNonce === null) {
+          if (!message || message.notely !== 'mcp' || typeof message.nonce !== 'string') {
+            fail('Unexpected answer from Notely')
+          }
+          serverNonce = message.nonce
+          const proof = hmac(token, 'client:' + serverNonce + ':' + clientNonce)
+          candidate.write(JSON.stringify({ nonce: clientNonce, proof: proof }) + '\n')
+          return
+        }
+        if (!message || message.ok !== true) {
+          fail(
+            'Notely refused the access token. Copy the current setup from Notely > Settings > AI agents.'
+          )
+        }
+        const expected = hmac(token, 'server:' + serverNonce + ':' + clientNonce)
+        const received = typeof message.proof === 'string' ? message.proof : ''
+        if (
+          received.length !== expected.length ||
+          !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received))
+        ) {
+          // Something else is listening on the pipe name: never talk to it.
+          fail('The pipe did not prove it is Notely; refusing to continue.')
+        }
+        ready = true
+        settle(true)
+      })
+    })
+    return connecting
+  }
+
+  function onConnected(candidate) {
+    socket = candidate
+    if (offlineLogged) log('Connected to Notely again.')
+    offlineLogged = false
+    // A client that already got its `initialize` answer (from an earlier connection or from the
+    // bridge) does not send it again: replay it so Notely's new session is ready, then tell the
+    // client to reload the tools.
+    const reconnected = initialized
+    if (reconnected) {
+      internalId += 1
+      socket.write(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: INTERNAL_ID_PREFIX + 'initialize:' + internalId,
+          method: 'initialize',
+          params: initParams || {}
+        }) + '\n'
       )
+      if (clientReady) {
+        socket.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
+      }
     }
-    const expected = hmac(token, 'server:' + serverNonce + ':' + clientNonce)
-    const received = typeof message.proof === 'string' ? message.proof : ''
-    if (
-      received.length !== expected.length ||
-      !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received))
-    ) {
-      // Something else is listening on the pipe name: never talk to it.
-      fail('The pipe did not prove it is Notely; refusing to continue.')
+    for (const line of waiting.splice(0)) forward(line, parse(line))
+    if (reconnected) reply({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
+    if (stdinClosed) socket.end()
+  }
+
+  function onConnectFailed() {
+    if (!offlineLogged) log(OFFLINE_MESSAGE + ' Waiting for it…')
+    offlineLogged = true
+    for (const line of waiting.splice(0)) {
+      const message = parse(line)
+      if (message !== undefined) answerOffline(message)
     }
-    ready = true
-    for (const pending of waiting.splice(0)) socket.write(pending + '\n')
-  })
+    if (stdinClosed) process.exit(0)
+    scheduleRetry()
+  }
 
   lineReader(process.stdin, (line) => {
-    if (ready) socket.write(line + '\n')
-    else waiting.push(line)
+    if (socket !== null) {
+      forward(line, parse(line))
+      return
+    }
+    waiting.push(line)
+    if (connecting === null) {
+      if (retryTimer !== null) {
+        clearTimeout(retryTimer)
+        retryTimer = null
+      }
+      void connect()
+    }
   })
-  process.stdin.on('end', () => socket.end())
+  process.stdin.on('end', () => {
+    stdinClosed = true
+    if (retryTimer !== null) clearTimeout(retryTimer)
+    if (socket !== null) {
+      socket.on('close', () => process.exit(0))
+      socket.end()
+    } else if (connecting === null && waiting.length === 0) {
+      process.exit(0)
+    }
+  })
+
+  void connect()
 }
 
 main()

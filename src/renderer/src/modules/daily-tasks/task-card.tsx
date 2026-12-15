@@ -242,6 +242,7 @@ export function TaskCard({
             )}
           </div>
         </div>
+        {task.coverUrl && <TaskThumbnail url={task.coverUrl} />}
         <div className="-mt-0.5 -mr-1 flex shrink-0 items-center">
           {/* View and edit float left of ⋯ on hover, so the title keeps the card's width. */}
           <div className="bg-card absolute top-2 right-8 flex items-center gap-0.5 rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
@@ -314,6 +315,20 @@ export function TaskCard({
   )
 }
 
+/** Small preview of the task's first image; clicks and drags go to the card. */
+function TaskThumbnail({ url }: { url: string }): React.JSX.Element {
+  return (
+    <img
+      data-slot="task-thumbnail"
+      src={url}
+      alt=""
+      loading="lazy"
+      draggable={false}
+      className="bg-muted size-10 shrink-0 rounded-md border object-cover"
+    />
+  )
+}
+
 /** What follows the pointer while a card is dragged. */
 export function TaskCardPreview({
   t,
@@ -339,6 +354,7 @@ export function TaskCardPreview({
           )}
         </div>
       </div>
+      {task.coverUrl && <TaskThumbnail url={task.coverUrl} />}
     </div>
   )
 }

@@ -21,6 +21,8 @@ import { NoteRepository } from '@main/repositories/note-repository'
 /** Optional collaborators: attachments and tags live in their own services. */
 export interface TaskExtras {
   attachmentCounts?: (taskIds: string[]) => Map<string, number>
+  /** URL of each task's first image (card thumbnail). */
+  coverUrls?: (taskIds: string[]) => Map<string, string>
   tagIds?: (taskIds: string[]) => Map<string, string[]>
   /** Tasks were deleted: drop their files and tag links. */
   onDeleted?: (taskIds: string[]) => void
@@ -115,9 +117,15 @@ export class TaskService {
     if (rows.length === 0) return []
     const ids = rows.map((row) => row.id)
     const counts = this.extras.attachmentCounts?.(ids)
+    const withImages = counts ? ids.filter((id) => (counts.get(id) ?? 0) > 0) : []
+    const covers = withImages.length > 0 ? this.extras.coverUrls?.(withImages) : undefined
     const tagIds = this.extras.tagIds?.(ids)
     return rows.map((row) =>
-      toDto(row, { attachmentCount: counts?.get(row.id) ?? 0, tagIds: tagIds?.get(row.id) ?? [] })
+      toDto(row, {
+        attachmentCount: counts?.get(row.id) ?? 0,
+        coverUrl: covers?.get(row.id) ?? null,
+        tagIds: tagIds?.get(row.id) ?? []
+      })
     )
   }
 
@@ -426,7 +434,11 @@ export function timerOnStatusChange(
 
 export function toDto(
   row: TaskRow,
-  extras: { attachmentCount: number; tagIds: string[] } = { attachmentCount: 0, tagIds: [] }
+  extras: { attachmentCount: number; coverUrl: string | null; tagIds: string[] } = {
+    attachmentCount: 0,
+    coverUrl: null,
+    tagIds: []
+  }
 ): Task {
   return {
     id: row.id,
@@ -443,6 +455,7 @@ export function toDto(
     timerRemainingMs: row.timerRemainingMs,
     sortOrder: row.sortOrder,
     attachmentCount: extras.attachmentCount,
+    coverUrl: extras.coverUrl,
     tagIds: extras.tagIds,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime()

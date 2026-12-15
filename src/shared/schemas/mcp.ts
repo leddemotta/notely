@@ -30,7 +30,14 @@ export const mcpCopyKindSchema = z.enum([
 export type McpCopyKind = z.infer<typeof mcpCopyKindSchema>
 
 /** Data an MCP client changed: the windows reload the matching lists. */
-export const DATA_SCOPES = ['tasks', 'projects', 'notes', 'bookmarks', 'quick-notes'] as const
+export const DATA_SCOPES = [
+  'tasks',
+  'projects',
+  'notes',
+  'bookmarks',
+  'quick-notes',
+  'tags'
+] as const
 export const dataChangedEventSchema = z.object({
   scope: z.enum(DATA_SCOPES),
   projectId: idSchema.nullable().default(null)

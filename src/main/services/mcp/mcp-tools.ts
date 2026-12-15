@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { idSchema } from '@shared/schemas/projects'
 import { isoDaySchema, taskPrioritySchema, taskStatusSchema } from '@shared/schemas/tasks'
+import { MAX_TAGS_PER_ITEM, tagColorSchema } from '@shared/schemas/tags'
+import type { Tag } from '@shared/schemas/tags'
 import type { DataScope } from '@shared/schemas/mcp'
 import type { Project } from '@shared/schemas/projects'
 import type { Task } from '@shared/schemas/tasks'
@@ -10,6 +12,7 @@ import type { NoteService } from '@main/services/notes/note-service'
 import type { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import type { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import type { SearchService } from '@main/services/search/search-service'
+import type { TagService } from '@main/services/tags/tag-service'
 
 /**
  * The tools Notely offers to AI agents over MCP. Every tool goes through the same services as the
@@ -24,6 +27,7 @@ export interface McpToolDeps {
   quickNotes: QuickNoteService
   bookmarks: BookmarkService
   search: SearchService
+  tags: Pick<TagService, 'list' | 'create' | 'setTags'>
   /** Tells the open windows to reload what changed. */
   onChange: (change: { scope: DataScope; projectId?: string | null; noteId?: string }) => void
   /** Local calendar day, `YYYY-MM-DD`. */
@@ -78,7 +82,7 @@ function projectView(project: Project) {
   }
 }
 
-function taskView(task: Task) {
+function taskView(task: Task, tagNames: Map<string, string>) {
   return {
     id: task.id,
     title: task.title,
@@ -88,8 +92,44 @@ function taskView(task: Task) {
     projectId: task.projectId,
     scheduledDate: task.scheduledDate,
     completedAt: task.completedAt ? new Date(task.completedAt).toISOString() : null,
-    quickMinutes: task.quickMinutes
+    quickMinutes: task.quickMinutes,
+    tags: task.tagIds.flatMap((id) => tagNames.get(id) ?? [])
   }
+}
+
+function tagView(tag: Tag) {
+  return { id: tag.id, name: tag.name, color: tag.color, usage: tag.usage }
+}
+
+function tagNameMap(deps: McpToolDeps): Map<string, string> {
+  return new Map(deps.tags.list().map((tag) => [tag.id, tag.name]))
+}
+
+/** The task as agents see it, with tag names instead of ids. */
+function viewOf(task: Task, deps: McpToolDeps) {
+  return taskView(task, tagNameMap(deps))
+}
+
+const tagNamesSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .refine((value) => !/[\n\r\t]/.test(value), 'No line breaks')
+  )
+  .max(MAX_TAGS_PER_ITEM)
+  .describe(
+    "Tag names. Tags that do not exist yet are created (names match case-insensitively). Replaces the task's tags; [] removes them all."
+  )
+
+/** Puts tags on a task by name, creating the missing ones; returns the task as it is now. */
+function applyTaskTags(deps: McpToolDeps, taskId: string, names: string[]): Task {
+  const ids = names.map((name) => deps.tags.create({ name }).id)
+  deps.tags.setTags('task', taskId, ids)
+  deps.onChange({ scope: 'tags' })
+  return deps.tasks.get(taskId)
 }
 
 function requireProject(deps: McpToolDeps, id: string): Project {
@@ -134,7 +174,10 @@ export const MCP_TOOLS: McpTool[] = [
     run: ({ date, projectId, status, limit }, deps) => {
       if (projectId) requireProject(deps, projectId)
       const day = date ?? (projectId ? undefined : deps.today())
-      return deps.tasks.list({ date: day, projectId, status, limit }).map(taskView)
+      const names = tagNameMap(deps)
+      return deps.tasks
+        .list({ date: day, projectId, status, limit })
+        .map((task) => taskView(task, names))
     }
   }),
   tool({
@@ -147,11 +190,12 @@ export const MCP_TOOLS: McpTool[] = [
       projectId: idSchema.optional(),
       priority: taskPrioritySchema.optional(),
       scheduledDate: isoDaySchema.optional().describe('Day, YYYY-MM-DD (default today)'),
-      status: z.enum(['todo', 'pending']).default('todo')
+      status: z.enum(['todo', 'pending']).default('todo'),
+      tags: tagNamesSchema.optional()
     }),
     run: (input, deps) => {
       if (input.projectId) requireProject(deps, input.projectId)
-      const task = deps.tasks.create({
+      const created = deps.tasks.create({
         title: input.title,
         description: input.description ?? null,
         projectId: input.projectId ?? null,
@@ -159,14 +203,15 @@ export const MCP_TOOLS: McpTool[] = [
         scheduledDate: input.scheduledDate ?? deps.today(),
         status: input.status
       })
+      const task = input.tags?.length ? applyTaskTags(deps, created.id, input.tags) : created
       deps.onChange({ scope: 'tasks', projectId: task.projectId })
-      return taskView(task)
+      return viewOf(task, deps)
     }
   }),
   tool({
     name: 'update_task',
     title: 'Update a task',
-    description: `Changes a task's title, description, priority, status, day or project. Only the fields given change; priority null removes it. ${STATUS_HELP}`,
+    description: `Changes a task's title, description, priority, status, day, project or tags. Only the fields given change; priority null removes it. ${STATUS_HELP}`,
     input: z.object({
       id: idSchema,
       title: z.string().trim().min(1).max(500).optional(),
@@ -174,17 +219,19 @@ export const MCP_TOOLS: McpTool[] = [
       priority: taskPrioritySchema.nullable().optional(),
       status: taskStatusSchema.optional(),
       scheduledDate: isoDaySchema.optional(),
-      projectId: idSchema.optional()
+      projectId: idSchema.optional(),
+      tags: tagNamesSchema.optional()
     }),
-    run: ({ id, ...patch }, deps) => {
+    run: ({ id, tags, ...patch }, deps) => {
       if (patch.projectId) requireProject(deps, patch.projectId)
       const before = deps.tasks.get(id)
-      const task = deps.tasks.update({ id, patch })
+      const updated = Object.keys(patch).length > 0 ? deps.tasks.update({ id, patch }) : before
+      const task = tags ? applyTaskTags(deps, id, tags) : updated
       deps.onChange({ scope: 'tasks', projectId: task.projectId })
       if (before.projectId !== task.projectId) {
         deps.onChange({ scope: 'tasks', projectId: before.projectId })
       }
-      return taskView(task)
+      return viewOf(task, deps)
     }
   }),
   tool({
@@ -195,7 +242,7 @@ export const MCP_TOOLS: McpTool[] = [
     run: ({ id }, deps) => {
       const task = deps.tasks.update({ id, patch: { status: 'completed' } })
       deps.onChange({ scope: 'tasks', projectId: task.projectId })
-      return taskView(task)
+      return viewOf(task, deps)
     }
   }),
   tool({
@@ -208,6 +255,30 @@ export const MCP_TOOLS: McpTool[] = [
       deps.tasks.delete(id)
       deps.onChange({ scope: 'tasks', projectId: task.projectId })
       return { deleted: id }
+    }
+  }),
+  tool({
+    name: 'list_tags',
+    title: 'List tags',
+    description:
+      'Lists the shared tags (id, name, colour, how many tasks, projects and bookmarks use each).',
+    input: z.object({}),
+    readOnly: true,
+    run: (_input, deps) => deps.tags.list().map(tagView)
+  }),
+  tool({
+    name: 'create_tag',
+    title: 'Create a tag',
+    description:
+      'Creates a shared tag, or returns the existing one with the same name (case ignored). Put tags on tasks with the "tags" field of create_task and update_task.',
+    input: z.object({
+      name: z.string().trim().min(1).max(40),
+      color: tagColorSchema.optional().describe('Colour; leave out for a neutral tag')
+    }),
+    run: ({ name, color }, deps) => {
+      const tag = deps.tags.create({ name, color: color ?? null })
+      deps.onChange({ scope: 'tags' })
+      return tagView(tag)
     }
   }),
   tool({

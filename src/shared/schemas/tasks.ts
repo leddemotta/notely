@@ -41,6 +41,8 @@ export const taskSchema = z.object({
   sortOrder: z.number().int(),
   /** Images attached to the task (listed with `tasks:attachments`). */
   attachmentCount: z.number().int().nonnegative(),
+  /** `notely-asset://` URL of the first attached image (the card's thumbnail), or null. */
+  coverUrl: z.string().nullable(),
   /** Tags of the shared tag list (`tags:list`). */
   tagIds: z.array(idSchema),
   createdAt: z.number().int(),

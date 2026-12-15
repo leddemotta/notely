@@ -2,10 +2,27 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.17.0] — 2026-12-15 — Tags for AI agents, card thumbnails, task view
+
+### Added
+
+- **AI agents (MCP)**: tags. `list_tags` and `create_tag` tools, and a `tags` field (tag names) on `create_task` and `update_task` that replaces the task's tags, creating the missing ones. Tasks returned to agents list their tag names. The open window reloads the tag list when an agent changes it.
+- **Task card thumbnail**: a task with images shows its first image as a small thumbnail on the card (and on the card being dragged).
+
+### Changed
+
+- The date format chosen in Settings › General now also applies to the long day in the Daily Tasks header (with the weekday) and to dates in the task view older than a month.
+- **Task view**: status, priority, project, day and tags moved from the header to the top of the content, so the header only holds the title. The project chip shows the project's logo (or its colour and initial), and the priority chip is filled with its colour (high red, medium amber, low blue).
+
+### Fixed
+
+- **AI agents (MCP)**: closing or restarting Notely ended the bridge, so Claude Code and other clients lost the Notely tools until the MCP server was restarted by hand (Claude Code showed it as failed even after `/mcp`). The bridge now stays up, reconnects when Notely is back, and tells the client to reload the tools; while Notely is closed it lists no tools and tool calls return a clear error.
+
 ## [1.16.1] — 2026-12-15 — Refresh button, Google Calendar times, Antigravity setup
 
 ### Added
 
+- **Image thumbnail on task cards**: a task with images shows a small square preview of its first image on the right of its card (and while dragging it).
 - **Refresh button** on Daily Tasks (next to the calendar): reloads the board, the day summary, quick notes, projects and tags, for changes made outside the window, such as by an AI agent.
 - **AI agents (MCP)**: Settings › AI agents has copy-ready setups for **Antigravity**: the `agy mcp add …` command for the CLI (it also registers Notely for the Antigravity app) and the `mcpServers` block for editing `mcp_config.json` by hand.
 

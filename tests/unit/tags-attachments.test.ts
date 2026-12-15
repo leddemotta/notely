@@ -55,6 +55,7 @@ beforeEach(async () => {
   )
   tasks = new TaskService(new TaskRepository(db.db), projectRepo, noteRepo, {
     attachmentCounts: (ids) => attachments.counts(ids),
+    coverUrls: (ids) => attachments.coverUrls(ids),
     tagIds: (ids) => tags.tagIdsFor('task', ids),
     onDeleted: (ids) => tags.removeEntities('task', ids),
     onDuplicated: (sourceId, copyId) =>
@@ -137,6 +138,8 @@ describe('task attachments', () => {
     expect(added).toMatchObject({ taskId: task.id, name: 'screenshot.png', mimeType: 'image/png' })
     expect(added.url).toMatch(/^notely-asset:\/\/attachments\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.png$/)
     expect(tasks.get(task.id).attachmentCount).toBe(1)
+    expect(tasks.get(task.id).coverUrl).toBe(added.url)
+    expect(tasks.create({ title: 'No image', scheduledDate: TODAY }).coverUrl).toBeNull()
 
     const fileName = added.url.split('/').pop()!
     const stored = attachments.resolveAssetPath(task.id, fileName)

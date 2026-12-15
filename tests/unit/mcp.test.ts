@@ -11,6 +11,7 @@ import { FolderRepository } from '@main/repositories/folder-repository'
 import { NoteRepository } from '@main/repositories/note-repository'
 import { ProjectRepository } from '@main/repositories/project-repository'
 import { QuickNoteRepository } from '@main/repositories/quick-note-repository'
+import { TagRepository } from '@main/repositories/tag-repository'
 import { TaskRepository } from '@main/repositories/task-repository'
 import { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import {
@@ -31,6 +32,7 @@ import { ProjectService } from '@main/services/projects/project-service'
 import { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import { SearchService } from '@main/services/search/search-service'
 import { buildDataPaths, ensureDataDirectories } from '@main/services/storage/data-paths'
+import { TagService } from '@main/services/tags/tag-service'
 import { TaskService } from '@main/services/tasks/task-service'
 import {
   agyCommand,
@@ -151,13 +153,17 @@ describe('MCP tools and pipe', () => {
     const notes = new NoteService(noteRepo, folderRepo, folders, history, notePaths)
     projects = new ProjectService(projectRepo, noteRepo, notePaths)
     changes = []
+    const tags = new TagService(new TagRepository(db.db))
     deps = {
       projects,
-      tasks: new TaskService(new TaskRepository(db.db), projectRepo, noteRepo),
+      tasks: new TaskService(new TaskRepository(db.db), projectRepo, noteRepo, {
+        tagIds: (ids) => tags.tagIdsFor('task', ids)
+      }),
       notes,
       quickNotes: new QuickNoteService(new QuickNoteRepository(db.db), projectRepo, notes),
       bookmarks: new BookmarkService(new BookmarkRepository(db.db), projectRepo, paths),
       search: new SearchService(db.db),
+      tags,
       onChange: (change) => changes.push(change),
       today: () => '2026-12-15'
     }
@@ -226,6 +232,38 @@ describe('MCP tools and pipe', () => {
     })
     const missing = await call('get_project', { id: '11111111-1111-4111-8111-111111111111' })
     expect(missing.isError).toBe(true)
+  })
+
+  it('puts tags on tasks by name, creating the missing ones', async () => {
+    const existing = await call('create_tag', { name: 'WordPress', color: 'blue' })
+    expect(existing.data).toMatchObject({ name: 'WordPress', color: 'blue', usage: 0 })
+    expect(changes).toContainEqual({ scope: 'tags' })
+
+    const created = await call('create_task', {
+      title: 'Update plugins',
+      tags: ['wordpress', 'SEO', 'SEO']
+    })
+    expect(created.isError).toBe(false)
+    expect([...created.data.tags].sort()).toEqual(['SEO', 'WordPress'])
+
+    const tags = await call('list_tags')
+    expect(tags.data.map((tag: { name: string }) => tag.name).sort()).toEqual(['SEO', 'WordPress'])
+    expect(tags.data.find((tag: { name: string }) => tag.name === 'WordPress').usage).toBe(1)
+
+    const retagged = await call('update_task', { id: created.data.id, tags: ['AWS'] })
+    expect(retagged.data.tags).toEqual(['AWS'])
+    expect(retagged.data.title).toBe('Update plugins')
+
+    const renamed = await call('update_task', { id: created.data.id, title: 'Update WP plugins' })
+    expect(renamed.data.tags).toEqual(['AWS'])
+    const listed = await call('list_tasks', { date: '2026-12-15', status: 'todo' })
+    expect(listed.data[0].tags).toEqual(['AWS'])
+
+    const cleared = await call('update_task', { id: created.data.id, tags: [] })
+    expect(cleared.data.tags).toEqual([])
+
+    const bad = await call('update_task', { id: created.data.id, tags: ['a\nb'] })
+    expect(bad.isError).toBe(true)
   })
 
   it('reports invalid arguments as tool errors', async () => {
@@ -359,6 +397,114 @@ describe('MCP tools and pipe', () => {
       expect(created.isError).toBeUndefined()
       expect(JSON.parse(created.content[0].text).title).toBe('From the pipe')
       expect(deps.tasks.list({ date: '2026-12-15', status: 'todo', limit: 10 })).toHaveLength(1)
+    })
+
+    /** Starts the bridge and returns helpers to talk to it while it runs. */
+    const startBridge = () => {
+      const child = spawn(process.execPath, [BRIDGE], {
+        env: {
+          ...process.env,
+          NOTELY_MCP_PIPE: pipePath,
+          NOTELY_MCP_TOKEN: token,
+          NOTELY_MCP_RETRY_MS: '100'
+        },
+        stdio: ['pipe', 'pipe', 'pipe']
+      })
+      const messages: Array<Record<string, unknown>> = []
+      const waiters: Array<() => void> = []
+      let stdout = ''
+      child.stdout.setEncoding('utf8')
+      child.stdout.on('data', (chunk: string) => {
+        stdout += chunk
+        let index = stdout.indexOf('\n')
+        while (index !== -1) {
+          messages.push(JSON.parse(stdout.slice(0, index)))
+          stdout = stdout.slice(index + 1)
+          index = stdout.indexOf('\n')
+        }
+        for (const wake of waiters.splice(0)) wake()
+      })
+      const send = (message: unknown) => child.stdin.write(`${JSON.stringify(message)}\n`)
+      /** Resolves with the first message (old or new) matching the predicate. */
+      const next = (match: (message: Record<string, unknown>) => boolean) =>
+        new Promise<Record<string, unknown>>((resolveNext, reject) => {
+          const timer = setTimeout(() => reject(new Error('No matching message')), 8_000)
+          const check = () => {
+            const index = messages.findIndex(match)
+            if (index !== -1) {
+              clearTimeout(timer)
+              resolveNext(messages.splice(index, 1)[0])
+            } else {
+              waiters.push(check)
+            }
+          }
+          check()
+        })
+      const request = (id: number, method: string, params?: unknown) => {
+        send({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) })
+        return next((message) => message.id === id)
+      }
+      const stop = () =>
+        new Promise<number | null>((resolveStop) => {
+          child.on('exit', (code) => resolveStop(code))
+          child.stdin.end()
+        })
+      return { send, next, request, stop }
+    }
+
+    const initialize = {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 't' }
+    }
+    const toolNames = (reply: Record<string, unknown>) =>
+      (reply.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
+
+    it('keeps serving when Notely is restarted', async () => {
+      const bridge = startBridge()
+      const init = await bridge.request(1, 'initialize', initialize)
+      expect(init.result).toMatchObject({ capabilities: { tools: { listChanged: true } } })
+      bridge.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      expect(toolNames(await bridge.request(2, 'tools/list'))).toContain('list_tags')
+
+      await server.stop()
+      await bridge.next((message) => message.method === 'notifications/tools/list_changed')
+      const offline = await bridge.request(3, 'tools/call', { name: 'list_tags', arguments: {} })
+      expect(offline.error).toMatchObject({ code: -32000 })
+      expect(toolNames(await bridge.request(4, 'tools/list'))).toEqual([])
+
+      await server.start()
+      await bridge.next((message) => message.method === 'notifications/tools/list_changed')
+      // Notely's new session got the replayed `initialize`, so tool calls work right away.
+      const created = await bridge.request(5, 'tools/call', {
+        name: 'create_task',
+        arguments: { title: 'After the restart', tags: ['WordPress'] }
+      })
+      const result = created.result as { content: Array<{ text: string }>; isError?: boolean }
+      expect(result.isError).toBeUndefined()
+      expect(JSON.parse(result.content[0].text)).toMatchObject({
+        title: 'After the restart',
+        tags: ['WordPress']
+      })
+      expect(await bridge.stop()).toBe(0)
+    })
+
+    it('starts before Notely and picks it up once it opens', async () => {
+      await server.stop()
+      const bridge = startBridge()
+      const init = await bridge.request(1, 'initialize', initialize)
+      expect(init.result).toMatchObject({
+        protocolVersion: '2025-06-18',
+        capabilities: { tools: { listChanged: true } },
+        serverInfo: { name: 'notely', version: 'offline' }
+      })
+      bridge.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      expect(toolNames(await bridge.request(2, 'tools/list'))).toEqual([])
+
+      await server.start()
+      await bridge.next((message) => message.method === 'notifications/tools/list_changed')
+      expect(toolNames(await bridge.request(3, 'tools/list'))).toContain('create_task')
+      expect(await bridge.stop()).toBe(0)
     })
 
     it('refuses a wrong token and never forwards messages', async () => {

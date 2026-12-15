@@ -1,4 +1,4 @@
-import { CalendarDaysIcon, FlagIcon, FolderIcon, ListTodoIcon, PencilIcon } from 'lucide-react'
+import { CalendarDaysIcon, FlagIcon, ListTodoIcon, PencilIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import type { Project } from '@shared/schemas/projects'
 import type { Task } from '@shared/schemas/tasks'
@@ -16,9 +16,11 @@ import {
 import { TagList } from '@/components/shared/tags'
 import { useLocale, useT } from '@/i18n'
 import { formatLongDay, formatRelativeDate } from '@/lib/format'
-import { PRIORITY_KEYS, PRIORITY_STYLES } from '@/lib/task-priority'
+import { PRIORITY_CHIP_STYLES, PRIORITY_KEYS } from '@/lib/task-priority'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
+import { useDatePattern } from '@/hooks/use-date-format'
 import { TaskAttachments } from './task-attachments'
+import { ProjectMark } from './task-card'
 import { cn } from '@/lib/utils'
 
 interface TaskViewDialogProps {
@@ -38,6 +40,7 @@ export function TaskViewDialog({
 }: TaskViewDialogProps): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
+  const datePattern = useDatePattern()
   const project = task ? projects.find((item) => item.id === task.projectId) : undefined
   return (
     <Dialog open={task !== null} onOpenChange={(open) => !open && onClose()}>
@@ -51,43 +54,52 @@ export function TaskViewDialog({
               <DialogDescription className="sr-only">
                 {t('tasks.viewDescription')}
               </DialogDescription>
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <Badge variant="secondary" className="gap-1">
-                  <ListTodoIcon className="size-3" />
-                  {t(TASK_STATUS_KEYS[task.status])}
-                </Badge>
-                {task.priority && (
-                  <Badge variant="outline" className={cn('gap-1', PRIORITY_STYLES[task.priority])}>
-                    <FlagIcon className="size-3" />
-                    {t(PRIORITY_KEYS[task.priority])}
-                  </Badge>
-                )}
-                {project && (
-                  <Badge
-                    variant="outline"
-                    className="hover:bg-muted max-w-48 gap-1"
-                    render={
-                      <Link
-                        to={`/projects/${project.id}`}
-                        onClick={onClose}
-                        title={t('tasks.openProject', { name: project.name })}
-                      />
-                    }
-                  >
-                    <FolderIcon className="size-3 shrink-0" />
-                    <span className="truncate">{project.name}</span>
-                  </Badge>
-                )}
-                {task.status !== 'todo' && (
-                  <Badge variant="outline" className="gap-1">
-                    <CalendarDaysIcon className="size-3" />
-                    {formatLongDay(task.scheduledDate, locale)}
-                  </Badge>
-                )}
-                <TagList tagIds={task.tagIds} />
-              </div>
             </DialogHeader>
-            <DialogBody>
+            <div
+              data-slot="task-view-meta"
+              className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-6 py-3"
+            >
+              {project && (
+                <Badge
+                  variant="outline"
+                  className="hover:bg-muted max-w-48 gap-1.5 ps-0.5"
+                  render={
+                    <Link
+                      to={`/projects/${project.id}`}
+                      onClick={onClose}
+                      title={t('tasks.openProject', { name: project.name })}
+                    />
+                  }
+                >
+                  <ProjectMark
+                    project={project}
+                    className="size-4 rounded-full border-0 text-[0.5625rem]"
+                  />
+                  <span className="truncate">{project.name}</span>
+                </Badge>
+              )}
+              {task.priority && (
+                <Badge
+                  variant="outline"
+                  className={cn('gap-1', PRIORITY_CHIP_STYLES[task.priority])}
+                >
+                  <FlagIcon className="size-3 fill-current" />
+                  {t(PRIORITY_KEYS[task.priority])}
+                </Badge>
+              )}
+              <Badge variant="secondary" className="gap-1">
+                <ListTodoIcon className="size-3" />
+                {t(TASK_STATUS_KEYS[task.status])}
+              </Badge>
+              {task.status !== 'todo' && (
+                <Badge variant="outline" className="gap-1">
+                  <CalendarDaysIcon className="size-3" />
+                  {formatLongDay(task.scheduledDate, locale, datePattern)}
+                </Badge>
+              )}
+              <TagList tagIds={task.tagIds} />
+            </div>
+            <DialogBody className="min-h-[200px]">
               <div>
                 {task.description ? (
                   <p className="text-sm leading-relaxed wrap-break-word whitespace-pre-wrap select-text">
@@ -105,10 +117,18 @@ export function TaskViewDialog({
               <span className="text-muted-foreground text-xs">
                 {task.completedAt
                   ? t('tasks.completedOn', {
-                      date: formatRelativeDate(new Date(task.completedAt).toISOString(), locale)
+                      date: formatRelativeDate(
+                        new Date(task.completedAt).toISOString(),
+                        locale,
+                        datePattern
+                      )
                     })
                   : t('tasks.createdOn', {
-                      date: formatRelativeDate(new Date(task.createdAt).toISOString(), locale)
+                      date: formatRelativeDate(
+                        new Date(task.createdAt).toISOString(),
+                        locale,
+                        datePattern
+                      )
                     })}
               </span>
               <div className="flex gap-2">

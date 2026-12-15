@@ -4,6 +4,7 @@ import { notely } from '@/lib/notely-api'
 import { useBookmarksStore } from '@/stores/bookmarks-store'
 import { useNotesStore } from '@/stores/notes-store'
 import { useProjectsStore } from '@/stores/projects-store'
+import { useTagsStore } from '@/stores/tags-store'
 import { useTasksStore } from '@/stores/tasks-store'
 
 /** Agents often change several things in a row: reload each list once per burst. */
@@ -29,7 +30,8 @@ const reloaders: Record<DataScope, (projectIds: Set<string>) => void> = {
     if (bookmarks.status !== 'idle') void bookmarks.load()
   },
   // The quick notes list listens to `quick-notes:changed`, which the main process also sends.
-  'quick-notes': () => undefined
+  'quick-notes': () => undefined,
+  tags: () => void useTagsStore.getState().load()
 }
 
 /** Reloads what an AI agent (MCP) changed while the app is open. */
