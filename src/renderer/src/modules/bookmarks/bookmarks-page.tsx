@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { matchesTags } from '@/lib/tag-filter'
+import { TagPicker } from '@/components/shared/tags'
 import { useSearchParams } from 'react-router'
 import {
   LinkIcon,
@@ -77,6 +79,7 @@ export function BookmarksPage(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [projectFilter, setProjectFilter] = useState('all')
+  const [tagFilter, setTagFilter] = useState<string[]>([])
   const [dialog, setDialog] = useState<{ open: boolean; bookmark: Bookmark | null }>({
     open: false,
     bookmark: null
@@ -106,6 +109,7 @@ export function BookmarksPage(): React.JSX.Element {
             : bookmark.categoryId === category
       )
       .filter((bookmark) => projectFilter === 'all' || bookmark.projectId === projectFilter)
+      .filter((bookmark) => matchesTags(bookmark.tagIds, tagFilter))
       .filter(
         (bookmark) =>
           needle.length === 0 ||
@@ -113,7 +117,7 @@ export function BookmarksPage(): React.JSX.Element {
             .toLowerCase()
             .includes(needle)
       )
-  }, [bookmarks, category, projectFilter, query])
+  }, [bookmarks, category, projectFilter, query, tagFilter])
 
   const categoryItems = [
     { value: 'all', label: t('bookmarks.allCategories') },
@@ -219,6 +223,7 @@ export function BookmarksPage(): React.JSX.Element {
               ))}
             </SelectContent>
           </Select>
+          <TagPicker variant="filter" value={tagFilter} onChange={setTagFilter} />
           <div className="flex-1" />
           <span className="text-muted-foreground text-xs">
             {t('bookmarks.count', { count: visible.length })}

@@ -1,0 +1,384 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { promises as fs } from 'node:fs'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { openDatabase, type DatabaseHandle } from '@main/database/client'
+import { BookmarkRepository } from '@main/repositories/bookmark-repository'
+import { FolderRepository } from '@main/repositories/folder-repository'
+import { NoteRepository } from '@main/repositories/note-repository'
+import { ProjectRepository } from '@main/repositories/project-repository'
+import { QuickNoteRepository } from '@main/repositories/quick-note-repository'
+import { TaskRepository } from '@main/repositories/task-repository'
+import { BookmarkService } from '@main/services/bookmarks/bookmark-service'
+import {
+  clientProof,
+  McpTokenStore,
+  sameDigest,
+  serverProof,
+  type TokenProtector
+} from '@main/services/mcp/mcp-auth'
+import { McpPipeServer } from '@main/services/mcp/mcp-pipe-server'
+import { McpSession, type JsonRpcResponse } from '@main/services/mcp/mcp-protocol'
+import { MCP_TOOLS, type McpToolDeps } from '@main/services/mcp/mcp-tools'
+import { FolderService } from '@main/services/notes/folder-service'
+import { NoteHistoryService } from '@main/services/notes/note-history-service'
+import { NotePaths } from '@main/services/notes/note-paths'
+import { NoteService } from '@main/services/notes/note-service'
+import { ProjectService } from '@main/services/projects/project-service'
+import { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
+import { SearchService } from '@main/services/search/search-service'
+import { buildDataPaths, ensureDataDirectories } from '@main/services/storage/data-paths'
+import { TaskService } from '@main/services/tasks/task-service'
+import { claudeCodeCommand, claudeDesktopConfig, mcpPipeName } from '@shared/utils/mcp-config'
+
+const BRIDGE = resolve(__dirname, '../../resources/mcp/notely-mcp.cjs')
+
+/** Reversible stand-in for DPAPI. */
+const fakeProtector = (available = true): TokenProtector => ({
+  isAvailable: () => available,
+  encrypt: async (plain) => Buffer.from(`enc:${Buffer.from(plain).toString('base64')}`),
+  decrypt: async (data) => {
+    const text = data.toString()
+    if (!text.startsWith('enc:')) throw new Error('bad data')
+    return Buffer.from(text.slice(4), 'base64').toString()
+  }
+})
+
+describe('MCP auth', () => {
+  let dir: string
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(join(tmpdir(), 'notely-mcp-auth-'))
+  })
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true })
+  })
+
+  it('creates, persists and regenerates the token, encrypted at rest', async () => {
+    const file = join(dir, 'settings', 'mcp-token.enc')
+    const store = new McpTokenStore(file, fakeProtector())
+    expect(await store.read()).toBeNull()
+    const token = await store.ensure()
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect((await fs.readFile(file)).toString()).not.toContain(token)
+    expect(await new McpTokenStore(file, fakeProtector()).read()).toBe(token)
+    const next = await store.regenerate()
+    expect(next).not.toBe(token)
+    expect(await new McpTokenStore(file, fakeProtector()).read()).toBe(next)
+  })
+
+  it('refuses to create a token without data protection', async () => {
+    const store = new McpTokenStore(join(dir, 'token.enc'), fakeProtector(false))
+    await expect(store.ensure()).rejects.toThrow(/data protection/)
+  })
+
+  it('checks proofs in constant time and rejects malformed ones', () => {
+    const proof = clientProof('secret-token', 'server-nonce', 'client-nonce')
+    expect(sameDigest(proof, proof)).toBe(true)
+    expect(sameDigest(proof, clientProof('other-token', 'server-nonce', 'client-nonce'))).toBe(
+      false
+    )
+    expect(sameDigest(proof, serverProof('secret-token', 'server-nonce', 'client-nonce'))).toBe(
+      false
+    )
+    expect(sameDigest(proof, 'not-hex')).toBe(false)
+    expect(sameDigest(proof, 42)).toBe(false)
+  })
+
+  it('builds per-user pipe names and client setups', () => {
+    expect(mcpPipeName('Ledde Motta')).toBe('\\\\.\\pipe\\notely-mcp-ledde_motta')
+    expect(mcpPipeName('')).toBe('\\\\.\\pipe\\notely-mcp-user')
+    const command = claudeCodeCommand('TOKEN', 'C:\\Notely\\resources\\mcp\\notely-mcp.cjs')
+    expect(command).toContain('--env NOTELY_MCP_TOKEN=TOKEN notely -- node "C:\\Notely')
+    const desktop = JSON.parse(claudeDesktopConfig('TOKEN', 'C:\\x.cjs'))
+    expect(desktop.mcpServers.notely).toEqual({
+      command: 'node',
+      args: ['C:\\x.cjs'],
+      env: { NOTELY_MCP_TOKEN: 'TOKEN' }
+    })
+  })
+})
+
+describe('MCP tools and pipe', () => {
+  let root: string
+  let db: DatabaseHandle
+  let deps: McpToolDeps
+  let projects: ProjectService
+  let changes: Array<{ scope: string; projectId?: string | null; noteId?: string }>
+  let session: McpSession
+  let nextId = 1
+
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const reply = (await session.handle({
+      jsonrpc: '2.0',
+      id: nextId++,
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })) as JsonRpcResponse
+    if (!('result' in reply)) throw new Error(`RPC error: ${JSON.stringify(reply)}`)
+    const result = reply.result as { content: Array<{ text: string }>; isError?: boolean }
+    const isError = result.isError === true
+    const text = result.content[0].text
+    return { isError, data: isError ? text : JSON.parse(text) }
+  }
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(join(tmpdir(), 'notely-mcp-'))
+    const paths = buildDataPaths(root)
+    await ensureDataDirectories(paths)
+    db = openDatabase({ path: ':memory:' })
+    const notePaths = new NotePaths(paths)
+    const projectRepo = new ProjectRepository(db.db)
+    const folderRepo = new FolderRepository(db.db)
+    const noteRepo = new NoteRepository(db.db)
+    const history = new NoteHistoryService(noteRepo, notePaths)
+    const folders = new FolderService(folderRepo, notePaths)
+    const notes = new NoteService(noteRepo, folderRepo, folders, history, notePaths)
+    projects = new ProjectService(projectRepo, noteRepo, notePaths)
+    changes = []
+    deps = {
+      projects,
+      tasks: new TaskService(new TaskRepository(db.db), projectRepo, noteRepo),
+      notes,
+      quickNotes: new QuickNoteService(new QuickNoteRepository(db.db), projectRepo, notes),
+      bookmarks: new BookmarkService(new BookmarkRepository(db.db), projectRepo, paths),
+      search: new SearchService(db.db),
+      onChange: (change) => changes.push(change),
+      today: () => '2026-12-15'
+    }
+    await projects.ensureGeneral('General')
+    session = new McpSession({ tools: MCP_TOOLS, deps, version: '9.9.9' })
+  })
+
+  afterEach(async () => {
+    db.close()
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  it('negotiates the protocol and lists the tools, none for the vault', async () => {
+    const init = (await session.handle({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't' } }
+    })) as { result: { protocolVersion: string; serverInfo: { version: string } } }
+    expect(init.result.protocolVersion).toBe('2025-06-18')
+    expect(init.result.serverInfo.version).toBe('9.9.9')
+    expect(await session.handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull()
+    const list = (await session.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' })) as {
+      result: { tools: Array<{ name: string; inputSchema: { type: string } }> }
+    }
+    const names = list.result.tools.map((tool) => tool.name)
+    expect(names).toContain('create_task')
+    expect(names).toContain('update_note')
+    expect(names.some((name) => /vault|password|secret|setting|backup/i.test(name))).toBe(false)
+    expect(list.result.tools.every((tool) => tool.inputSchema.type === 'object')).toBe(true)
+    const unknown = (await session.handle({ jsonrpc: '2.0', id: 3, method: 'nope' })) as {
+      error: { code: number }
+    }
+    expect(unknown.error.code).toBe(-32601)
+  })
+
+  it('creates, updates, completes and deletes tasks through the services', async () => {
+    const project = await projects.create({ name: 'Website' })
+    const created = await call('create_task', {
+      title: 'Write the brief',
+      projectId: project.id,
+      priority: 'high'
+    })
+    expect(created.isError).toBe(false)
+    expect(created.data).toMatchObject({
+      status: 'todo',
+      scheduledDate: '2026-12-15',
+      projectId: project.id
+    })
+    expect(changes).toContainEqual({ scope: 'tasks', projectId: project.id })
+
+    const todo = await call('list_tasks', { date: '2026-12-15', status: 'todo' })
+    expect(todo.data.map((task: { id: string }) => task.id)).toEqual([created.data.id])
+
+    const moved = await call('update_task', { id: created.data.id, status: 'pending' })
+    expect(moved.data.status).toBe('pending')
+    const today = await call('list_tasks')
+    expect(today.data).toHaveLength(1)
+
+    const done = await call('complete_task', { id: created.data.id })
+    expect(done.data.status).toBe('completed')
+    expect(done.data.completedAt).not.toBeNull()
+
+    expect((await call('delete_task', { id: created.data.id })).data).toEqual({
+      deleted: created.data.id
+    })
+    const missing = await call('get_project', { id: '11111111-1111-4111-8111-111111111111' })
+    expect(missing.isError).toBe(true)
+  })
+
+  it('reports invalid arguments as tool errors', async () => {
+    const result = await call('create_task', { title: '' })
+    expect(result.isError).toBe(true)
+    expect(result.data).toMatch(/^Invalid arguments: title/)
+  })
+
+  it('writes notes as Markdown files and appends without losing content', async () => {
+    const project = await projects.create({ name: 'Docs' })
+    const created = await call('create_note', {
+      projectId: project.id,
+      title: 'Plan',
+      content: '# Plan\n\nFirst line'
+    })
+    expect(created.isError).toBe(false)
+    const appended = await call('update_note', {
+      id: created.data.id,
+      content: '- second item',
+      mode: 'append'
+    })
+    expect(appended.isError).toBe(false)
+    const read = await call('read_note', { id: created.data.id })
+    expect(read.data.content).toBe('# Plan\n\nFirst line\n\n- second item')
+    const file = join(root, 'projects', project.id, 'notes', 'Plan.md')
+    expect(await fs.readFile(file, 'utf8')).toBe(read.data.content)
+    expect(changes).toContainEqual({
+      scope: 'notes',
+      projectId: project.id,
+      noteId: created.data.id
+    })
+    const listed = await call('list_notes', { projectId: project.id })
+    expect(listed.data.notes.map((note: { title: string }) => note.title)).toEqual(['Plan'])
+    const found = await call('search', { query: 'second' })
+    expect(found.data.notes.map((note: { id: string }) => note.id)).toContain(created.data.id)
+  })
+
+  it('creates quick notes and bookmarks without fetching the web', async () => {
+    const quick = await call('create_quick_note', { content: 'Call the printer' })
+    expect(quick.data.content).toBe('Call the printer')
+    expect((await call('list_quick_notes')).data).toHaveLength(1)
+    expect(changes).toContainEqual({ scope: 'quick-notes' })
+
+    const link = await call('create_bookmark', { url: 'https://example.com/docs' })
+    expect(link.isError).toBe(false)
+    expect(link.data.title).toBe('example.com')
+    const duplicate = await call('create_bookmark', { url: 'https://example.com/docs' })
+    expect(duplicate.isError).toBe(true)
+    expect((await call('list_bookmarks')).data).toHaveLength(1)
+  })
+
+  describe('named pipe', () => {
+    let server: McpPipeServer
+    let pipePath: string
+    const token = randomBytes(32).toString('base64url')
+
+    beforeEach(async () => {
+      pipePath = `\\\\.\\pipe\\notely-mcp-test-${randomBytes(6).toString('hex')}`
+      server = new McpPipeServer({
+        pipePath,
+        token: () => token,
+        createSession: () => new McpSession({ tools: MCP_TOOLS, deps, version: '9.9.9' })
+      })
+      await server.start()
+    })
+
+    afterEach(async () => {
+      await server.stop()
+    })
+
+    /** Runs the real bridge script with Node, sends the messages, returns the replies. */
+    const runBridge = (env: Record<string, string>, messages: unknown[], expected: number) =>
+      new Promise<{ replies: Array<Record<string, unknown>>; code: number | null; stderr: string }>(
+        (resolveRun, reject) => {
+          const child = spawn(process.execPath, [BRIDGE], {
+            env: { ...process.env, NOTELY_MCP_PIPE: pipePath, ...env },
+            stdio: ['pipe', 'pipe', 'pipe']
+          })
+          const replies: Array<Record<string, unknown>> = []
+          let stdout = ''
+          let stderr = ''
+          const timer = setTimeout(() => {
+            child.kill()
+            reject(new Error(`Bridge timed out: ${stderr}`))
+          }, 10_000)
+          child.stdout.setEncoding('utf8')
+          child.stdout.on('data', (chunk: string) => {
+            stdout += chunk
+            let index = stdout.indexOf('\n')
+            while (index !== -1) {
+              replies.push(JSON.parse(stdout.slice(0, index)))
+              stdout = stdout.slice(index + 1)
+              index = stdout.indexOf('\n')
+            }
+            if (replies.length >= expected) child.stdin.end()
+          })
+          child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()))
+          child.on('exit', (code) => {
+            clearTimeout(timer)
+            resolveRun({ replies, code, stderr })
+          })
+          for (const message of messages) child.stdin.write(`${JSON.stringify(message)}\n`)
+          if (expected === 0) setTimeout(() => child.stdin.end(), 2_000)
+        }
+      )
+
+    it('serves MCP through the bridge after the token handshake', async () => {
+      const { replies, stderr } = await runBridge(
+        { NOTELY_MCP_TOKEN: token },
+        [
+          {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'initialize',
+            params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't' } }
+          },
+          { jsonrpc: '2.0', method: 'notifications/initialized' },
+          { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+          {
+            jsonrpc: '2.0',
+            id: 3,
+            method: 'tools/call',
+            params: { name: 'create_task', arguments: { title: 'From the pipe' } }
+          }
+        ],
+        3
+      )
+      expect(stderr).toBe('')
+      expect(replies.map((reply) => reply.id)).toEqual([1, 2, 3])
+      const created = replies[2].result as { content: Array<{ text: string }>; isError?: boolean }
+      expect(created.isError).toBeUndefined()
+      expect(JSON.parse(created.content[0].text).title).toBe('From the pipe')
+      expect(deps.tasks.list({ date: '2026-12-15', status: 'todo', limit: 10 })).toHaveLength(1)
+    })
+
+    it('refuses a wrong token and never forwards messages', async () => {
+      const { replies, code, stderr } = await runBridge(
+        { NOTELY_MCP_TOKEN: 'wrong-token-wrong-token-wrong-token-xx' },
+        [{ jsonrpc: '2.0', id: 1, method: 'tools/list' }],
+        0
+      )
+      expect(replies).toEqual([])
+      expect(code).toBe(1)
+      expect(stderr).toMatch(/refused the access token/)
+      expect(server.clientCount).toBe(0)
+    })
+
+    it('closes a raw connection that sends JSON-RPC before authenticating', async () => {
+      const lines: string[] = []
+      await new Promise<void>((resolveClose) => {
+        const socket = connect(pipePath)
+        socket.setEncoding('utf8')
+        let buffer = ''
+        socket.on('data', (chunk: string) => {
+          buffer += chunk
+          const parts = buffer.split('\n')
+          buffer = parts.pop() ?? ''
+          lines.push(...parts)
+          if (lines.length === 1) {
+            socket.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })}\n`)
+          }
+        })
+        socket.on('close', () => resolveClose())
+      })
+      expect(JSON.parse(lines[0])).toMatchObject({ notely: 'mcp' })
+      expect(lines.slice(1).map((line) => JSON.parse(line))).toEqual([{ ok: false }])
+    })
+  })
+})

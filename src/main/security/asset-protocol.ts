@@ -1,7 +1,12 @@
 import { net, protocol } from 'electron'
+import { createReadStream, promises as fs } from 'node:fs'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import { ASSET_PROTOCOL } from '@shared/constants/storage'
+import { previewContentType } from '@shared/utils/media'
+import { assetCorsHeaders, assetPreflightHeaders } from '@main/security/asset-cors'
+import { parseByteRange } from '@main/security/byte-range'
 import { isInsideDirectory } from '@main/services/storage/data-paths'
 import { logger } from '@main/utils/logger'
 
@@ -21,6 +26,53 @@ async function serveFile(file: string): Promise<Response> {
   return new Response(response.body, { status: response.status, headers })
 }
 
+const SAFE_HEADERS = {
+  'Cache-Control': 'no-cache',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; sandbox"
+}
+
+/**
+ * Serves a linked video or PDF with byte ranges, so the player can seek and pdf.js can read the
+ * parts it needs. Images keep going through `serveFile`.
+ */
+async function serveMediaFile(
+  file: string,
+  request: Request,
+  cors: Record<string, string>
+): Promise<Response> {
+  const contentType = previewContentType(file)
+  if (!contentType) return serveFile(file)
+  const stat = await fs.stat(file)
+  if (!stat.isFile()) return new Response('Not found', { status: 404 })
+  const size = stat.size
+  const rangeHeader = request.headers.get('range')
+  const range = parseByteRange(rangeHeader, size)
+  if (rangeHeader && !range) {
+    return new Response(null, {
+      status: 416,
+      headers: { ...SAFE_HEADERS, ...cors, 'Content-Range': `bytes */${size}` }
+    })
+  }
+  const { start, end } = range ?? { start: 0, end: Math.max(0, size - 1) }
+  const length = size === 0 ? 0 : end - start + 1
+  const body =
+    length === 0
+      ? null
+      : (Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream<Uint8Array>)
+  return new Response(body, {
+    status: range ? 206 : 200,
+    headers: {
+      ...SAFE_HEADERS,
+      ...cors,
+      'Content-Type': contentType,
+      'Content-Length': String(length),
+      'Accept-Ranges': 'bytes',
+      ...(range ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {})
+    }
+  })
+}
+
 /** Must run before `app.whenReady()`. */
 export function registerAssetScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -30,6 +82,8 @@ export function registerAssetScheme(): void {
         standard: true,
         secure: true,
         supportFetchAPI: true,
+        // pdf.js fetches linked PDFs; `asset-cors.ts` answers only the app's own origin.
+        corsEnabled: true,
         stream: true,
         bypassCSP: false
       }
@@ -39,17 +93,21 @@ export function registerAssetScheme(): void {
 
 export interface AssetProtocolResolvers {
   /**
-   * Absolute path of an image inside a linked media source, or null when the source is unknown,
-   * the path escapes it or the file is not an image. Used by `notely-asset://media/<sourceId>/...`.
+   * Absolute path of a previewable file (image, playable video, PDF) inside a linked media
+   * source, or null when the source is unknown, the path escapes it or the file cannot be
+   * previewed. Used by `notely-asset://media/<sourceId>/...`.
    */
-  resolveMediaThumbnail?: (sourceId: string, relativePath: string) => string | null
+  resolveMediaFile?: (sourceId: string, relativePath: string) => string | null
+  /** A stored task image (`notely-asset://attachments/<taskId>/<file>`), or null. */
+  resolveAttachment?: (taskId: string, fileName: string) => string | null
 }
 
 /**
  * Serves `notely-asset://<projectId>/<relative path>` from the project directory.
  * Only files inside the project's own sub-directories can be read; traversal is rejected.
- * `notely-asset://media/<sourceId>/<relative path>` serves image thumbnails from linked media
- * folders through the resolver, which re-validates the path against the source.
+ * `notely-asset://media/<sourceId>/<relative path>` serves images, videos and PDFs from linked
+ * media folders (for thumbnails and the in-app viewer) through the resolver, which re-validates
+ * the path against the source.
  */
 export function registerAssetProtocolHandler(
   projectsDir: string,
@@ -65,13 +123,34 @@ export function registerAssetProtocolHandler(
           .split('/')
           .filter((segment) => segment.length > 0)
           .map((segment) => decodeURIComponent(segment))
-        if (!sourceId || !/^[0-9a-f-]{36}$/i.test(sourceId) || !resolvers.resolveMediaThumbnail) {
+        if (!sourceId || !/^[0-9a-f-]{36}$/i.test(sourceId) || !resolvers.resolveMediaFile) {
           return new Response('Forbidden', { status: 403 })
         }
         if (rest.some((segment) => segment === '..' || segment.includes('\\'))) {
           return new Response('Forbidden', { status: 403 })
         }
-        const file = resolvers.resolveMediaThumbnail(sourceId, rest.join('/'))
+        const origin = request.headers.get('origin')
+        if (request.method === 'OPTIONS') {
+          const preflight = assetPreflightHeaders(origin)
+          return preflight
+            ? new Response(null, { status: 204, headers: preflight })
+            : new Response('Forbidden', { status: 403 })
+        }
+        const file = resolvers.resolveMediaFile(sourceId, rest.join('/'))
+        if (!file) return new Response('Forbidden', { status: 403 })
+        return serveMediaFile(file, request, assetCorsHeaders(origin)).catch(
+          () => new Response('Not found', { status: 404 })
+        )
+      }
+      if (projectId === 'attachments') {
+        const [taskId, fileName, ...extra] = url.pathname
+          .split('/')
+          .filter((segment) => segment.length > 0)
+          .map((segment) => decodeURIComponent(segment))
+        if (!taskId || !fileName || extra.length > 0 || !resolvers.resolveAttachment) {
+          return new Response('Forbidden', { status: 403 })
+        }
+        const file = resolvers.resolveAttachment(taskId, fileName)
         if (!file) return new Response('Forbidden', { status: 403 })
         return serveFile(file)
       }

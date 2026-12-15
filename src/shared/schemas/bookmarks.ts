@@ -20,6 +20,8 @@ export const bookmarkSchema = z.object({
   categoryId: idSchema.nullable(),
   projectId: idSchema.nullable(),
   isFavorite: z.boolean(),
+  /** Tags of the shared tag list (`tags:list`). */
+  tagIds: z.array(idSchema),
   sortOrder: z.number().int(),
   createdAt: z.number().int(),
   updatedAt: z.number().int()

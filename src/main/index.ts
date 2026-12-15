@@ -8,6 +8,7 @@ import {
   session
 } from 'electron'
 import { join } from 'node:path'
+import { userInfo } from 'node:os'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { APP_ID } from '@shared/constants/app'
 import { openDatabase, type DatabaseHandle } from '@main/database/client'
@@ -31,7 +32,7 @@ import { AssetService } from '@main/services/assets/asset-service'
 import { Pandoc } from '@main/services/conversion/pandoc'
 import { ConversionService } from '@main/services/conversion/conversion-service'
 import { TaskRepository } from '@main/repositories/task-repository'
-import { TaskService } from '@main/services/tasks/task-service'
+import { localToday, TaskService } from '@main/services/tasks/task-service'
 import { QuickNoteRepository } from '@main/repositories/quick-note-repository'
 import { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import { BookmarkRepository } from '@main/repositories/bookmark-repository'
@@ -47,6 +48,9 @@ import { TemplateService } from '@main/services/templates/template-service'
 import { AppTray } from '@main/window/tray'
 import { TimerNotifier } from '@main/window/timer-notifier'
 import { UpdateService, type Updater } from '@main/services/updates/update-service'
+import { TagService } from '@main/services/tags/tag-service'
+import { TagRepository } from '@main/repositories/tag-repository'
+import { TaskAttachmentService } from '@main/services/tasks/task-attachment-service'
 import { autoUpdater } from 'electron-updater'
 import packageJson from '../../package.json'
 import { registerIpcHandlers } from '@main/ipc/register'
@@ -56,6 +60,11 @@ import { createMainWindow, resolveRendererFile, sendToRenderer } from '@main/win
 import { QuickNoteWindow } from '@main/window/quick-note-window'
 import type { IpcEventChannel, IpcEventPayload } from '@shared/ipc/contracts'
 import { logger } from '@main/utils/logger'
+import { McpTokenStore } from '@main/services/mcp/mcp-auth'
+import { McpSession } from '@main/services/mcp/mcp-protocol'
+import { MCP_TOOLS, type McpToolDeps } from '@main/services/mcp/mcp-tools'
+import { McpService } from '@main/services/mcp/mcp-service'
+import { MCP_PIPE_ENV, mcpPipeName } from '@shared/utils/mcp-config'
 
 // Allows tests (and power users) to run against an isolated data directory.
 if (process.env.NOTELY_USER_DATA) app.setPath('userData', process.env.NOTELY_USER_DATA)
@@ -68,6 +77,7 @@ let vault: VaultService | null = null
 let tray: AppTray | null = null
 let quickNoteWindow: QuickNoteWindow | null = null
 let backupTimer: NodeJS.Timeout | null = null
+let mcp: McpService | null = null
 let isQuitting = false
 const trustedWebContentsIds = new Set<number>()
 
@@ -142,13 +152,35 @@ async function bootstrap(): Promise<void> {
   const history = new NoteHistoryService(noteRepository, notePaths)
   const folders = new FolderService(folderRepository, notePaths)
   const notes = new NoteService(noteRepository, folderRepository, folders, history, notePaths)
-  const projects = new ProjectService(projectRepository, noteRepository, notePaths)
+  const tagService = new TagService(new TagRepository(database.db))
+  const taskAttachments = new TaskAttachmentService(database.db, paths.directories.attachments)
+  const projects = new ProjectService(projectRepository, noteRepository, notePaths, (ids) =>
+    tagService.tagIdsFor('project', ids)
+  )
   await projects.ensureGeneral(GENERAL_PROJECT_NAMES[settings.current.general.language])
   const assets = new AssetService(notePaths, notes)
   const pandoc = new Pandoc()
   const conversion = new ConversionService(pandoc, notes, notePaths, paths)
-  const tasks = new TaskService(new TaskRepository(database.db), projectRepository, noteRepository)
+  const tasks = new TaskService(
+    new TaskRepository(database.db),
+    projectRepository,
+    noteRepository,
+    {
+      attachmentCounts: (ids) => taskAttachments.counts(ids),
+      tagIds: (ids) => tagService.tagIdsFor('task', ids),
+      onDeleted: (ids) => {
+        tagService.removeEntities('task', ids)
+        void taskAttachments.removeTaskFolders(ids)
+      },
+      onDuplicated: (sourceId, copyId) =>
+        tagService.setTags('task', copyId, tagService.tagIdsOf('task', sourceId))
+    }
+  )
   tasks.adoptOrphans()
+  tagService.sweepOrphans()
+  void taskAttachments
+    .sweep()
+    .catch((error: unknown) => logger.warn('Attachment sweep failed', { error: String(error) }))
   const quickNotes = new QuickNoteService(
     new QuickNoteRepository(database.db),
     projectRepository,
@@ -159,7 +191,9 @@ async function bootstrap(): Promise<void> {
   const bookmarks = new BookmarkService(
     new BookmarkRepository(database.db),
     projectRepository,
-    paths
+    paths,
+    (ids) => tagService.tagIdsFor('bookmark', ids),
+    (id) => tagService.removeEntities('bookmark', [id])
   )
   const media = new MediaService(new MediaRepository(database.db), projectRepository)
   // The speech model lives under userData (not the data root): it is a download, not user data.
@@ -284,8 +318,54 @@ async function bootstrap(): Promise<void> {
   }
 
   registerAssetProtocolHandler(paths.directories.projects, paths.directories.favicons, {
-    resolveMediaThumbnail: (sourceId, relativePath) =>
-      media.resolveThumbnailPath(sourceId, relativePath)
+    resolveMediaFile: (sourceId, relativePath) => media.resolvePreviewPath(sourceId, relativePath),
+    resolveAttachment: (taskId, fileName) => taskAttachments.resolveAssetPath(taskId, fileName)
+  })
+
+  // AI agents (MCP): a local named pipe, only while enabled in Settings. The vault is not exposed.
+  const searchService = new SearchService(database.db)
+  const mcpDeps: McpToolDeps = {
+    projects,
+    tasks,
+    notes,
+    quickNotes,
+    bookmarks,
+    search: searchService,
+    today: () => localToday(),
+    onChange: ({ scope, projectId, noteId }) => {
+      broadcast('data:changed', { scope, projectId: projectId ?? null })
+      if (scope === 'quick-notes') broadcast('quick-notes:changed', {})
+      // An open note changed by an agent shows the editor's "changed outside" prompt.
+      if (scope === 'notes' && noteId && projectId) {
+        broadcast('notes:external-change', { projectId, noteId, kind: 'modified' })
+      }
+    }
+  }
+  const protectionAvailable = await safeStorage.isAsyncEncryptionAvailable()
+  const appVersion = app.isPackaged ? app.getVersion() : packageJson.version
+  const mcpService = new McpService({
+    tokens: new McpTokenStore(join(paths.directories.settings, 'mcp-token.enc'), {
+      isAvailable: () => protectionAvailable,
+      encrypt: (plain) => safeStorage.encryptStringAsync(plain),
+      decrypt: async (data) => (await safeStorage.decryptStringAsync(data)).result
+    }),
+    pipePath: process.env[MCP_PIPE_ENV] || mcpPipeName(safeUsername()),
+    bridgePath: mcpBridgePath(),
+    protectionAvailable: () => protectionAvailable,
+    createSession: () =>
+      new McpSession({
+        tools: MCP_TOOLS,
+        deps: mcpDeps,
+        version: appVersion,
+        onToolCall: (name, ok) => logger.debug('MCP tool call', { tool: name, ok })
+      }),
+    log: (message, details) => logger.info(message, details)
+  })
+  mcp = mcpService
+  mcpService.subscribe((state) => broadcast('mcp:state-changed', state))
+  void mcpService.apply(settingsService.current.mcp.enabled)
+  settingsService.subscribe((next, previous) => {
+    if (next.mcp.enabled !== previous.mcp.enabled) void mcpService.apply(next.mcp.enabled)
   })
 
   const timerNotifier = new TimerNotifier(() => showMainWindow())
@@ -303,6 +383,8 @@ async function bootstrap(): Promise<void> {
     assets,
     conversion,
     tasks,
+    taskAttachments,
+    tags: tagService,
     onTimersExpired: (expired) => {
       const current = settings?.current.general
       if (current?.timerNotifications) timerNotifier.notify(expired, current.language)
@@ -317,8 +399,12 @@ async function bootstrap(): Promise<void> {
     media,
     speech,
     vault,
-    search: new SearchService(database.db),
+    search: searchService,
     updates,
+    mcp: {
+      mcp: mcpService,
+      writeClipboard: (text) => clipboard.writeText(text)
+    },
     productivity: {
       backup,
       templates,
@@ -369,6 +455,25 @@ async function bootstrap(): Promise<void> {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+}
+
+/** The Windows account name, for the per-user pipe name. */
+function safeUsername(): string {
+  try {
+    return userInfo().username
+  } catch {
+    return 'user'
+  }
+}
+
+/**
+ * The bridge MCP clients launch with Node: shipped next to the app (`resources/mcp`, outside the
+ * asar archive) in the installed app, and in the repository during development.
+ */
+function mcpBridgePath(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'mcp', 'notely-mcp.cjs')
+    : join(app.getAppPath(), 'resources', 'mcp', 'notely-mcp.cjs')
 }
 
 function showMainWindow(): void {
@@ -426,6 +531,8 @@ app.on('before-quit', () => {
   watcher = null
   vault?.dispose()
   vault = null
+  void mcp?.dispose()
+  mcp = null
 })
 
 app.on('will-quit', () => {

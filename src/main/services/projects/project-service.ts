@@ -33,7 +33,9 @@ export class ProjectService {
   constructor(
     private readonly projects: ProjectRepository,
     private readonly notes: NoteRepository,
-    private readonly paths: NotePaths
+    private readonly paths: NotePaths,
+    /** Tag ids per project (the tag service); without it projects have no tags. */
+    private readonly tagIds?: (ids: string[]) => Map<string, string[]>
   ) {}
 
   list(includeArchived = true): Project[] {
@@ -183,6 +185,7 @@ export class ProjectService {
       status: row.status,
       isFavorite: row.isFavorite,
       isSystem: isGeneralProject(row.id),
+      tagIds: this.tagIds?.([row.id]).get(row.id) ?? [],
       sortOrder: row.sortOrder,
       createdAt: row.createdAt.getTime(),
       updatedAt: row.updatedAt.getTime(),

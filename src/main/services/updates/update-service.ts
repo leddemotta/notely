@@ -188,8 +188,8 @@ export class UpdateService {
     updater.quitAndInstall(false, true)
   }
 
-  /** Automatic checks: once shortly after startup, then every `intervalMs`. */
-  startAutoCheck(startupDelayMs = 15_000, intervalMs = 6 * 60 * 60 * 1000): void {
+  /** Automatic checks: once right after startup (a few seconds, so the window is up), then every `intervalMs`. */
+  startAutoCheck(startupDelayMs = 3_000, intervalMs = 6 * 60 * 60 * 1000): void {
     if (!this.options.updater) return
     this.stopAutoCheck()
     const run = () => {

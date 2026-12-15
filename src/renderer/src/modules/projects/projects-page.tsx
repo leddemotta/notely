@@ -59,6 +59,8 @@ import { notely } from '@/lib/notely-api'
 import { STATUS_BADGE, STATUS_KEYS } from '@/lib/project-status'
 import { readableTextColor } from '@/lib/color'
 import { cn } from '@/lib/utils'
+import { matchesTags } from '@/lib/tag-filter'
+import { TagList, TagPicker } from '@/components/shared/tags'
 import { useProjectsStore } from '@/stores/projects-store'
 import { GRID_VIEW_ENABLED } from '@/lib/view-mode'
 import { useUiStore } from '@/stores/ui-store'
@@ -87,6 +89,7 @@ export function ProjectsPage(): React.JSX.Element {
 
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
+  const [tagFilter, setTagFilter] = useState<string[]>([])
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null)
   const [editing, setEditing] = useState<Project | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -104,8 +107,9 @@ export function ProjectsPage(): React.JSX.Element {
         .filter((project) =>
           status === 'all' ? project.status !== 'archived' : project.status === status
         )
-        .filter((project) => project.name.toLowerCase().includes(query.toLowerCase())),
-    [projects, status, query]
+        .filter((project) => project.name.toLowerCase().includes(query.toLowerCase()))
+        .filter((project) => matchesTags(project.tagIds, tagFilter)),
+    [projects, status, query, tagFilter]
   )
 
   const statusItems = [
@@ -172,6 +176,7 @@ export function ProjectsPage(): React.JSX.Element {
               ))}
             </SelectContent>
           </Select>
+          <TagPicker variant="filter" value={tagFilter} onChange={setTagFilter} />
           <div className="flex-1" />
           {GRID_VIEW_ENABLED && (
             <ToggleGroup
@@ -310,6 +315,7 @@ export function ProjectsPage(): React.JSX.Element {
                     <span className="truncate">
                       {formatRelativeDate(new Date(project.updatedAt).toISOString(), locale)}
                     </span>
+                    <TagList tagIds={project.tagIds} max={2} className="ml-0.5 flex-nowrap" />
                   </div>
                 </div>
                 <ProjectMenu {...menuProps(project)} />

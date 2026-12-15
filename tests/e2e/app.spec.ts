@@ -5,6 +5,8 @@ import {
   type ElectronApplication,
   type Page
 } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -28,11 +30,13 @@ async function userProjectIds(): Promise<string[]> {
 let recoveryKey = ''
 let app: ElectronApplication
 let page: Page
+/** A private pipe, so the run never meets a real Notely serving AI agents. */
+const mcpPipe = String.raw`\\.\pipe\notely-mcp-e2e-` + randomBytes(6).toString('hex')
 
 async function launch(): Promise<void> {
   app = await electron.launch({
     args: [resolve('out/main/index.js')],
-    env: { ...process.env, NOTELY_USER_DATA: userData, NODE_ENV: 'test' }
+    env: { ...process.env, NOTELY_USER_DATA: userData, NODE_ENV: 'test', NOTELY_MCP_PIPE: mcpPipe }
   })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
@@ -287,6 +291,124 @@ test('opens, edits and deletes a daily task from its card', async () => {
   await expect(item).toHaveCount(0)
   // Earlier tests may still show their own "Task deleted" toasts.
   await expect(page.getByText('Task deleted').last()).toBeVisible()
+})
+
+test('tags a task, attaches a pasted image and filters the board by tag', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Task with tag and image')
+  await input.press('Enter')
+  const item = card('Task with tag and image')
+  await expect(item).toBeVisible()
+  await item.hover()
+  await item.getByRole('button', { name: 'Edit task' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit task' })
+  await expect(dialog).toBeVisible()
+
+  // A new tag is created from the picker.
+  await dialog.getByRole('button', { name: 'Add tag' }).click()
+  await page.getByPlaceholder('Search or create a tag…').fill('E2E Urgent')
+  await page.getByRole('option', { name: /Create “E2E Urgent”/ }).click()
+  await page.keyboard.press('Escape')
+  await expect(dialog.locator('[data-slot="tag-chip"]', { hasText: 'E2E Urgent' })).toBeVisible()
+
+  // An image pasted anywhere in the dialog is attached right away.
+  await dialog.getByLabel('Title').click()
+  await page.evaluate(() => {
+    const png = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+      ),
+      (char) => char.charCodeAt(0)
+    )
+    const data = new DataTransfer()
+    data.items.add(new File([png], 'pasted.png', { type: 'image/png' }))
+    document.activeElement?.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+    )
+  })
+  await expect(dialog.getByRole('button', { name: 'View pasted.png' })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+
+  // The card shows the tag and the image count; the file is in the data folder.
+  await expect(item.locator('[data-slot="tag-chip"]', { hasText: 'E2E Urgent' })).toBeVisible()
+  await expect(item.getByTitle('1 image(s)')).toBeVisible()
+  const folders = await fs.readdir(join(userData, 'attachments', 'tasks'))
+  expect(folders).toHaveLength(1)
+  expect(await fs.readdir(join(userData, 'attachments', 'tasks', folders[0]))).toHaveLength(1)
+
+  // Filtering by the tag keeps only the tagged card.
+  await page.getByRole('button', { name: 'Tags', exact: true }).click()
+  await page.getByRole('option', { name: 'E2E Urgent' }).click()
+  await page.keyboard.press('Escape')
+  await expect(item).toBeVisible()
+  await expect(page.locator('[data-slot="task-card"]')).toHaveCount(1)
+  await page.getByRole('button', { name: '1 tag(s)', exact: true }).click()
+  await page.getByRole('option', { name: 'Clear tag filter' }).click()
+  await page.keyboard.press('Escape')
+
+  // Settings › Tags lists it with its usage.
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('link', { name: 'Tags', exact: true }).click()
+  await expect(page.locator('[data-slot="tag-row"]', { hasText: '1 item(s)' })).toBeVisible()
+
+  // The project name on a card opens the project.
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await item.locator('[data-slot="task-project-link"]').click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${GENERAL_PROJECT_ID}`))
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await deleteCard('Task with tag and image')
+  await expect(item).toHaveCount(0)
+})
+
+/** A one-page PDF with a blue square (valid xref offsets, no fonts needed). */
+function tinyPdf(): Buffer {
+  const content = '0 0 1 rg 50 50 200 200 re f'
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`
+  ]
+  let body = '%PDF-1.4\n'
+  const offsets: number[] = []
+  objects.forEach((object, index) => {
+    offsets.push(body.length)
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`
+  })
+  const xref = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  body += offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(body, 'latin1')
+}
+
+test('previews a linked PDF in the Media tab with pdf.js', async () => {
+  const folder = await fs.mkdtemp(join(tmpdir(), 'notely-e2e-media-'))
+  await fs.writeFile(join(folder, 'spec.pdf'), tinyPdf())
+  // The native folder dialog is answered by the test.
+  await app.evaluate(({ dialog }, picked) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [picked] })) as never
+  }, folder)
+  await page.getByRole('link', { name: 'Projects', exact: true }).first().click()
+  await page.getByRole('link', { name: 'General', exact: true }).first().click()
+  await page.getByRole('tab', { name: /Media/ }).click()
+  await page.getByRole('button', { name: 'Link folder' }).first().click()
+  const tile = page.getByRole('button', { name: /^spec\.pdf,/ })
+  await expect(tile).toBeVisible()
+  // The first page becomes the thumbnail.
+  await expect(tile.locator('img[src^="data:image/png"]')).toBeVisible({ timeout: 15000 })
+
+  // A click opens the viewer with the rendered page.
+  await tile.click()
+  const viewer = page.locator('[data-slot="media-viewer"]')
+  await expect(viewer.getByRole('heading', { name: 'spec.pdf' })).toBeVisible()
+  await expect(viewer.locator('[data-slot="pdf-page"] canvas.block')).toBeVisible({
+    timeout: 15000
+  })
+  await page.keyboard.press('Escape')
+  await fs.rm(folder, { recursive: true, force: true }).catch(() => undefined)
 })
 
 test('carries an unfinished task from a past day over to today', async () => {
@@ -713,6 +835,54 @@ test('creates a full backup from Settings', async () => {
   await expect(page.getByText(/Backup created/)).toBeVisible({ timeout: 20000 })
   const backups = await fs.readdir(join(userData, 'backups'))
   expect(backups.some((name) => /^notely-backup-\d{8}-\d{6}\.zip$/.test(name))).toBe(true)
+})
+
+test('lets an AI agent add a task through the MCP bridge and the board shows it', async () => {
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByText('AI agents', { exact: true }).first().click()
+  await page.getByRole('switch', { name: 'Allow AI agents (MCP)' }).click()
+  await expect(page.getByText('On · 0 connected')).toBeVisible({ timeout: 10000 })
+  // The token is never shown; the Copy button puts it on the clipboard from the main process.
+  await page.getByRole('button', { name: 'Copy' }).first().click()
+  await expect(page.getByText('Access token copied')).toBeVisible()
+  const token = await app.evaluate(({ clipboard }) => clipboard.readText())
+  expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  await expect(page.locator('[data-slot="mcp-settings"]')).not.toContainText(token)
+
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const output = await new Promise<string>((resolveRun, reject) => {
+    const child = spawn(process.execPath, [resolve('resources/mcp/notely-mcp.cjs')], {
+      env: { ...process.env, NOTELY_MCP_PIPE: mcpPipe, NOTELY_MCP_TOKEN: token }
+    })
+    let stdout = ''
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk
+      if (stdout.split('\n').filter(Boolean).length >= 2) child.stdin.end()
+    })
+    child.on('exit', () => resolveRun(stdout))
+    child.on('error', reject)
+    const send = (message: unknown) => child.stdin.write(`${JSON.stringify(message)}\n`)
+    send({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e' } }
+    })
+    send({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'create_task', arguments: { title: 'Task from an agent' } }
+    })
+  })
+  expect(output).toContain('Task from an agent')
+  await expect(column('todo').getByText('Task from an agent')).toBeVisible({ timeout: 10000 })
+  await deleteCard('Task from an agent')
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByText('AI agents', { exact: true }).first().click()
+  await page.getByRole('switch', { name: 'Allow AI agents (MCP)' }).click()
+  await expect(page.getByText('Off', { exact: true })).toBeVisible()
 })
 
 test('closing the window keeps Notely running in the tray, off the taskbar', async () => {

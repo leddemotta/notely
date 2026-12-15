@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TagPicker } from '@/components/shared/tags'
 import { toast } from 'sonner'
 import {
   CREDENTIAL_TYPES,
@@ -90,6 +91,7 @@ function ApiKeyForm({
   )
   const [expirationDate, setExpirationDate] = useState(entry?.expirationDate ?? '')
   const [description, setDescription] = useState(entry?.description ?? '')
+  const [tagIds, setTagIds] = useState<string[]>(entry?.tagIds ?? [])
   const [saving, setSaving] = useState(false)
   const editing = entry !== null
   const multiline = ['private_key', 'ssh_key', 'certificate'].includes(credentialType)
@@ -108,7 +110,8 @@ function ApiKeyForm({
       category,
       projectId: projectId === NONE ? null : projectId,
       expirationDate: expirationDate || null,
-      description: description || null
+      description: description || null,
+      tagIds
     }
     try {
       if (entry) {
@@ -209,6 +212,10 @@ function ApiKeyForm({
             ]}
           />
           <Field>
+            <FieldLabel>{t('tags.title')}</FieldLabel>
+            <TagPicker value={tagIds} onChange={setTagIds} />
+          </Field>
+          <Field>
             <FieldLabel htmlFor="api-description">{t('vault.description')}</FieldLabel>
             <Textarea
               id="api-description"
@@ -266,6 +273,7 @@ function PasswordForm({
     entry ? (entry.projectId ?? NONE) : (defaultProjectId ?? NONE)
   )
   const [notes, setNotes] = useState(entry?.notes ?? '')
+  const [tagIds, setTagIds] = useState<string[]>(entry?.tagIds ?? [])
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const editing = entry !== null
@@ -283,7 +291,8 @@ function PasswordForm({
       websiteUrl: websiteUrl || null,
       category,
       projectId: projectId === NONE ? null : projectId,
-      notes: notes || null
+      notes: notes || null,
+      tagIds
     }
     try {
       if (entry) {
@@ -375,6 +384,10 @@ function PasswordForm({
               ]}
             />
           </div>
+          <Field>
+            <FieldLabel>{t('tags.title')}</FieldLabel>
+            <TagPicker value={tagIds} onChange={setTagIds} />
+          </Field>
           <Field>
             <FieldLabel htmlFor="pw-notes">{t('vault.notes')}</FieldLabel>
             <Textarea

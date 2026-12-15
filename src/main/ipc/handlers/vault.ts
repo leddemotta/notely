@@ -7,15 +7,25 @@ import { IpcHandlerError } from '@main/ipc/create-handler'
 import type { RegisterFn } from '@main/ipc/types'
 import { writeJsonFileAtomic } from '@main/utils/atomic-file'
 import { isSafeLocalPath } from '@main/services/storage/data-paths'
+import { tagGuard } from './tags'
 
 const BACKUP_EXTENSION = 'notelyvault'
 const MAX_BACKUP_BYTES = 64 * 1024 * 1024
 
 export function registerVaultHandlers(
   register: RegisterFn,
-  services: { vault: VaultService; getMainWindow: () => BrowserWindow | null }
+  services: {
+    vault: VaultService
+    getMainWindow: () => BrowserWindow | null
+    /** Checks the shared tag ids put on an entry (throws on unknown ids). */
+    validTagIds?: (ids: string[]) => string[]
+  }
 ): void {
   const { vault } = services
+  const withTags = <T extends { tagIds?: string[] }>(record: T): T =>
+    services.validTagIds && record.tagIds
+      ? { ...record, tagIds: tagGuard(() => services.validTagIds!(record.tagIds!)) }
+      : record
   /** The backup file chosen in the native dialog; the renderer never supplies a path. */
   let pickedBackup: string | null = null
 
@@ -81,8 +91,10 @@ export function registerVaultHandlers(
   register('vault:pin-disable', () => guard(() => vault.disablePin()))
   register('vault:list', () => guard(() => vault.list()))
   register('vault:list-index', () => vault.listIndex())
-  register('vault:create', (input) => guard(() => vault.create(input)))
-  register('vault:update', (input) => guard(() => vault.update(input)))
+  register('vault:create', (input) => guard(() => vault.create(withTags(input))))
+  register('vault:update', (input) =>
+    guard(() => vault.update({ ...input, record: withTags(input.record) }))
+  )
   register('vault:delete', ({ id }) => guard(() => vault.delete(id)))
   register('vault:reveal', ({ id }) => guard(() => ({ value: vault.reveal(id) })))
   register('vault:copy', ({ id }) =>

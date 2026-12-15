@@ -18,6 +18,16 @@ import { TaskRepository } from '@main/repositories/task-repository'
 import { ProjectRepository } from '@main/repositories/project-repository'
 import { NoteRepository } from '@main/repositories/note-repository'
 
+/** Optional collaborators: attachments and tags live in their own services. */
+export interface TaskExtras {
+  attachmentCounts?: (taskIds: string[]) => Map<string, number>
+  tagIds?: (taskIds: string[]) => Map<string, string[]>
+  /** Tasks were deleted: drop their files and tag links. */
+  onDeleted?: (taskIds: string[]) => void
+  /** A copy was made: copy what belongs to the task (tags). */
+  onDuplicated?: (sourceId: string, copyId: string) => void
+}
+
 export class TaskError extends Error {
   constructor(
     readonly code: 'NOT_FOUND' | 'INVALID',
@@ -92,23 +102,39 @@ export class TaskService {
   constructor(
     private readonly tasks: TaskRepository,
     private readonly projects: ProjectRepository,
-    private readonly notes: NoteRepository
+    private readonly notes: NoteRepository,
+    private readonly extras: TaskExtras = {}
   ) {}
+
+  /** A row as sent to the renderer, with its attachment count and tags. */
+  private dto(row: TaskRow): Task {
+    return this.dtos([row])[0]
+  }
+
+  private dtos(rows: TaskRow[]): Task[] {
+    if (rows.length === 0) return []
+    const ids = rows.map((row) => row.id)
+    const counts = this.extras.attachmentCounts?.(ids)
+    const tagIds = this.extras.tagIds?.(ids)
+    return rows.map((row) =>
+      toDto(row, { attachmentCount: counts?.get(row.id) ?? 0, tagIds: tagIds?.get(row.id) ?? [] })
+    )
+  }
 
   list(query: { date?: string; projectId?: string; status?: 'todo'; limit: number }): Task[] {
     if (query.status === 'todo' && !query.projectId) {
-      if (query.date) return this.tasks.listTodoByDate(query.date).map(toDto)
-      return this.tasks.listBacklog(query.limit).map(toDto)
+      if (query.date) return this.dtos(this.tasks.listTodoByDate(query.date))
+      return this.dtos(this.tasks.listBacklog(query.limit))
     }
-    if (query.projectId) return this.tasks.listByProject(query.projectId, query.limit).map(toDto)
-    if (query.date) return this.tasks.listByDate(query.date).map(toDto)
+    if (query.projectId) return this.dtos(this.tasks.listByProject(query.projectId, query.limit))
+    if (query.date) return this.dtos(this.tasks.listByDate(query.date))
     return []
   }
 
   get(id: string): Task {
     const row = this.tasks.get(id)
     if (!row) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
-    return toDto(row)
+    return this.dto(row)
   }
 
   create(input: CreateTaskInput): Task {
@@ -133,7 +159,7 @@ export class TaskService {
       quickMinutes: data.quickMinutes,
       timerEndsAt: data.quickMinutes ? new Date(Date.now() + data.quickMinutes * MINUTE_MS) : null
     })
-    return toDto(this.sortIntoDay(row))
+    return this.dto(this.sortIntoDay(row))
   }
 
   /** Moves a doing task to its priority group within the day and returns the refreshed row. */
@@ -171,7 +197,7 @@ export class TaskService {
     const updated = this.tasks.update(id, changes)!
     // A new priority moves the task to its group so the day stays sorted high to low.
     const priorityChanged = patch.priority !== undefined && patch.priority !== current.priority
-    return toDto(priorityChanged ? this.sortIntoDay(updated) : updated)
+    return this.dto(priorityChanged ? this.sortIntoDay(updated) : updated)
   }
 
   toggle(id: string): Task {
@@ -180,7 +206,7 @@ export class TaskService {
     // Checking a doing or to-do task completes it; unchecking brings it back as doing.
     const completed = current.status !== 'completed'
     const status = completed ? 'completed' : 'pending'
-    return toDto(
+    return this.dto(
       this.tasks.update(id, {
         status,
         completedAt: completed ? new Date() : null,
@@ -217,15 +243,15 @@ export class TaskService {
         }
         break
       case 'pause':
-        if (!running) return toDto(current)
+        if (!running) return this.dto(current)
         changes = { timerEndsAt: null, timerRemainingMs: left }
         break
       case 'resume':
-        if (running || current.timerRemainingMs === null) return toDto(current)
+        if (running || current.timerRemainingMs === null) return this.dto(current)
         changes = { ...toDoing(), timerEndsAt: new Date(now + left), timerRemainingMs: null }
         break
       case 'add-minute': {
-        if (current.quickMinutes === null) return toDto(current)
+        if (current.quickMinutes === null) return this.dto(current)
         const next = Math.min(left + MINUTE_MS, MAX_TIMER_MS)
         changes = running ? { timerEndsAt: new Date(now + next) } : { timerRemainingMs: next }
         break
@@ -237,7 +263,7 @@ export class TaskService {
     const updated = this.tasks.update(current.id, changes)!
     // Becoming (or no longer being) a quick task changes its place in the day.
     const rankChanged = taskRank(updated) !== taskRank(current) || changes.status !== undefined
-    return toDto(rankChanged ? this.sortIntoDay(updated) : updated)
+    return this.dto(rankChanged ? this.sortIntoDay(updated) : updated)
   }
 
   /**
@@ -247,7 +273,7 @@ export class TaskService {
   expireTimers(now = Date.now()): Task[] {
     return this.tasks.listExpiredTimers(new Date(now)).map((row) => {
       const projectId = this.resolveProject(row.projectId)
-      return toDto(
+      return this.dto(
         this.tasks.update(row.id, {
           projectId,
           // "To do" needs a project; without General the task stays in "Doing".
@@ -274,6 +300,7 @@ export class TaskService {
   delete(id: string): void {
     if (!this.tasks.get(id)) throw new TaskError('NOT_FOUND', `Task ${id} not found`)
     this.tasks.delete(id)
+    this.extras.onDeleted?.([id])
   }
 
   /**
@@ -298,7 +325,8 @@ export class TaskService {
         sortOrder: this.tasks.nextSortOrder(scheduledDate),
         status: 'pending'
       })
-      return toDto(this.sortIntoDay(row))
+      this.extras.onDuplicated?.(source.id, row.id)
+      return this.dto(this.sortIntoDay(row))
     }
     this.tasks.shiftAfter(source.scheduledDate, source.sortOrder)
     const row = this.tasks.insert({
@@ -307,7 +335,8 @@ export class TaskService {
       sortOrder: source.sortOrder + 1,
       status: source.status === 'todo' ? 'todo' : 'pending'
     })
-    return toDto(row)
+    this.extras.onDuplicated?.(source.id, row.id)
+    return this.dto(row)
   }
 
   reorder(date: string, orderedIds: string[]): void {
@@ -344,7 +373,13 @@ export class TaskService {
   }
 
   clearCompleted(date: string): number {
-    return this.tasks.deleteCompleted(date)
+    const ids = this.tasks
+      .listByDate(date)
+      .filter((task) => task.status === 'completed')
+      .map((task) => task.id)
+    const removed = this.tasks.deleteCompleted(date)
+    if (ids.length > 0) this.extras.onDeleted?.(ids)
+    return removed
   }
 
   summary(today: string): TaskSummary {
@@ -389,7 +424,10 @@ export function timerOnStatusChange(
   return {}
 }
 
-export function toDto(row: TaskRow): Task {
+export function toDto(
+  row: TaskRow,
+  extras: { attachmentCount: number; tagIds: string[] } = { attachmentCount: 0, tagIds: [] }
+): Task {
   return {
     id: row.id,
     title: row.title,
@@ -404,6 +442,8 @@ export function toDto(row: TaskRow): Task {
     timerEndsAt: row.timerEndsAt ? row.timerEndsAt.getTime() : null,
     timerRemainingMs: row.timerRemainingMs,
     sortOrder: row.sortOrder,
+    attachmentCount: extras.attachmentCount,
+    tagIds: extras.tagIds,
     createdAt: row.createdAt.getTime(),
     updatedAt: row.updatedAt.getTime()
   }

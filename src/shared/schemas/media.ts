@@ -41,7 +41,9 @@ export const mediaFileSchema = z.object({
   sizeBytes: z.number().nonnegative(),
   modifiedAt: z.number().int(),
   /** Whether the renderer may request a thumbnail through the asset protocol. */
-  thumbnail: z.boolean()
+  thumbnail: z.boolean(),
+  /** What the in-app viewer can show (also drives the video/PDF tile previews). */
+  preview: z.enum(['image', 'video', 'pdf']).nullable().default(null)
 })
 export type MediaFile = z.infer<typeof mediaFileSchema>
 

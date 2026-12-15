@@ -103,6 +103,7 @@ test('main screens have no serious accessibility violations', async () => {
       'settings-shortcuts',
       () => page.getByText('Keyboard Shortcuts', { exact: true }).first().click()
     ],
+    ['settings-ai-agents', () => page.getByText('AI agents', { exact: true }).first().click()],
     [
       'command-palette',
       async () => {

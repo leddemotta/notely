@@ -39,6 +39,10 @@ import { registerBookmarkHandlers } from './handlers/bookmarks'
 import { registerMediaHandlers } from './handlers/media'
 import { registerSpeechHandlers } from './handlers/speech'
 import { registerVaultHandlers } from './handlers/vault'
+import { registerTagHandlers } from './handlers/tags'
+import type { TagService } from '@main/services/tags/tag-service'
+import type { TaskAttachmentService } from '@main/services/tasks/task-attachment-service'
+import { registerMcpHandlers, type McpHandlerServices } from './handlers/mcp'
 import packageJson from '../../../package.json'
 
 export interface IpcDependencies {
@@ -55,6 +59,10 @@ export interface IpcDependencies {
   assets: AssetService
   conversion: ConversionService
   tasks: TaskService
+  /** Images attached to tasks (absent in some unit tests). */
+  taskAttachments?: TaskAttachmentService
+  /** Shared tags of tasks, projects, bookmarks and vault entries (absent in some unit tests). */
+  tags?: TagService
   /** Desktop notification for quick tasks whose timer ran out. */
   onTimersExpired?: (tasks: Task[]) => void
   quickNotes: QuickNoteService
@@ -70,6 +78,8 @@ export interface IpcDependencies {
   vault: VaultService
   search: SearchService
   updates: UpdateService
+  /** AI agents (local MCP pipe). Absent in tests that do not need it. */
+  mcp?: McpHandlerServices
   productivity: Omit<
     ProductivityDeps,
     'getMainWindow' | 'settings' | 'paths' | 'notes' | 'projects'
@@ -205,14 +215,23 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     return { totalBytes, directories }
   })
 
-  registerProjectHandlers(register, { projects: deps.projects, getMainWindow: deps.getMainWindow })
+  registerProjectHandlers(register, {
+    projects: deps.projects,
+    getMainWindow: deps.getMainWindow,
+    onDeleted: (id) => deps.tags?.removeEntities('project', [id])
+  })
   registerNoteHandlers(register, {
     projects: deps.projects,
     folders: deps.folders,
     notes: deps.notes,
     history: deps.history
   })
-  registerTaskHandlers(register, { tasks: deps.tasks, onTimersExpired: deps.onTimersExpired })
+  registerTaskHandlers(register, {
+    tasks: deps.tasks,
+    onTimersExpired: deps.onTimersExpired,
+    attachments: deps.taskAttachments,
+    getMainWindow: deps.getMainWindow
+  })
   registerQuickNoteHandlers(register, {
     quickNotes: deps.quickNotes,
     onChanged: deps.quickNoteWindow?.onChanged,
@@ -222,8 +241,27 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
   registerBookmarkHandlers(register, { bookmarks: deps.bookmarks })
   registerMediaHandlers(register, { media: deps.media, getMainWindow: deps.getMainWindow })
   registerSpeechHandlers(register, { speech: deps.speech })
-  registerVaultHandlers(register, { vault: deps.vault, getMainWindow: deps.getMainWindow })
+  registerVaultHandlers(register, {
+    vault: deps.vault,
+    getMainWindow: deps.getMainWindow,
+    validTagIds: deps.tags ? (ids) => deps.tags!.validIds(ids) : undefined
+  })
+  if (deps.tags) {
+    registerTagHandlers(register, {
+      tags: deps.tags,
+      exists: (target, id) => {
+        try {
+          if (target === 'task') return deps.tasks.get(id) !== null
+          if (target === 'project') return deps.projects.get(id) !== null
+          return deps.bookmarks.get(id) !== null
+        } catch {
+          return false
+        }
+      }
+    })
+  }
   register('search:global', (input) => deps.search.search(input))
+  if (deps.mcp) registerMcpHandlers(register, deps.mcp)
   register('updates:get-state', () => deps.updates.current)
   register('updates:check', () => deps.updates.check())
   register('updates:download', () => deps.updates.download())

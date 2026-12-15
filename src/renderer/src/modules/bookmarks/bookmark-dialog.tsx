@@ -15,6 +15,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
+import { TagPicker } from '@/components/shared/tags'
 import { Input } from '@/components/ui/input'
 import {
   Select,
@@ -60,6 +61,8 @@ function BookmarkForm({
   const t = useT()
   const create = useBookmarksStore((state) => state.create)
   const update = useBookmarksStore((state) => state.update)
+  const setTags = useBookmarksStore((state) => state.setTags)
+  const [tagIds, setTagIds] = useState<string[]>(bookmark?.tagIds ?? [])
   const [url, setUrl] = useState(bookmark?.url ?? '')
   const [title, setTitle] = useState(bookmark?.title ?? '')
   const [description, setDescription] = useState(bookmark?.description ?? '')
@@ -114,9 +117,10 @@ function BookmarkForm({
             ...relations
           }
         })
+        if (tagIds.join() !== bookmark.tagIds.join()) await setTags(bookmark.id, tagIds)
         toast.success(t('bookmarks.updated'))
       } else {
-        const { metadata } = await create({
+        const { bookmark: created, metadata } = await create({
           url,
           title: title.trim() || null,
           description: description.trim() || null,
@@ -125,6 +129,7 @@ function BookmarkForm({
           allowDuplicate: duplicate !== null,
           ...relations
         })
+        if (tagIds.length > 0) await setTags(created.id, tagIds)
         if (metadata.warning) {
           toast.warning(t('bookmarks.metadataWarning', { reason: metadata.warning }))
         } else {
@@ -203,6 +208,10 @@ function BookmarkForm({
             />
           </Field>
         </div>
+        <Field>
+          <FieldLabel>{t('tags.title')}</FieldLabel>
+          <TagPicker value={tagIds} onChange={setTagIds} />
+        </Field>
         <div className="flex flex-col gap-2">
           <CheckRow
             id="bookmark-favorite"

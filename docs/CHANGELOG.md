@@ -2,7 +2,25 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
-## [Unreleased]
+## [1.16.0] — 2026-12-15 — Tags, task images, media previews, AI agents (MCP)
+
+### Added
+
+- **Tags** for tasks, projects, links, passwords and API keys: one shared list, picked (or created by typing a new name) in each item's form and shown as coloured chips on cards and rows. The board, Projects, Bookmarks, Passwords and API keys can be filtered by tag (items with every selected tag). Settings › Tags renames, recolours and deletes them. Tags of passwords and API keys are stored inside the encrypted vault record and the device-bound index, never in plain text.
+- **Images on tasks**: paste (Ctrl+V), drop or pick images in the Edit task dialog; they are saved right away in the data folder (`attachments/tasks/`, included in backups), shown in the View task dialog with a full-size viewer and counted on the card. Duplicating a task copies its images.
+- **Media previews**: videos show their first frame and PDFs their first page in the project Media tab, and a click opens an in-app viewer for images, videos and PDFs (zoom, previous/next with the arrow keys). Double-click still opens the file in its app. PDFs are rendered with pdf.js, offline.
+- **Add to Google Calendar** in the task menus: opens Google Calendar in the browser with an all-day event already filled in (title, day, description). Notely does not sign in to Google; you review and save the event there.
+- **Dictation on quick note cards**: the microphone is on every card, not only in the edit dialog.
+- The project name on a task card (and in View task) opens the project.
+- **AI agents (MCP)** (Settings › AI agents, off by default): Claude Code, Claude Desktop and other MCP clients on this computer can list, create and change projects' tasks, notes, quick notes and bookmarks and search them while Notely is open. The connection is a local Windows named pipe reached through the bundled bridge script (`resources/mcp/notely-mcp.cjs`, run with Node.js 18+); an access token encrypted for the Windows account is checked with a challenge–response on every connection and is only ever copied, never shown. Copy-ready setups for Claude Code (`claude mcp add …`) and Claude Desktop (`claude_desktop_config.json`), Regenerate to revoke. The vault, settings, backups and files outside Notely are never reachable. Open windows refresh when an agent changes something. See `docs/MCP.md`.
+
+### Changed
+
+- **Updates are checked right after Notely opens** (was 15 seconds later), and the "update available" notice stays until you dismiss it, so a new version is not missed. Downloading still waits for your click.
+
+### Fixed
+
+- **Clear formatting** with part of a line selected cleared only that text's bold, italics and links; before, it also turned the whole heading, list item or quote into a plain paragraph.
 
 ## [1.15.0] — 2026-12-09 — Floating quick note window, dialog layout, voice notes language
 

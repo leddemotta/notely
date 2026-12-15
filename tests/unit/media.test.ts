@@ -12,6 +12,8 @@ import {
   classifyMediaFile,
   fileExtension,
   hasThumbnail,
+  mediaPreviewKind,
+  previewContentType,
   isValidFileName
 } from '@shared/utils/media'
 
@@ -45,6 +47,18 @@ describe('media classification', () => {
     expect(hasThumbnail('a.heic')).toBe(false)
     expect(hasThumbnail('a.psd')).toBe(false)
     expect(hasThumbnail('a.mp4')).toBe(false)
+  })
+
+  it('knows which files the in-app viewer can show', () => {
+    expect(mediaPreviewKind('a.PNG')).toBe('image')
+    expect(mediaPreviewKind('clip.mp4')).toBe('video')
+    expect(mediaPreviewKind('clip.mov')).toBe('video')
+    expect(mediaPreviewKind('clip.avi')).toBeNull()
+    expect(mediaPreviewKind('spec.pdf')).toBe('pdf')
+    expect(mediaPreviewKind('brief.docx')).toBeNull()
+    expect(previewContentType('clip.webm')).toBe('video/webm')
+    expect(previewContentType('spec.pdf')).toBe('application/pdf')
+    expect(previewContentType('a.png')).toBeNull()
   })
 })
 
@@ -191,8 +205,12 @@ describe('MediaService', () => {
     ])
     const byName = new Map(scan.files.map((file) => [file.name, file]))
     expect(byName.get('photo.jpg')).toMatchObject({ group: 'image', thumbnail: true })
-    expect(byName.get('clip.mp4')).toMatchObject({ group: 'video', thumbnail: false })
-    expect(byName.get('spec.pdf')).toMatchObject({ group: 'pdf', extension: 'pdf' })
+    expect(byName.get('clip.mp4')).toMatchObject({
+      group: 'video',
+      thumbnail: false,
+      preview: 'video'
+    })
+    expect(byName.get('spec.pdf')).toMatchObject({ group: 'pdf', extension: 'pdf', preview: 'pdf' })
     expect(byName.get('brief.docx')).toMatchObject({ group: 'document', extension: 'docx' })
     expect(byName.get('photo.jpg')?.sizeBytes).toBe(1)
     const times = scan.files.map((file) => file.modifiedAt)
@@ -301,9 +319,13 @@ describe('MediaService', () => {
       })
     ).rejects.toMatchObject({ code: 'SOURCE_NOT_FOUND' })
 
-    expect(service.resolveThumbnailPath(source.id, 'ok.png')).toBe(join(root, 'safe', 'ok.png'))
-    expect(service.resolveThumbnailPath(source.id, '../outside.png')).toBeNull()
-    expect(service.resolveThumbnailPath(source.id, 'ok.psd')).toBeNull()
+    expect(service.resolvePreviewPath(source.id, 'ok.png')).toBe(join(root, 'safe', 'ok.png'))
+    expect(service.resolvePreviewPath(source.id, '../outside.png')).toBeNull()
+    expect(service.resolvePreviewPath(source.id, 'ok.psd')).toBeNull()
+    await write('safe/clip.mp4')
+    await write('safe/brief.docx')
+    expect(service.resolvePreviewPath(source.id, 'clip.mp4')).toBe(join(root, 'safe', 'clip.mp4'))
+    expect(service.resolvePreviewPath(source.id, 'brief.docx')).toBeNull()
 
     const file = await write('alone.svg')
     const [single] = await service.addSources(projectId, 'file', [file])
@@ -311,7 +333,7 @@ describe('MediaService', () => {
     await expect(
       service.resolveFile({ sourceId: single.id, relativePath: 'other.svg' })
     ).rejects.toMatchObject({ code: 'INVALID_PATH' })
-    expect(service.resolveThumbnailPath(single.id, '')).toBe(file)
+    expect(service.resolvePreviewPath(single.id, '')).toBe(file)
   })
 
   it('removes sources and drops them when the project is deleted', async () => {

@@ -102,6 +102,26 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 15 — Tags, task images, media previews, MCP for AI agents ✅ (2026-12-15)
+
+- [x] Updates: the automatic check runs right after startup (3 s instead of 15 s) and an available or downloaded update stays as a toast until dismissed; an update found before the window subscribed is shown too. Downloading still needs a click.
+- [x] The project name on a task card and in the View task dialog opens the project.
+- [x] Clear formatting removes only the marks of the selected text; headings, lists and quotes are reset only with nothing selected or whole blocks selected.
+- [x] Dictation on every quick note card (append to the note), besides the edit dialog and the composer.
+- [x] "Add to Google Calendar" in the task menus: an all-day event template link opened in the browser (no Google API, no sign-in; `shared/utils/google-calendar.ts`).
+- [x] Media tab: first-frame video and first-page PDF thumbnails (loaded when the tile is near the viewport) and an in-app viewer for images, videos (native player) and PDFs (pdf.js, every page, zoom); click previews, double-click still opens the default app. The asset protocol serves playable videos and PDFs of linked sources with byte ranges (`media.resolvePreviewPath`, `security/byte-range.ts`); `connect-src` allows `notely-asset:` for pdf.js.
+- [x] Task images: paste (Ctrl+V), drop or pick images in the task edit dialog; stored in `attachments/tasks/<taskId>/` (backed up), checked by magic bytes, served by `notely-asset://attachments/…`; shown in the View task dialog with a viewer and as a counter on the card; copied with duplicated tasks and swept when tasks are deleted (table `task_attachments`, migration `0005_curious_unus`, `tasks:attachment-*`).
+- [x] Tags: one shared list (`tags` table) on tasks, projects and bookmarks (`entity_tags`) and on passwords and API keys (inside the encrypted record and the DPAPI index, so filters work while the vault is locked); tag picker with search and create, chips on cards and rows, tag filters on the board, Projects, Bookmarks, Passwords and API keys (items with every selected tag), Settings › Tags to rename, recolour and delete (`tags:*`).
+- [x] English and Portuguese; unit tests (tags, attachments, byte ranges, media previews, Google Calendar link) and an e2e test (tag created from the picker, pasted image on disk, card counter, tag filter, Settings › Tags, project link).
+
+### MCP for AI agents
+
+- [x] Local MCP endpoint (Windows named pipe, no network port), off by default, Settings › AI agents with status, masked token (copy / regenerate) and copy-ready setups for Claude Code and Claude Desktop (`settings.mcp.enabled`, `mcp:get-state`, `mcp:copy`, `mcp:regenerate-token`, event `mcp:state-changed`).
+- [x] Token encrypted with DPAPI, HMAC challenge–response in both directions (the token never crosses the pipe), bundled stdio bridge `resources/mcp/notely-mcp.cjs` (Node built-ins only, shipped through `extraResources`).
+- [x] Tools through the existing services: projects (list/get), tasks (list/create/update/complete/delete), notes (list/read/create/update with append), quick notes, bookmarks, search; vault, settings, backups and shell never exposed.
+- [x] Open windows reload what an agent changed (`data:changed`, `quick-notes:changed`, note external-change prompt).
+- [x] English and Portuguese; unit tests (token store, proofs, tools against real services, the real bridge over a test pipe, wrong token refused), e2e test (enable in Settings, copy the token, create a task through the bridge, the board shows it) and accessibility audit of the page; AGENTS.md exception, `docs/MCP.md`, SECURITY.md.
+
 ## Phase 14 — Floating quick note, dialog layout, voice language ✅ (2026-12-09)
 
 - [x] Floating quick note window (independent BrowserWindow on the `/quick-note-window` route, pin to stay on top, remembered bounds), opened from the quick notes drawer and the tray; the drawer reloads when another window changes the quick notes.

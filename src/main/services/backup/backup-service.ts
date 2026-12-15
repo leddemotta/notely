@@ -32,7 +32,8 @@ export const BACKUP_DIRECTORIES = [
   'bookmarks',
   'templates',
   'history',
-  'trash'
+  'trash',
+  'attachments'
 ] as const
 const ALLOWED_PREFIXES = [...BACKUP_DIRECTORIES, 'database', 'settings']
 

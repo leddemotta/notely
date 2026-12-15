@@ -11,6 +11,8 @@ interface ProjectsState {
   load: () => Promise<void>
   create: (input: CreateProjectInput) => Promise<Project>
   update: (input: UpdateProjectInput) => Promise<Project>
+  /** Replaces the project's tags. */
+  setTags: (id: string, tagIds: string[]) => Promise<void>
   remove: (id: string) => Promise<void>
   pickLogo: (id: string) => Promise<Project | null>
   removeLogo: (id: string) => Promise<Project>
@@ -64,6 +66,12 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
     const project = await notely.projects.update(input)
     set((state) => ({ projects: replaceProject(state.projects, project) }))
     return project
+  },
+
+  setTags: async (id, tagIds) => {
+    await notely.tags.set({ target: 'project', id, tagIds })
+    const project = await notely.projects.get({ id })
+    if (project) set((state) => ({ projects: replaceProject(state.projects, project) }))
   },
 
   remove: async (id) => {

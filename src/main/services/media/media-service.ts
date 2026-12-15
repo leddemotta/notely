@@ -21,6 +21,7 @@ import {
   classifyMediaFile,
   fileExtension,
   hasThumbnail,
+  mediaPreviewKind,
   isValidFileName,
   SKIPPED_DIRECTORIES
 } from '@shared/utils/media'
@@ -200,12 +201,15 @@ export class MediaService {
     return result
   }
 
-  /** Synchronous variant for the asset protocol; only image files are ever served. */
-  resolveThumbnailPath(sourceId: string, relativePath: string): string | null {
+  /**
+   * Synchronous variant for the asset protocol; only files the in-app viewer can show (images,
+   * playable videos, PDFs) are ever served, never documents or design files.
+   */
+  resolvePreviewPath(sourceId: string, relativePath: string): string | null {
     const row = this.sources.get(sourceId)
     if (!row) return null
     const absolute = resolveInsideSource(row, relativePath)
-    if (!absolute || !hasThumbnail(absolute)) return null
+    if (!absolute || !mediaPreviewKind(absolute)) return null
     return absolute
   }
 
@@ -319,6 +323,7 @@ function toMediaFile(
     group,
     sizeBytes: stat.size,
     modifiedAt: Math.round(stat.mtimeMs),
-    thumbnail: hasThumbnail(name)
+    thumbnail: hasThumbnail(name),
+    preview: mediaPreviewKind(name)
   }
 }

@@ -10,6 +10,7 @@ import { UnlockVaultDialog } from '@/components/shared/unlock-vault-dialog'
 import { AppTour } from '@/modules/onboarding/app-tour'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { useQuickTimerWatcher } from '@/hooks/use-quick-timer-watcher'
+import { useDataSync } from '@/hooks/use-data-sync'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { connectDayRollover } from '@/stores/tasks-store'
@@ -22,6 +23,7 @@ import { notely } from '@/lib/notely-api'
 export function AppLayout(): React.JSX.Element {
   useGlobalShortcuts()
   useQuickTimerWatcher()
+  useDataSync()
   const collapsed = useSettingsStore((state) => state.settings.appearance.sidebarCollapsed)
   const update = useSettingsStore((state) => state.update)
   const loadProjects = useProjectsStore((state) => state.load)
@@ -39,16 +41,22 @@ export function AppLayout(): React.JSX.Element {
       connectUpdates((next, previous) => {
         if (next.status === previous.status) return
         if (next.status === 'available') {
+          // Stays until dismissed: an update found at startup must not slip by unnoticed.
           toast.info(t('updates.available', { version: next.availableVersion ?? '' }), {
-            duration: 15_000,
+            id: 'update-available',
+            duration: Infinity,
+            closeButton: true,
             action: {
               label: t('updates.download'),
               onClick: () => void useUpdatesStore.getState().download()
             }
           })
         } else if (next.status === 'downloaded') {
+          toast.dismiss('update-available')
           toast.success(t('updates.downloaded', { version: next.availableVersion ?? '' }), {
+            id: 'update-downloaded',
             duration: Infinity,
+            closeButton: true,
             action: {
               label: t('updates.restart'),
               onClick: () => void useUpdatesStore.getState().install()

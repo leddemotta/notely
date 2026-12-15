@@ -49,6 +49,7 @@ Requirements: Node.js 22+, pnpm 12+. Pandoc (`winget install JohnMacFarlane.Pand
 - [docs/DATABASE.md](docs/DATABASE.md) — schema, migrations, deletion rules
 - [docs/MARKDOWN-EDITOR.md](docs/MARKDOWN-EDITOR.md) — editor plan and compatibility notes
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model, vault design, hardening checklist
+- [docs/MCP.md](docs/MCP.md) — connecting AI agents (Claude Code, Claude Desktop) over MCP
 - [docs/STORAGE.md](docs/STORAGE.md) — data directory layout and file rules
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — setup, conventions, troubleshooting
 - [docs/TESTING.md](docs/TESTING.md) — test strategy and how to run it

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { EllipsisIcon, EyeIcon, FileTextIcon, FlagIcon, PencilIcon } from 'lucide-react'
+import { EllipsisIcon, EyeIcon, FileTextIcon, FlagIcon, ImageIcon, PencilIcon } from 'lucide-react'
 import type { Menu } from '@base-ui/react/menu'
 import type { Project } from '@shared/schemas/projects'
 import type { Task } from '@shared/schemas/tasks'
@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TagList } from '@/components/shared/tags'
 import type { Translate } from '@/i18n'
 import { readableTextColor } from '@/lib/color'
 import { isQuickTask } from '@/lib/quick-timer'
@@ -198,7 +199,14 @@ export function TaskCard({
               />
             )}
             {project && (
-              <span className="text-muted-foreground max-w-36 truncate">{project.name}</span>
+              <Link
+                to={`/projects/${project.id}`}
+                data-slot="task-project-link"
+                className="text-muted-foreground hover:text-foreground max-w-36 truncate underline-offset-2 hover:underline"
+                title={t('tasks.openProject', { name: project.name })}
+              >
+                {project.name}
+              </Link>
             )}
             {task.priority && (
               <span className={cn('flex items-center gap-1', PRIORITY_STYLES[task.priority])}>
@@ -206,6 +214,16 @@ export function TaskCard({
                 {t(PRIORITY_KEYS[task.priority])}
               </span>
             )}
+            {task.attachmentCount > 0 && (
+              <span
+                className="text-muted-foreground flex items-center gap-0.5"
+                title={t('attachments.count', { count: task.attachmentCount })}
+              >
+                <ImageIcon className="size-3" />
+                <span className="tabular-nums">{task.attachmentCount}</span>
+              </span>
+            )}
+            <TagList tagIds={task.tagIds} max={3} />
             {task.noteId && task.projectId && (
               <Tooltip>
                 <TooltipTrigger

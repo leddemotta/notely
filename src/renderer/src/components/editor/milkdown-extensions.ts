@@ -394,12 +394,16 @@ function liftWrappersInSelection(ctx: Ctx, view: EditorView): void {
 }
 
 /**
- * Removes every inline mark in the selection, lifts out of lists and blockquotes,
- * and turns headings/code blocks back into plain paragraphs.
+ * Clears formatting.
+ * - Part of a line selected: removes the inline marks of the selected text only.
+ * - Nothing selected, or whole blocks selected: also lifts out of lists and blockquotes and
+ *   turns headings/code blocks back into plain paragraphs.
  */
 function clearFormatting(ctx: Ctx): Command {
   return (state, dispatch, view) => {
-    const { from, to, empty } = state.selection
+    const { from, to, empty, $from, $to } = state.selection
+    const wholeBlocks =
+      empty || ($from.parentOffset === 0 && $to.parentOffset === $to.parent.content.size)
     if (dispatch) {
       let tr = state.tr
       if (!empty) {
@@ -409,7 +413,7 @@ function clearFormatting(ctx: Ctx): Command {
       }
       tr = tr.setStoredMarks([])
       dispatch(tr)
-      if (view) {
+      if (view && wholeBlocks) {
         liftWrappersInSelection(ctx, view)
         setBlockType(paragraphSchema.type(ctx))(view.state, view.dispatch)
       }

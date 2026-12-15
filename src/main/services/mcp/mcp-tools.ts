@@ -1,0 +1,403 @@
+import { z } from 'zod'
+import { idSchema } from '@shared/schemas/projects'
+import { isoDaySchema, taskPrioritySchema, taskStatusSchema } from '@shared/schemas/tasks'
+import type { DataScope } from '@shared/schemas/mcp'
+import type { Project } from '@shared/schemas/projects'
+import type { Task } from '@shared/schemas/tasks'
+import type { ProjectService } from '@main/services/projects/project-service'
+import type { TaskService } from '@main/services/tasks/task-service'
+import type { NoteService } from '@main/services/notes/note-service'
+import type { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
+import type { BookmarkService } from '@main/services/bookmarks/bookmark-service'
+import type { SearchService } from '@main/services/search/search-service'
+
+/**
+ * The tools Notely offers to AI agents over MCP. Every tool goes through the same services as the
+ * app's own IPC handlers (validation, Markdown files on disk, search index). The vault, settings,
+ * backups, the data folder and the shell are deliberately not reachable from here.
+ */
+
+export interface McpToolDeps {
+  projects: Pick<ProjectService, 'list' | 'get'>
+  tasks: TaskService
+  notes: NoteService
+  quickNotes: QuickNoteService
+  bookmarks: BookmarkService
+  search: SearchService
+  /** Tells the open windows to reload what changed. */
+  onChange: (change: { scope: DataScope; projectId?: string | null; noteId?: string }) => void
+  /** Local calendar day, `YYYY-MM-DD`. */
+  today: () => string
+}
+
+export interface McpTool {
+  name: string
+  title: string
+  description: string
+  input: z.ZodObject
+  /** True when the tool only reads. */
+  readOnly: boolean
+  run: (input: unknown, deps: McpToolDeps) => Promise<unknown>
+}
+
+/** A user-facing failure (bad id, missing note…), reported to the agent as a tool error. */
+export class McpToolError extends Error {}
+
+function tool<S extends z.ZodObject>(definition: {
+  name: string
+  title: string
+  description: string
+  input: S
+  readOnly?: boolean
+  run: (input: z.output<S>, deps: McpToolDeps) => unknown
+}): McpTool {
+  return {
+    name: definition.name,
+    title: definition.title,
+    description: definition.description,
+    input: definition.input,
+    readOnly: definition.readOnly ?? false,
+    run: async (input, deps) => definition.run(definition.input.parse(input ?? {}), deps)
+  }
+}
+
+const STATUS_HELP =
+  'Task statuses: "todo" = To do column, "pending" = Doing column, "completed" = Done column.'
+
+function projectView(project: Project) {
+  return {
+    id: project.id,
+    name: project.name,
+    description: project.description,
+    status: project.status,
+    isFavorite: project.isFavorite,
+    isGeneral: project.isSystem,
+    websiteUrl: project.websiteUrl,
+    repositoryUrl: project.repositoryUrl,
+    notes: project.counts.notes
+  }
+}
+
+function taskView(task: Task) {
+  return {
+    id: task.id,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    projectId: task.projectId,
+    scheduledDate: task.scheduledDate,
+    completedAt: task.completedAt ? new Date(task.completedAt).toISOString() : null,
+    quickMinutes: task.quickMinutes
+  }
+}
+
+function requireProject(deps: McpToolDeps, id: string): Project {
+  const project = deps.projects.get(id)
+  if (!project) throw new McpToolError(`Project ${id} not found`)
+  return project
+}
+
+const optionalText = (max: number) => z.string().trim().max(max).optional()
+
+export const MCP_TOOLS: McpTool[] = [
+  tool({
+    name: 'list_projects',
+    title: 'List projects',
+    description:
+      'Lists the Notely projects (id, name, status, number of notes). "General" is the built-in project for tasks without one.',
+    input: z.object({
+      includeArchived: z.boolean().default(false).describe('Also list archived projects')
+    }),
+    readOnly: true,
+    run: ({ includeArchived }, deps) => deps.projects.list(includeArchived).map(projectView)
+  }),
+  tool({
+    name: 'get_project',
+    title: 'Get a project',
+    description: 'Returns one project by id.',
+    input: z.object({ id: idSchema }),
+    readOnly: true,
+    run: ({ id }, deps) => projectView(requireProject(deps, id))
+  }),
+  tool({
+    name: 'list_tasks',
+    title: 'List tasks',
+    description: `Lists tasks. Give "date" for a day of the Daily Tasks board (Doing and Done), "date" with status "todo" for that day's To do column, "projectId" for every task of a project, or nothing for today's board. ${STATUS_HELP}`,
+    input: z.object({
+      date: isoDaySchema.optional().describe('Day, YYYY-MM-DD'),
+      projectId: idSchema.optional(),
+      status: z.literal('todo').optional().describe('"todo" lists the To do column'),
+      limit: z.number().int().min(1).max(500).default(200)
+    }),
+    readOnly: true,
+    run: ({ date, projectId, status, limit }, deps) => {
+      if (projectId) requireProject(deps, projectId)
+      const day = date ?? (projectId ? undefined : deps.today())
+      return deps.tasks.list({ date: day, projectId, status, limit }).map(taskView)
+    }
+  }),
+  tool({
+    name: 'create_task',
+    title: 'Create a task',
+    description: `Creates a task. New tasks go to the To do column of the day (today by default) unless status is "pending" (Doing). Without a project the task goes to General. ${STATUS_HELP}`,
+    input: z.object({
+      title: z.string().trim().min(1).max(500),
+      description: optionalText(5000),
+      projectId: idSchema.optional(),
+      priority: taskPrioritySchema.optional(),
+      scheduledDate: isoDaySchema.optional().describe('Day, YYYY-MM-DD (default today)'),
+      status: z.enum(['todo', 'pending']).default('todo')
+    }),
+    run: (input, deps) => {
+      if (input.projectId) requireProject(deps, input.projectId)
+      const task = deps.tasks.create({
+        title: input.title,
+        description: input.description ?? null,
+        projectId: input.projectId ?? null,
+        priority: input.priority ?? null,
+        scheduledDate: input.scheduledDate ?? deps.today(),
+        status: input.status
+      })
+      deps.onChange({ scope: 'tasks', projectId: task.projectId })
+      return taskView(task)
+    }
+  }),
+  tool({
+    name: 'update_task',
+    title: 'Update a task',
+    description: `Changes a task's title, description, priority, status, day or project. Only the fields given change; priority null removes it. ${STATUS_HELP}`,
+    input: z.object({
+      id: idSchema,
+      title: z.string().trim().min(1).max(500).optional(),
+      description: z.string().trim().max(5000).nullable().optional(),
+      priority: taskPrioritySchema.nullable().optional(),
+      status: taskStatusSchema.optional(),
+      scheduledDate: isoDaySchema.optional(),
+      projectId: idSchema.optional()
+    }),
+    run: ({ id, ...patch }, deps) => {
+      if (patch.projectId) requireProject(deps, patch.projectId)
+      const before = deps.tasks.get(id)
+      const task = deps.tasks.update({ id, patch })
+      deps.onChange({ scope: 'tasks', projectId: task.projectId })
+      if (before.projectId !== task.projectId) {
+        deps.onChange({ scope: 'tasks', projectId: before.projectId })
+      }
+      return taskView(task)
+    }
+  }),
+  tool({
+    name: 'complete_task',
+    title: 'Complete a task',
+    description: 'Marks a task as done (moves it to the Done column).',
+    input: z.object({ id: idSchema }),
+    run: ({ id }, deps) => {
+      const task = deps.tasks.update({ id, patch: { status: 'completed' } })
+      deps.onChange({ scope: 'tasks', projectId: task.projectId })
+      return taskView(task)
+    }
+  }),
+  tool({
+    name: 'delete_task',
+    title: 'Delete a task',
+    description: 'Deletes a task permanently.',
+    input: z.object({ id: idSchema }),
+    run: ({ id }, deps) => {
+      const task = deps.tasks.get(id)
+      deps.tasks.delete(id)
+      deps.onChange({ scope: 'tasks', projectId: task.projectId })
+      return { deleted: id }
+    }
+  }),
+  tool({
+    name: 'list_notes',
+    title: 'List notes',
+    description: 'Lists the folders and notes (titles, ids) of a project. Notes are Markdown.',
+    input: z.object({ projectId: idSchema }),
+    readOnly: true,
+    run: ({ projectId }, deps) => {
+      requireProject(deps, projectId)
+      const tree = deps.notes.tree(projectId)
+      return {
+        folders: tree.folders.map((folder) => ({
+          id: folder.id,
+          name: folder.name,
+          parentId: folder.parentId
+        })),
+        notes: tree.notes.map((note) => ({
+          id: note.id,
+          title: note.title,
+          folderId: note.folderId,
+          isFavorite: note.isFavorite,
+          updatedAt: new Date(note.updatedAt).toISOString()
+        }))
+      }
+    }
+  }),
+  tool({
+    name: 'read_note',
+    title: 'Read a note',
+    description: 'Returns the Markdown content of a note.',
+    input: z.object({ id: idSchema }),
+    readOnly: true,
+    run: async ({ id }, deps) => {
+      const note = deps.notes.get(id)
+      if (!note || note.deletedAt) throw new McpToolError(`Note ${id} not found`)
+      const { content } = await deps.notes.read(id)
+      return { id, title: note.title, projectId: note.projectId, folderId: note.folderId, content }
+    }
+  }),
+  tool({
+    name: 'create_note',
+    title: 'Create a note',
+    description: 'Creates a Markdown note in a project (optionally inside a folder).',
+    input: z.object({
+      projectId: idSchema,
+      title: z.string().trim().min(1).max(200),
+      content: z.string().max(5_000_000).default(''),
+      folderId: idSchema.optional()
+    }),
+    run: async (input, deps) => {
+      requireProject(deps, input.projectId)
+      const note = await deps.notes.create({
+        projectId: input.projectId,
+        folderId: input.folderId ?? null,
+        title: input.title,
+        content: input.content,
+        reason: 'manual'
+      })
+      deps.onChange({ scope: 'notes', projectId: note.projectId })
+      deps.onChange({ scope: 'projects' })
+      return { id: note.id, title: note.title, projectId: note.projectId }
+    }
+  }),
+  tool({
+    name: 'update_note',
+    title: 'Update a note',
+    description:
+      'Replaces the Markdown content of a note, or appends to it (mode "append" adds the text on a new paragraph). A version is kept in the note history, so the change can be undone in Notely.',
+    input: z.object({
+      id: idSchema,
+      content: z.string().max(5_000_000),
+      mode: z.enum(['replace', 'append']).default('replace'),
+      title: z.string().trim().min(1).max(200).optional().describe('New title (renames the file)')
+    }),
+    run: async ({ id, content, mode, title }, deps) => {
+      const note = deps.notes.get(id)
+      if (!note || note.deletedAt) throw new McpToolError(`Note ${id} not found`)
+      const current = await deps.notes.read(id)
+      const next =
+        mode === 'append'
+          ? current.content.trimEnd().length > 0
+            ? `${current.content.trimEnd()}\n\n${content}`
+            : content
+          : content
+      const result = await deps.notes.save({
+        id,
+        content: next,
+        baseHash: current.hash,
+        reason: 'manual',
+        force: false
+      })
+      if (result.status === 'conflict') {
+        throw new McpToolError('The note changed while it was being updated; read it and try again')
+      }
+      const renamed = title && title !== note.title ? await deps.notes.update(id, { title }) : note
+      deps.onChange({ scope: 'notes', projectId: note.projectId, noteId: id })
+      return { id, title: renamed.title, projectId: note.projectId, length: next.length }
+    }
+  }),
+  tool({
+    name: 'list_quick_notes',
+    title: 'List quick notes',
+    description:
+      'Lists the quick notes (the scratch pad beside the Daily Tasks board), newest first.',
+    input: z.object({}),
+    readOnly: true,
+    run: (_input, deps) =>
+      deps.quickNotes.list().map((note) => ({
+        id: note.id,
+        content: note.content,
+        projectId: note.projectId,
+        updatedAt: new Date(note.updatedAt).toISOString()
+      }))
+  }),
+  tool({
+    name: 'create_quick_note',
+    title: 'Create a quick note',
+    description: 'Adds a quick note (short text), optionally linked to a project.',
+    input: z.object({
+      content: z.string().trim().min(1).max(20_000),
+      projectId: idSchema.optional()
+    }),
+    run: ({ content, projectId }, deps) => {
+      if (projectId) requireProject(deps, projectId)
+      const note = deps.quickNotes.create({ content, projectId: projectId ?? null })
+      deps.onChange({ scope: 'quick-notes' })
+      return { id: note.id, content: note.content, projectId: note.projectId }
+    }
+  }),
+  tool({
+    name: 'list_bookmarks',
+    title: 'List bookmarks',
+    description: 'Lists saved links, optionally only those of a project or only favourites.',
+    input: z.object({
+      projectId: idSchema.optional(),
+      favoritesOnly: z.boolean().default(false)
+    }),
+    readOnly: true,
+    run: ({ projectId, favoritesOnly }, deps) =>
+      deps.bookmarks.list({ projectId, favoritesOnly }).map((bookmark) => ({
+        id: bookmark.id,
+        title: bookmark.title,
+        url: bookmark.url,
+        description: bookmark.description,
+        projectId: bookmark.projectId,
+        isFavorite: bookmark.isFavorite
+      }))
+  }),
+  tool({
+    name: 'create_bookmark',
+    title: 'Create a bookmark',
+    description:
+      'Saves a link. With fetchMetadata the page title, description and icon are read from the website (public addresses only).',
+    input: z.object({
+      url: z.string().trim().min(1).max(2048),
+      title: optionalText(300),
+      description: optionalText(2000),
+      projectId: idSchema.optional(),
+      isFavorite: z.boolean().default(false),
+      fetchMetadata: z.boolean().default(false)
+    }),
+    run: async (input, deps) => {
+      if (input.projectId) requireProject(deps, input.projectId)
+      const duplicate = deps.bookmarks.findDuplicate(input.url)
+      if (duplicate) {
+        throw new McpToolError(`A bookmark with this URL already exists (${duplicate.id})`)
+      }
+      const { bookmark } = await deps.bookmarks.create({
+        url: input.url,
+        title: input.title ?? null,
+        description: input.description ?? null,
+        projectId: input.projectId ?? null,
+        isFavorite: input.isFavorite,
+        fetchMetadata: input.fetchMetadata
+      })
+      deps.onChange({ scope: 'bookmarks' })
+      return { id: bookmark.id, title: bookmark.title, url: bookmark.url }
+    }
+  }),
+  tool({
+    name: 'search',
+    title: 'Search Notely',
+    description:
+      'Full-text search across notes, projects, tasks and bookmarks (never the password vault).',
+    input: z.object({
+      query: z.string().trim().min(1).max(200),
+      limit: z.number().int().min(1).max(50).default(20)
+    }),
+    readOnly: true,
+    run: ({ query, limit }, deps) => deps.search.search({ query, limit })
+  })
+]

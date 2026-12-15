@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { matchesTags } from '@/lib/tag-filter'
+import { TagList, TagPicker } from '@/components/shared/tags'
 import { useSearchParams } from 'react-router'
 import {
   ExternalLinkIcon,
@@ -79,6 +81,7 @@ export function ApiKeysPage(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [environment, setEnvironment] = useState('all')
   const [projectFilter, setProjectFilter] = useState('all')
+  const [tagFilter, setTagFilter] = useState<string[]>([])
   const [dialog, setDialog] = useState<{ open: boolean; entry: ApiKeySummary | null }>({
     open: false,
     entry: null
@@ -97,6 +100,7 @@ export function ApiKeysPage(): React.JSX.Element {
     return entries
       .filter((key) => environment === 'all' || key.environment === environment)
       .filter((key) => projectFilter === 'all' || key.projectId === projectFilter)
+      .filter((key) => matchesTags(key.tagIds, tagFilter))
       .filter(
         (key) =>
           needle.length === 0 ||
@@ -104,7 +108,7 @@ export function ApiKeysPage(): React.JSX.Element {
             .toLowerCase()
             .includes(needle)
       )
-  }, [entries, environment, projectFilter, query])
+  }, [entries, environment, projectFilter, query, tagFilter])
 
   const environmentItems = [
     { value: 'all', label: t('apiKeys.allEnvironments') },
@@ -194,6 +198,7 @@ export function ApiKeysPage(): React.JSX.Element {
                   ))}
                 </SelectContent>
               </Select>
+              <TagPicker variant="filter" value={tagFilter} onChange={setTagFilter} />
             </>
           )}
         </>
@@ -267,6 +272,7 @@ export function ApiKeysPage(): React.JSX.Element {
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
+                        <TagList tagIds={key.tagIds} max={3} className="mt-1" />
                       </TableCell>
                       <TableCell className="text-muted-foreground max-w-72">
                         {locked ? (

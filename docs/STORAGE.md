@@ -29,7 +29,9 @@ Default: `app.getPath('userData')` → `%APPDATA%\notely`. A custom directory ca
 ├── settings/
 │   └── settings.json        user preferences (theme, window, editor, security, backup)
 ├── logs/
-    └── notely.log           main-process log (rotated at 2 MB)
+│   └── notely.log           main-process log (rotated at 2 MB)
+├── attachments/
+│   └── tasks/{taskId}/      images attached to tasks ({uuid}.{ext}, backed up)
 └── trash/
     ├── projects/            deleted project directories ({id}-{timestamp})
     ├── folders/             deleted note folders ({id}-{timestamp})

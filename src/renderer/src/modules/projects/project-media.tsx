@@ -7,6 +7,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   ExternalLinkIcon,
+  EyeIcon,
   FileAudioIcon,
   FileIcon,
   FileImageIcon,
@@ -32,7 +33,6 @@ import {
   TriangleAlertIcon
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ASSET_PROTOCOL } from '@shared/constants/storage'
 import type { MediaFile, MediaSource } from '@shared/schemas/media'
 import { MEDIA_TILE_SIZES, type MediaTileSize, type MediaView } from '@shared/schemas/settings'
 import { MEDIA_GROUPS, type MediaGroup } from '@shared/utils/media'
@@ -95,6 +95,8 @@ import { cn } from '@/lib/utils'
 import { useMediaStore, useProjectMedia } from '@/stores/media-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { MediaRenameDialog } from './media-rename-dialog'
+import { MediaThumbnail } from './media-thumbnail'
+import { MediaViewer } from './media-viewer'
 
 type GroupFilter = MediaGroup | 'all'
 
@@ -150,11 +152,8 @@ const GROUP_ICONS: Record<MediaGroup, React.ComponentType<{ className?: string }
   design: PenToolIcon
 }
 
-/** `notely-asset://media/<sourceId>/<relative path>`; the main process serves images only. */
-function thumbnailUrl(file: MediaFile): string {
-  const path = file.relativePath.split('/').map(encodeURIComponent).join('/')
-  return `${ASSET_PROTOCOL}://media/${file.sourceId}/${path}`
-}
+/** A click waits this long so a double-click (open with the default app) can cancel it. */
+const PREVIEW_CLICK_DELAY_MS = 220
 
 /** Absolute Windows path of a scanned file, for the clipboard. */
 function absolutePath(source: MediaSource, file: MediaFile): string {
@@ -260,6 +259,13 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
   }, [visible, sort, sourcesById])
   /** Every visible file in display order; the batch rename follows this order. */
   const ordered = useMemo(() => sections.flatMap((section) => section.files), [sections])
+  /** What the in-app viewer pages through: the visible files it can show, in display order. */
+  const previewable = useMemo(() => ordered.filter((file) => file.preview !== null), [ordered])
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null)
+  const preview = (file: MediaFile) => {
+    const index = previewable.findIndex((entry) => fileKey(entry) === fileKey(file))
+    if (index >= 0) setViewerIndex(index)
+  }
 
   const scope = useMemo(() => [visible, sort, view] as const, [visible, sort, view])
   const sameScope = scope.every((item, index) => item === budget.scope[index])
@@ -695,6 +701,7 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                                   locale
                                 )}
                                 onOpen={() => open(file)}
+                                onPreview={file.preview ? () => preview(file) : undefined}
                                 onReveal={() => reveal(file)}
                                 onCopyPath={() => copyPath(file)}
                                 onRename={() => setRenameTargets([file])}
@@ -724,6 +731,7 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                               locale
                             )}
                             onOpen={() => open(file)}
+                            onPreview={file.preview ? () => preview(file) : undefined}
                             onReveal={() => reveal(file)}
                             onCopyPath={() => copyPath(file)}
                             onRename={() => setRenameTargets([file])}
@@ -754,6 +762,14 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
           )}
         </>
       )}
+
+      <MediaViewer
+        files={previewable}
+        index={viewerIndex}
+        onIndexChange={setViewerIndex}
+        onOpenExternal={open}
+        onReveal={reveal}
+      />
 
       <Dialog open={renaming !== null} onOpenChange={(open) => !open && setRenaming(null)}>
         <DialogContent className="sm:max-w-sm">
@@ -983,6 +999,8 @@ interface FileItemProps {
   source: MediaSource | undefined
   modified: string
   onOpen: () => void
+  /** Opens the in-app viewer; absent for files it cannot show. */
+  onPreview?: () => void
   onReveal: () => void
   onCopyPath: () => void
   onRename: () => void
@@ -992,12 +1010,52 @@ interface FileItemProps {
   onToggleSelected: () => void
 }
 
+/**
+ * Click previews (after a short delay, so a double-click can still open the file with its
+ * default app instead); in selection mode a click toggles the file.
+ */
+function usePreviewClick(
+  selecting: boolean,
+  onToggleSelected: () => void,
+  onOpen: () => void,
+  onPreview: (() => void) | undefined
+) {
+  const timer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current)
+    },
+    []
+  )
+  const cancel = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    timer.current = null
+  }
+  return {
+    onClick: (event: React.MouseEvent) => {
+      if (selecting) return onToggleSelected()
+      if (!onPreview || event.detail > 1) return
+      cancel()
+      timer.current = window.setTimeout(() => {
+        timer.current = null
+        onPreview()
+      }, PREVIEW_CLICK_DELAY_MS)
+    },
+    onDoubleClick: () => {
+      if (selecting) return
+      cancel()
+      onOpen()
+    }
+  }
+}
+
 /** One table row of the list view: double-click or Enter opens, right-click and ⋯ show actions. */
 function FileRow({
   file,
   source,
   modified,
   onOpen,
+  onPreview,
   onReveal,
   onCopyPath,
   onRename,
@@ -1006,7 +1064,7 @@ function FileRow({
   onToggleSelected
 }: FileItemProps) {
   const t = useT()
-  const [broken, setBroken] = useState(false)
+  const clicks = usePreviewClick(selecting, onToggleSelected, onOpen, onPreview)
   const Icon = GROUP_ICONS[file.group]
   const folder = file.relativePath.includes('/')
     ? file.relativePath.slice(0, file.relativePath.lastIndexOf('/'))
@@ -1018,11 +1076,15 @@ function FileRow({
           <TableRow
             tabIndex={0}
             data-state={selected ? 'selected' : undefined}
-            onClick={selecting ? onToggleSelected : undefined}
-            onDoubleClick={selecting ? undefined : onOpen}
+            onClick={clicks.onClick}
+            onDoubleClick={clicks.onDoubleClick}
             onKeyDown={(event) => {
               if (event.target !== event.currentTarget) return
               if (event.key === 'Enter') onOpen()
+              if (!selecting && event.key === ' ' && onPreview) {
+                event.preventDefault()
+                onPreview()
+              }
               if (selecting && event.key === ' ') {
                 event.preventDefault()
                 onToggleSelected()
@@ -1045,18 +1107,12 @@ function FileRow({
         )}
         <TableCell className="py-1.5">
           <div className="bg-muted/60 flex size-8 items-center justify-center overflow-hidden rounded-md">
-            {file.thumbnail && !broken ? (
-              <img
-                src={thumbnailUrl(file)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={() => setBroken(true)}
-                className="size-full object-cover"
-              />
-            ) : (
-              <Icon className="text-muted-foreground size-4" />
-            )}
+            <MediaThumbnail
+              file={file}
+              width={64}
+              compact
+              fallback={<Icon className="text-muted-foreground size-4" />}
+            />
           </div>
         </TableCell>
         <TableCell className="max-w-xs">
@@ -1089,6 +1145,12 @@ function FileRow({
               <EllipsisIcon className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
+              {onPreview && (
+                <DropdownMenuItem onClick={onPreview}>
+                  <EyeIcon />
+                  {t('media.openPreview')}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={onOpen}>
                 <ExternalLinkIcon />
                 {t('media.openFile')}
@@ -1111,6 +1173,12 @@ function FileRow({
         </TableCell>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-52">
+        {onPreview && (
+          <ContextMenuItem onClick={onPreview}>
+            <EyeIcon />
+            {t('media.openPreview')}
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onClick={onOpen}>
           <ExternalLinkIcon />
           {t('media.openFile')}
@@ -1138,6 +1206,7 @@ function FileTile({
   source,
   modified,
   onOpen,
+  onPreview,
   onReveal,
   onCopyPath,
   onRename,
@@ -1146,9 +1215,8 @@ function FileTile({
   onToggleSelected
 }: FileItemProps) {
   const t = useT()
-  const [broken, setBroken] = useState(false)
+  const clicks = usePreviewClick(selecting, onToggleSelected, onOpen, onPreview)
   const Icon = GROUP_ICONS[file.group]
-  const showThumbnail = file.thumbnail && !broken
   const description = [
     t(MEDIA_GROUP_KEYS[file.group]),
     file.extension.toUpperCase(),
@@ -1163,8 +1231,8 @@ function FileTile({
           render={
             <button
               type="button"
-              onClick={selecting ? onToggleSelected : undefined}
-              onDoubleClick={selecting ? undefined : onOpen}
+              onClick={clicks.onClick}
+              onDoubleClick={clicks.onDoubleClick}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') onOpen()
               }}
@@ -1190,18 +1258,10 @@ function FileTile({
             </span>
           )}
           <div className="bg-muted/60 flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg">
-            {showThumbnail ? (
-              <img
-                src={thumbnailUrl(file)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                onError={() => setBroken(true)}
-                className="size-full object-cover"
-              />
-            ) : (
-              <Icon className="text-muted-foreground size-9" />
-            )}
+            <MediaThumbnail
+              file={file}
+              fallback={<Icon className="text-muted-foreground size-9" />}
+            />
           </div>
           <div className="min-w-0">
             <div className="truncate text-sm font-medium">{file.name}</div>
@@ -1215,6 +1275,12 @@ function FileTile({
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-52">
+          {onPreview && (
+            <ContextMenuItem onClick={onPreview}>
+              <EyeIcon />
+              {t('media.openPreview')}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={onOpen}>
             <ExternalLinkIcon />
             {t('media.openFile')}

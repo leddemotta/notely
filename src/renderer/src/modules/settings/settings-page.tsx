@@ -1,5 +1,6 @@
 import { NavLink, useParams } from 'react-router'
 import {
+  BotIcon,
   DatabaseIcon,
   HardDriveIcon,
   InfoIcon,
@@ -7,7 +8,8 @@ import {
   PaletteIcon,
   PenLineIcon,
   ShieldIcon,
-  SlidersHorizontalIcon
+  SlidersHorizontalIcon,
+  TagIcon
 } from 'lucide-react'
 import { PageShell } from '@/components/shared/page-shell'
 import { useT } from '@/i18n'
@@ -23,6 +25,8 @@ import {
   ShortcutsSection,
   StorageSection
 } from './settings-sections'
+import { TagSettings } from './tag-settings'
+import { AiAgentsSection } from './mcp-settings'
 
 const SECTIONS: Array<{
   id: string
@@ -43,10 +47,12 @@ const SECTIONS: Array<{
     component: AppearanceSection
   },
   { id: 'editor', label: 'settings.editor', icon: PenLineIcon, component: EditorSection },
+  { id: 'tags', label: 'settings.tags', icon: TagIcon, component: TagSettings },
   { id: 'security', label: 'settings.security', icon: ShieldIcon, component: SecuritySection },
   { id: 'storage', label: 'settings.storage', icon: HardDriveIcon, component: StorageSection },
   { id: 'backup', label: 'settings.backup', icon: DatabaseIcon, component: BackupSection },
   { id: 'shortcuts', label: 'settings.shortcuts', icon: KeyboardIcon, component: ShortcutsSection },
+  { id: 'ai-agents', label: 'settings.aiAgents', icon: BotIcon, component: AiAgentsSection },
   { id: 'about', label: 'settings.about', icon: InfoIcon, component: AboutSection }
 ]
 

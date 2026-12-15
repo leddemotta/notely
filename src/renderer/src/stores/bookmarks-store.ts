@@ -18,6 +18,8 @@ interface BookmarksState {
   load: () => Promise<void>
   create: (input: CreateBookmarkInput) => Promise<{ bookmark: Bookmark; metadata: MetadataResult }>
   update: (input: UpdateBookmarkInput) => Promise<Bookmark>
+  /** Replaces the bookmark's tags. */
+  setTags: (id: string, tagIds: string[]) => Promise<void>
   refresh: (id: string) => Promise<MetadataResult>
   remove: (id: string) => Promise<void>
   toggleFavorite: (id: string) => Promise<void>
@@ -61,6 +63,11 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => ({
     const result = await notely.bookmarks.create(input)
     await get().load()
     return result
+  },
+
+  setTags: async (id, tagIds) => {
+    await notely.tags.set({ target: 'bookmark', id, tagIds })
+    await get().load()
   },
 
   update: async (input) => {

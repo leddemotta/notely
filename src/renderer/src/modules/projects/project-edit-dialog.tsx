@@ -36,6 +36,7 @@ import { readableTextColor } from '@/lib/color'
 import { STATUS_KEYS } from '@/lib/project-status'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
+import { TagPicker } from '@/components/shared/tags'
 
 export function ProjectFormFields({
   form,
@@ -219,9 +220,10 @@ function ProjectEditForm({
   onClose: () => void
   t: Translate
 }) {
-  const { update, pickLogo, removeLogo } = useProjectsStore()
+  const { update, pickLogo, removeLogo, setTags } = useProjectsStore()
   const schema = useMemo(() => buildProjectSchema(t), [t])
   const [logoUrl, setLogoUrl] = useState<string | null>(project.logoUrl)
+  const [tagIds, setTagIds] = useState<string[]>(project.tagIds)
   const form = useForm<ProjectFormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -247,6 +249,7 @@ function ProjectEditForm({
           repositoryUrl: normalizeWebUrl(values.repositoryUrl)
         }
       })
+      if (tagIds.join() !== project.tagIds.join()) await setTags(project.id, tagIds)
       toast.success(t('project.saved'))
       onClose()
     } catch (error) {
@@ -305,6 +308,10 @@ function ProjectEditForm({
           showStatus
           locked={project.isSystem}
         />
+        <Field className="pb-4">
+          <FieldLabel>{t('tags.title')}</FieldLabel>
+          <TagPicker value={tagIds} onChange={setTagIds} />
+        </Field>
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>

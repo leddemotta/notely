@@ -30,6 +30,10 @@ interface TasksState {
   loadProject: (projectId: string) => Promise<void>
   create: (input: CreateTaskInput) => Promise<Task>
   update: (input: UpdateTaskInput) => Promise<Task>
+  /** Replaces the task's tags, then refreshes the lists showing it. */
+  setTags: (id: string, tagIds: string[]) => Promise<void>
+  /** Reloads the lists showing a task (after its images changed). */
+  refreshTask: (id: string) => Promise<void>
   toggle: (id: string) => Promise<void>
   remove: (id: string) => Promise<void>
   /** Copies a task, on its day (right after it) or onto another day. */
@@ -174,6 +178,15 @@ export const useTasksStore = create<TasksState>((set, get) => {
       const task = await notely.tasks.update(input)
       await refreshAll([before?.projectId, task.projectId])
       return task
+    },
+
+    setTags: async (id, tagIds) => {
+      await notely.tags.set({ target: 'task', id, tagIds })
+      await refreshAll([findTask(id)?.projectId])
+    },
+
+    refreshTask: async (id) => {
+      await refreshAll([findTask(id)?.projectId])
     },
 
     toggle: async (id) => {

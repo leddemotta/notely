@@ -81,6 +81,7 @@ function createFallbackApi(): NotelyApi {
       summary: async () => ({ pendingToday: 0, completedToday: 0, overdue: 0, openByProject: {} }),
       days: async () => ({ past: [], upcoming: [] })
     },
+    tags: { ...unavailable<NotelyApi['tags']>('tags'), list: async () => [] },
     quickNotes: {
       ...unavailable<NotelyApi['quickNotes']>('quickNotes'),
       list: async () => []
@@ -138,6 +139,20 @@ function createFallbackApi(): NotelyApi {
       scan: async () => ({ sources: [], files: [], truncated: false, scannedAt: Date.now() })
     },
     assets: unavailable<NotelyApi['assets']>('assets'),
+    mcp: {
+      ...unavailable<NotelyApi['mcp']>('mcp'),
+      getState: async () => ({
+        enabled: false,
+        status: 'off',
+        clients: 0,
+        error: null,
+        hasToken: false,
+        protectionAvailable: false,
+        bridgePath: '',
+        pipeName: ''
+      })
+    },
+    data: { onChanged: noop },
     documents: {
       ...unavailable<NotelyApi['documents']>('documents'),
       status: async () => ({

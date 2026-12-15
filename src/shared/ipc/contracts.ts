@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { globalSearchInputSchema, globalSearchResultSchema } from '../schemas/search'
 import { updateStateSchema } from '../schemas/updates'
+import { dataChangedEventSchema, mcpCopyKindSchema, mcpStateSchema } from '../schemas/mcp'
 import { backupInfoSchema, backupOverviewSchema } from '../schemas/backup'
 import {
   applyTemplateInputSchema,
@@ -22,6 +23,13 @@ import {
 } from '../schemas/vault'
 import { rendererSettingsPatchSchema, settingsSchema } from '../schemas/settings'
 import { DATA_DIRECTORIES } from '../constants/storage'
+import {
+  createTagInputSchema,
+  setTagsInputSchema,
+  tagSchema,
+  tagIdsSchema,
+  updateTagInputSchema
+} from '../schemas/tags'
 import {
   createProjectInputSchema,
   idSchema,
@@ -61,6 +69,8 @@ import {
   updateCategoryInputSchema
 } from '../schemas/bookmarks'
 import {
+  addTaskAttachmentInputSchema,
+  taskAttachmentSchema,
   countResultSchema,
   createTaskInputSchema,
   isoDaySchema,
@@ -244,6 +254,24 @@ export const ipcContracts = {
   'tasks:calendar': { input: taskCalendarInputSchema, output: z.array(taskCalendarDaySchema) },
   'tasks:timer': { input: taskTimerInputSchema, output: taskSchema },
   'tasks:expire-timers': { input: noInput, output: expiredTimersSchema },
+  'tasks:attachments': {
+    input: z.object({ taskId: idSchema }),
+    output: z.array(taskAttachmentSchema)
+  },
+  'tasks:attachment-add': { input: addTaskAttachmentInputSchema, output: taskAttachmentSchema },
+  /** Opens the native file dialog in main and copies the picked images. */
+  'tasks:attachment-pick': {
+    input: z.object({ taskId: idSchema }),
+    output: z.array(taskAttachmentSchema)
+  },
+  'tasks:attachment-remove': { input: idInput, output: z.void() },
+  'tasks:attachment-open': { input: idInput, output: z.void() },
+  'tags:list': { input: noInput, output: z.array(tagSchema) },
+  'tags:create': { input: createTagInputSchema, output: tagSchema },
+  'tags:update': { input: updateTagInputSchema, output: tagSchema },
+  'tags:delete': { input: idInput, output: z.void() },
+  /** Replaces the tags of a task, project or bookmark; returns the stored ids. */
+  'tags:set': { input: setTagsInputSchema, output: tagIdsSchema },
 
   // Quick notes (scratchpad inbox on the home page)
   'quick-notes:list': { input: noInput, output: z.array(quickNoteSchema) },
@@ -334,6 +362,11 @@ export const ipcContracts = {
   'updates:download': { input: noInput, output: updateStateSchema },
   'updates:install': { input: noInput, output: z.void() },
 
+  // AI agents (local MCP pipe; the token never leaves the main process)
+  'mcp:get-state': { input: noInput, output: mcpStateSchema },
+  'mcp:copy': { input: mcpCopyKindSchema, output: z.void() },
+  'mcp:regenerate-token': { input: noInput, output: mcpStateSchema },
+
   // Global search (the vault is never searched)
   'search:global': { input: globalSearchInputSchema, output: globalSearchResultSchema },
 
@@ -413,7 +446,10 @@ export const ipcEvents = {
   /** Quick notes were changed from another window: reload the list. */
   'quick-notes:changed': z.object({}),
   /** Settings changed in another window (sent to the floating quick note window). */
-  'settings:changed': settingsSchema
+  'settings:changed': settingsSchema,
+  'mcp:state-changed': mcpStateSchema,
+  /** An AI agent (MCP) changed data: reload the matching lists. */
+  'data:changed': dataChangedEventSchema
 } as const
 
 export type IpcEvents = typeof ipcEvents

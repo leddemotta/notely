@@ -14,7 +14,9 @@ export const DATA_DIRECTORIES = {
   settings: 'settings',
   logs: 'logs',
   /** Soft-deleted projects, folders and notes wait here until purged. */
-  trash: 'trash'
+  trash: 'trash',
+  /** Files attached to tasks: `attachments/tasks/<taskId>/<uuid>.<ext>`. */
+  attachments: 'attachments'
 } as const
 
 export type DataDirectoryKey = keyof typeof DATA_DIRECTORIES

@@ -28,11 +28,13 @@ export default defineConfig({
         // The dev server needs ws/http localhost for HMR; the packaged app must not allow them.
         name: 'notely-production-csp',
         apply: 'build',
-        transformIndexHtml: (html: string) =>
-          html.replace(
-            " connect-src 'self' ws://localhost:* http://localhost:*;",
-            " connect-src 'self';"
-          )
+        transformIndexHtml: (html: string) => {
+          // notely-asset: stays: pdf.js reads linked PDFs with fetch.
+          const dev = " connect-src 'self' notely-asset: ws://localhost:* http://localhost:*;"
+          if (!html.includes(dev))
+            throw new Error('index.html CSP changed: update notely-production-csp')
+          return html.replace(dev, " connect-src 'self' notely-asset:;")
+        }
       }
     ]
   }

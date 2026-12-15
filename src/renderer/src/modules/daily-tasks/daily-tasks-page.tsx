@@ -69,6 +69,8 @@ import { isQuickTask, pinQuickTasks } from '@/lib/quick-timer'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
+import { matchesTags } from '@/lib/tag-filter'
+import { TagPicker } from '@/components/shared/tags'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useSettingsStore } from '@/stores/settings-store'
@@ -169,6 +171,7 @@ export function DailyTasksPage(): React.JSX.Element {
 
   const [projectFilter, setProjectFilter] = useState<string>('all')
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all')
+  const [tagFilter, setTagFilter] = useState<string[]>([])
   const sort = useSettingsStore((state) => state.settings.general.taskSort)
   const setSort = (next: TaskSort) =>
     void updateSettings({ general: { taskSort: next } }).catch(errorToast(t))
@@ -242,7 +245,7 @@ export function DailyTasksPage(): React.JSX.Element {
         return false
       }
       if (needle && !task.title.toLowerCase().includes(needle)) return false
-      return true
+      return matchesTags(task.tagIds, tagFilter)
     }
     // Quick tasks (with a timer) always sit on top of their column, above every priority.
     const order = (list: Task[]) =>
@@ -257,9 +260,13 @@ export function DailyTasksPage(): React.JSX.Element {
       pending: order(dayTasks.filter((task) => task.status === 'pending')),
       completed: order(dayTasks.filter((task) => task.status === 'completed'))
     } satisfies Record<TaskStatus, Task[]>
-  }, [tasks, backlog, projects, projectFilter, priorityFilter, query, sort])
+  }, [tasks, backlog, projects, projectFilter, priorityFilter, tagFilter, query, sort])
 
-  const filtersActive = projectFilter !== 'all' || priorityFilter !== 'all' || query.trim() !== ''
+  const filtersActive =
+    projectFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    tagFilter.length > 0 ||
+    query.trim() !== ''
 
   /** Moves every card a column shows (so with filters on, only those) to another day. */
   const moveColumn = (list: Task[], target: string) => {
@@ -604,6 +611,7 @@ export function DailyTasksPage(): React.JSX.Element {
             ))}
           </SelectContent>
         </Select>
+        <TagPicker variant="filter" value={tagFilter} onChange={setTagFilter} />
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

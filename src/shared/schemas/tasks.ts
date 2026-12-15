@@ -39,10 +39,52 @@ export const taskSchema = z.object({
   /** Time left while the timer is paused. */
   timerRemainingMs: z.number().int().nonnegative().nullable(),
   sortOrder: z.number().int(),
+  /** Images attached to the task (listed with `tasks:attachments`). */
+  attachmentCount: z.number().int().nonnegative(),
+  /** Tags of the shared tag list (`tags:list`). */
+  tagIds: z.array(idSchema),
   createdAt: z.number().int(),
   updatedAt: z.number().int()
 })
 export type Task = z.infer<typeof taskSchema>
+
+/** Image formats a task can hold (shown in the app, so only what Chromium renders). */
+export const TASK_ATTACHMENT_MIME_TYPES = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'image/bmp': '.bmp',
+  'image/avif': '.avif'
+} as const
+export type TaskAttachmentMimeType = keyof typeof TASK_ATTACHMENT_MIME_TYPES
+export const MAX_TASK_ATTACHMENTS = 30
+
+export const taskAttachmentSchema = z.object({
+  id: idSchema,
+  taskId: idSchema,
+  name: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number().int().nonnegative(),
+  /** `notely-asset://attachments/<taskId>/<file>` for <img>. */
+  url: z.string(),
+  createdAt: z.number().int()
+})
+export type TaskAttachment = z.infer<typeof taskAttachmentSchema>
+
+/** A pasted or dropped image, sent as bytes (the renderer never sends file paths). */
+export const addTaskAttachmentInputSchema = z.object({
+  taskId: idSchema,
+  name: z.string().trim().min(1).max(255),
+  mimeType: z.enum(
+    Object.keys(TASK_ATTACHMENT_MIME_TYPES) as [TaskAttachmentMimeType, ...TaskAttachmentMimeType[]]
+  ),
+  dataBase64: z
+    .string()
+    .min(1)
+    .max(36 * 1024 * 1024)
+})
+export type AddTaskAttachmentInput = z.infer<typeof addTaskAttachmentInputSchema>
 
 const titleSchema = z.string().trim().min(1).max(500)
 const descriptionSchema = z

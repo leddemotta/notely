@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { matchesTags } from '@/lib/tag-filter'
+import { TagList, TagPicker } from '@/components/shared/tags'
 import { useSearchParams } from 'react-router'
 import {
   CopyIcon,
@@ -73,6 +75,7 @@ export function PasswordsPage(): React.JSX.Element {
   const whenUnlocked = (action: () => void) => () => (locked ? requestUnlock(moduleName) : action())
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
+  const [tagFilter, setTagFilter] = useState<string[]>([])
   const [generatorOpen, setGeneratorOpen] = useState(false)
   const [dialog, setDialog] = useState<{ open: boolean; entry: PasswordSummary | null }>({
     open: false,
@@ -99,6 +102,7 @@ export function PasswordsPage(): React.JSX.Element {
     const needle = query.trim().toLowerCase()
     return entries
       .filter((entry) => category === 'all' || entry.category === category)
+      .filter((entry) => matchesTags(entry.tagIds, tagFilter))
       .filter(
         (entry) =>
           needle.length === 0 ||
@@ -106,7 +110,7 @@ export function PasswordsPage(): React.JSX.Element {
             .toLowerCase()
             .includes(needle)
       )
-  }, [entries, category, query])
+  }, [entries, category, query, tagFilter])
 
   const openUrl = (url: string) =>
     void notely.shell.openExternal(url).catch(() => toast.error(t('common.linkFailed')))
@@ -184,6 +188,7 @@ export function PasswordsPage(): React.JSX.Element {
                   ))}
                 </SelectContent>
               </Select>
+              <TagPicker variant="filter" value={tagFilter} onChange={setTagFilter} />
             </>
           )}
         </>
@@ -297,11 +302,16 @@ export function PasswordsPage(): React.JSX.Element {
                       <SecretField entryId={entry.id} labelKey="secret.password" />
                     </TableCell>
                     <TableCell>
-                      {entry.category ? (
-                        <Badge variant="secondary">{entry.category}</Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {entry.category ? (
+                          <Badge variant="secondary">{entry.category}</Badge>
+                        ) : (
+                          entry.tagIds.length === 0 && (
+                            <span className="text-muted-foreground">—</span>
+                          )
+                        )}
+                        <TagList tagIds={entry.tagIds} max={3} />
+                      </div>
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {projects.find((project) => project.id === entry.projectId)?.name ?? '—'}

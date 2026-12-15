@@ -50,5 +50,13 @@ export default defineConfig(
       'react-hooks/set-state-in-effect': 'off'
     }
   },
+  {
+    // Plain CommonJS run by MCP clients with their own Node.js (no build step, no TypeScript).
+    files: ['resources/mcp/**/*.cjs'],
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+      '@typescript-eslint/explicit-function-return-type': 'off'
+    }
+  },
   eslintConfigPrettier
 )

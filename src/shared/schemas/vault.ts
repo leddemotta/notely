@@ -46,7 +46,9 @@ export const apiKeyMetaSchema = z.object({
   environment: z.enum(ENVIRONMENTS),
   category: text(80).default(''),
   description: optionalText(2000),
-  expirationDate: isoDay.nullable().default(null)
+  expirationDate: isoDay.nullable().default(null),
+  /** Shared tags (ids of `tags:list`), kept inside the encrypted record. */
+  tagIds: z.array(idSchema).max(20).default([])
 })
 
 export const passwordMetaSchema = z.object({
@@ -55,7 +57,9 @@ export const passwordMetaSchema = z.object({
   loginIdentifier: text(500).default(''),
   identifierType: z.enum(IDENTIFIER_TYPES),
   category: text(80).default(''),
-  notes: optionalText(5000)
+  notes: optionalText(5000),
+  /** Shared tags (ids of `tags:list`), kept inside the encrypted record. */
+  tagIds: z.array(idSchema).max(20).default([])
 })
 
 const secretValue = z.string().min(1).max(20_000)
@@ -134,7 +138,8 @@ export const apiKeyIndexEntrySchema = z.object({
   category: z.string(),
   credentialType: z.enum(CREDENTIAL_TYPES),
   environment: z.enum(ENVIRONMENTS),
-  expirationDate: isoDay.nullable()
+  expirationDate: isoDay.nullable(),
+  tagIds: z.array(z.string()).default([])
 })
 export type ApiKeyIndexEntry = z.infer<typeof apiKeyIndexEntrySchema>
 
@@ -143,7 +148,8 @@ export const passwordIndexEntrySchema = z.object({
   kind: z.literal('password'),
   name: z.string(),
   websiteUrl: z.string().nullable(),
-  category: z.string()
+  category: z.string(),
+  tagIds: z.array(z.string()).default([])
 })
 export type PasswordIndexEntry = z.infer<typeof passwordIndexEntrySchema>
 
@@ -169,7 +175,8 @@ export function toIndexEntry(summary: VaultEntrySummary): VaultIndexEntry {
     updatedAt: summary.updatedAt,
     name: summary.name,
     websiteUrl: summary.websiteUrl,
-    category: summary.category
+    category: summary.category,
+    tagIds: summary.tagIds
   }
   if (summary.kind === 'api_key') {
     return {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router'
@@ -14,6 +14,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { TagPicker } from '@/components/shared/tags'
 import { useT } from '@/i18n'
 import { ProjectFormFields } from '@/modules/projects/project-edit-dialog'
 import { buildProjectSchema, PROJECT_COLORS, type ProjectFormValues } from '@/lib/project-form'
@@ -40,9 +42,16 @@ export function NewProjectDialog(): React.JSX.Element {
     }
   })
 
+  const [tagIds, setTagIds] = useState<string[]>([])
+  const setProjectTags = useProjectsStore((state) => state.setTags)
   useEffect(() => {
     if (!open) form.reset()
   }, [open, form])
+  /** Closing (saved or cancelled) starts the next project without tags. */
+  const changeOpen = (next: boolean) => {
+    setOpen(next)
+    if (!next) setTagIds([])
+  }
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -54,7 +63,8 @@ export function NewProjectDialog(): React.JSX.Element {
         repositoryUrl: normalizeWebUrl(values.repositoryUrl),
         status: 'active'
       })
-      setOpen(false)
+      if (tagIds.length > 0) await setProjectTags(project.id, tagIds)
+      changeOpen(false)
       toast.success(t('project.created', { name: project.name }))
       navigate(`/projects/${project.id}`)
     } catch (error) {
@@ -63,7 +73,7 @@ export function NewProjectDialog(): React.JSX.Element {
   })
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={onSubmit}>
           <DialogHeader>
@@ -72,9 +82,13 @@ export function NewProjectDialog(): React.JSX.Element {
           <DialogBody>
             <DialogDescription>{t('project.newDescription')}</DialogDescription>
             <ProjectFormFields form={form} t={t} idPrefix="new-project" showStatus={false} />
+            <Field className="pb-4">
+              <FieldLabel>{t('tags.title')}</FieldLabel>
+              <TagPicker value={tagIds} onChange={setTagIds} />
+            </Field>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => changeOpen(false)}>
               {t('common.cancel')}
             </Button>
             <Button type="submit">{t('project.create')}</Button>

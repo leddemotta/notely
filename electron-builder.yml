@@ -18,6 +18,15 @@ files:
   # onnxruntime-node (offline speech-to-text) ships binaries for every platform; keep win32-x64.
   - '!**/onnxruntime-node/bin/napi-v6/{darwin,linux}/**'
   - '!**/onnxruntime-node/bin/napi-v6/win32/arm64/**'
+  # The MCP bridge ships beside the app instead (extraResources below).
+  - '!resources/mcp/**'
+# Started by MCP clients with their own Node.js, so it must be a plain file outside the asar:
+# <install dir>/resources/mcp/notely-mcp.cjs (process.resourcesPath/mcp).
+extraResources:
+  - from: resources/mcp
+    to: mcp
+    filter:
+      - notely-mcp.cjs
 asarUnpack:
   - resources/**
   - '**/*.node'

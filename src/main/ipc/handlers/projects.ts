@@ -9,7 +9,12 @@ import type { RegisterFn } from '@main/ipc/types'
 
 export function registerProjectHandlers(
   register: RegisterFn,
-  services: { projects: ProjectService; getMainWindow: () => BrowserWindow | null }
+  services: {
+    projects: ProjectService
+    getMainWindow: () => BrowserWindow | null
+    /** A project was deleted: drop its tag links. */
+    onDeleted?: (id: string) => void
+  }
 ): void {
   const guard = async <T>(fn: () => Promise<T> | T): Promise<T> => {
     try {
@@ -27,7 +32,10 @@ export function registerProjectHandlers(
   register('projects:get', ({ id }) => services.projects.get(id))
   register('projects:create', (input) => services.projects.create(input))
   register('projects:update', (input) => guard(() => services.projects.update(input)))
-  register('projects:delete', ({ id }) => guard(() => services.projects.delete(id)))
+  register('projects:delete', async ({ id }) => {
+    await guard(() => services.projects.delete(id))
+    services.onDeleted?.(id)
+  })
   register('projects:remove-logo', ({ id }) => guard(() => services.projects.removeLogo(id)))
   register('projects:pick-logo', async ({ id }) => {
     const window = services.getMainWindow()

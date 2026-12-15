@@ -40,5 +40,28 @@ export const tasks = sqliteTable(
   ]
 )
 
+/**
+ * Images attached to a task. The files live in `attachments/tasks/<taskId>/<fileName>` inside
+ * the data folder (included in backups); `fileName` is generated (`<uuid>.<ext>`), never a path.
+ */
+export const taskAttachments = sqliteTable(
+  'task_attachments',
+  {
+    id: id(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    fileName: text('file_name').notNull(),
+    /** Name the user saw (pasted images get a generated one). Display only. */
+    originalName: text('original_name').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sortOrder: sortOrder(),
+    createdAt: createdAt()
+  },
+  (table) => [index('task_attachments_task_id_idx').on(table.taskId, table.sortOrder)]
+)
+
 export type Task = typeof tasks.$inferSelect
 export type NewTask = typeof tasks.$inferInsert
+export type TaskAttachment = typeof taskAttachments.$inferSelect

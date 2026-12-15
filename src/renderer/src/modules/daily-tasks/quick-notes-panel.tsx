@@ -33,7 +33,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/shared/empty-state'
+import { VoiceRecorder } from '@/components/shared/voice-recorder'
 import { useT, type Translate } from '@/i18n'
+import { appendTranscript } from '@/lib/audio'
 import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
 import { useProjectsStore } from '@/stores/projects-store'
@@ -300,6 +302,12 @@ function QuickNoteCard({
           onSelect={onChangeProject}
         />
         <div className="flex-1" />
+        <VoiceRecorder
+          compact
+          onAppendTranscript={(text) =>
+            handleChange(appendTranscript(latestContentRef.current, text))
+          }
+        />
         <QuickNoteEditButton t={t} content={content} onSave={replaceContent} />
         <TransferToNotePopover
           t={t}

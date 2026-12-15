@@ -56,7 +56,11 @@ export class BookmarkService {
   constructor(
     private readonly bookmarks: BookmarkRepository,
     private readonly projects: ProjectRepository,
-    private readonly paths: DataPaths
+    private readonly paths: DataPaths,
+    /** Tag ids per bookmark (the tag service); without it bookmarks have no tags. */
+    private readonly tagIds?: (ids: string[]) => Map<string, string[]>,
+    /** A bookmark was deleted: drop its tag links. */
+    private readonly onDeleted?: (id: string) => void
   ) {}
 
   list(filter: { categoryId?: string; projectId?: string; favoritesOnly: boolean }): Bookmark[] {
@@ -151,6 +155,7 @@ export class BookmarkService {
       await fs.rm(join(this.paths.directories.favicons, current.faviconPath), { force: true })
     }
     this.bookmarks.delete(id)
+    this.onDeleted?.(id)
   }
 
   reorder(orderedIds: string[]): void {
@@ -250,6 +255,7 @@ export class BookmarkService {
       categoryId: row.categoryId,
       projectId: row.projectId,
       isFavorite: row.isFavorite,
+      tagIds: this.tagIds?.([row.id]).get(row.id) ?? [],
       sortOrder: row.sortOrder,
       createdAt: row.createdAt.getTime(),
       updatedAt: row.updatedAt.getTime()

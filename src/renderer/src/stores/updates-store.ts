@@ -40,9 +40,16 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
 export function connectUpdates(
   onChange: (next: UpdateState, previous: UpdateState) => void
 ): () => void {
+  // The startup check may finish before this window subscribes: replay a pending update once.
   void useUpdatesStore
     .getState()
     .refresh()
+    .then(() => {
+      const current = useUpdatesStore.getState().state
+      if (current.status === 'available' || current.status === 'downloaded') {
+        onChange(current, INITIAL)
+      }
+    })
     .catch(() => undefined)
   return notely.updates.onStateChanged((next) => {
     const previous = useUpdatesStore.getState().state

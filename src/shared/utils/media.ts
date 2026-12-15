@@ -55,6 +55,34 @@ export function hasThumbnail(name: string): boolean {
   return THUMBNAIL_EXTENSIONS.has(fileExtension(name))
 }
 
+/** What the in-app viewer can show for a file (Chromium-playable videos, PDFs through pdf.js). */
+export type MediaPreview = 'image' | 'video' | 'pdf'
+
+/** Containers Chromium plays natively; `.mov` works when it holds H.264 (the common case). */
+const PREVIEW_VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv'])
+
+export function mediaPreviewKind(name: string): MediaPreview | null {
+  const extension = fileExtension(name)
+  if (THUMBNAIL_EXTENSIONS.has(extension)) return 'image'
+  if (PREVIEW_VIDEO_EXTENSIONS.has(extension)) return 'video'
+  if (extension === 'pdf') return 'pdf'
+  return null
+}
+
+const PREVIEW_CONTENT_TYPES: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  mov: 'video/mp4',
+  ogv: 'video/ogg',
+  pdf: 'application/pdf'
+}
+
+/** Content type the asset protocol sends for a previewable video or PDF (images are sniffed). */
+export function previewContentType(name: string): string | null {
+  return PREVIEW_CONTENT_TYPES[fileExtension(name)] ?? null
+}
+
 /** Folders that are never scanned: tooling output and version control, not media. */
 export const SKIPPED_DIRECTORIES = new Set([
   'node_modules',

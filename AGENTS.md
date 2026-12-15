@@ -5,6 +5,7 @@ Guidance for AI coding agents (and humans) contributing to this repository.
 ## Ground rules
 
 - Windows-only Electron desktop app, local-first. Never add servers, REST APIs, telemetry, analytics, cloud storage or external auth.
+  - The one approved exception is the **local MCP endpoint for AI agents** (`src/main/services/mcp/`, see `docs/MCP.md`): a Windows named pipe (never a TCP/HTTP port), off by default (`settings.mcp.enabled`), token challenge–response on every connection, tools that go through the existing services only. The vault, settings, backups, the data folder and the shell must never be exposed through it, and the token never reaches the renderer or the logs.
 - Renderer ↔ main communication goes only through the typed IPC contracts in `src/shared/ipc/contracts.ts` and the preload bridge in `src/preload/index.ts`. Never expose `ipcRenderer`, Node or the filesystem to the renderer.
 - Encryption, database and filesystem access live in the main process only.
 - Secrets never go to logs, Zustand stores, LocalStorage, crash reports or the FTS index.

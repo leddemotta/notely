@@ -101,6 +101,14 @@ export const updateSettingsSchema = z.object({
   autoCheck: z.boolean().default(true)
 })
 
+/**
+ * AI agents (MCP): a local named pipe that MCP clients (Claude Code, Claude Desktop) reach through
+ * the bundled bridge script. Off by default; the access token never lives in this file.
+ */
+export const mcpSettingsSchema = z.object({
+  enabled: z.boolean().default(false)
+})
+
 /** Custom key bindings for global shortcuts: shortcut id → "Ctrl+Shift+K". Missing ids use defaults. */
 export const shortcutSettingsSchema = z.object({
   bindings: z.record(z.string().max(60), z.string().min(1).max(40)).default({})
@@ -139,6 +147,7 @@ export const settingsSchema = z.object({
   backup: backupSettingsSchema.default(backupSettingsSchema.parse({})),
   shortcuts: shortcutSettingsSchema.default(shortcutSettingsSchema.parse({})),
   updates: updateSettingsSchema.default(updateSettingsSchema.parse({})),
+  mcp: mcpSettingsSchema.default(mcpSettingsSchema.parse({})),
   window: windowSettingsSchema.default(windowSettingsSchema.parse({}))
 })
 
@@ -171,6 +180,7 @@ export const settingsPatchSchema = z.object({
   backup: patchOf(backupSettingsSchema).optional(),
   shortcuts: patchOf(shortcutSettingsSchema).optional(),
   updates: patchOf(updateSettingsSchema).optional(),
+  mcp: patchOf(mcpSettingsSchema).optional(),
   window: patchOf(windowSettingsSchema).optional()
 })
 
@@ -198,6 +208,7 @@ export function applySettingsPatch(current: AppSettings, patch: SettingsPatch): 
     backup: { ...current.backup, ...patch.backup },
     shortcuts: { ...current.shortcuts, ...patch.shortcuts },
     updates: { ...current.updates, ...patch.updates },
+    mcp: { ...current.mcp, ...patch.mcp },
     window: { ...current.window, ...patch.window }
   }
   return settingsSchema.parse(merged)

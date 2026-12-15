@@ -41,8 +41,12 @@
 - `services/bookmarks` — `metadata-fetcher.ts` (SSRF-safe fetch with manual redirects, Cheerio parsing, favicon download) and `BookmarkService` (normalisation, duplicates, categories, favicon cache) over `BookmarkRepository`.
 - `services/tasks` — `TaskService` (CRUD, toggling with `completed_at`, per-day ordering, move pending, carry-over of unfinished past tasks to today, clear completed, summaries, day history) over `TaskRepository`.
 - `services/conversion` — `Pandoc` (execFile wrapper + detection), `html-sanitizer`, `ConversionService` (import/export), `pdf-export` (hidden window `printToPDF`).
-- `services/assets` + `security/asset-protocol.ts` — image storage and the `notely-asset://` protocol that serves only files inside a project directory, plus `notely-asset://media/<sourceId>/…` image thumbnails from linked media folders (resolved and re-validated by `MediaService`).
+- `services/assets` + `security/asset-protocol.ts` — image storage and the `notely-asset://` protocol that serves only files inside a project directory, plus `notely-asset://media/<sourceId>/…` previews (images, videos, PDFs) from linked media folders and `notely-asset://attachments/<taskId>/<file>` task images (resolved and re-validated by `MediaService`).
 - `services/media` — `MediaService` over `MediaRepository`: folders/files anywhere on disk linked to a project (absolute path only), on-demand scan with limits, extension classification (`shared/utils/media.ts`), and `resolveFile` which turns `{ sourceId, relativePath }` back into an absolute path only when it stays inside the source.
+- `services/tags` — `TagService` over `TagRepository`: the shared tag list, `entity_tags` for tasks/projects/bookmarks (vault records keep their tag ids inside the encrypted meta), usage counts and a startup sweep of rows whose item is gone.
+- `services/tasks/task-attachment-service.ts` — task images: magic-byte check, files in `attachments/tasks/<taskId>/`, rows in `task_attachments`, copy on duplicate, removal with the task. `TaskService` receives attachment counts, tag lookups and delete/duplicate hooks through `TaskExtras`, so it stays independent.
+- `services/mcp` — local MCP endpoint for AI agents (see `docs/MCP.md`): named-pipe server, HMAC challenge–response (`mcp-auth.ts`), JSON-RPC (`mcp-protocol.ts`) and tools over the existing services (`mcp-tools.ts`); the stdio bridge for MCP clients is `resources/mcp/notely-mcp.cjs`.
+- `security/byte-range.ts` and `security/asset-cors.ts` — byte ranges and the app-origin-only CORS answer for videos and PDFs served by `notely-asset://media/…`.
 - `ipc/handlers/*` — channel implementations per domain; `ipc/register.ts` wires them.
 - `utils/` — atomic file helpers, hashing, safe file names, file logger.
 

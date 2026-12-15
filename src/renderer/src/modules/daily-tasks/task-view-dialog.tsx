@@ -1,4 +1,5 @@
 import { CalendarDaysIcon, FlagIcon, FolderIcon, ListTodoIcon, PencilIcon } from 'lucide-react'
+import { Link } from 'react-router'
 import type { Project } from '@shared/schemas/projects'
 import type { Task } from '@shared/schemas/tasks'
 import { Badge } from '@/components/ui/badge'
@@ -12,10 +13,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { TagList } from '@/components/shared/tags'
 import { useLocale, useT } from '@/i18n'
 import { formatLongDay, formatRelativeDate } from '@/lib/format'
 import { PRIORITY_KEYS, PRIORITY_STYLES } from '@/lib/task-priority'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
+import { TaskAttachments } from './task-attachments'
 import { cn } from '@/lib/utils'
 
 interface TaskViewDialogProps {
@@ -60,7 +63,17 @@ export function TaskViewDialog({
                   </Badge>
                 )}
                 {project && (
-                  <Badge variant="outline" className="max-w-48 gap-1">
+                  <Badge
+                    variant="outline"
+                    className="hover:bg-muted max-w-48 gap-1"
+                    render={
+                      <Link
+                        to={`/projects/${project.id}`}
+                        onClick={onClose}
+                        title={t('tasks.openProject', { name: project.name })}
+                      />
+                    }
+                  >
                     <FolderIcon className="size-3 shrink-0" />
                     <span className="truncate">{project.name}</span>
                   </Badge>
@@ -71,6 +84,7 @@ export function TaskViewDialog({
                     {formatLongDay(task.scheduledDate, locale)}
                   </Badge>
                 )}
+                <TagList tagIds={task.tagIds} />
               </div>
             </DialogHeader>
             <DialogBody>
@@ -83,6 +97,9 @@ export function TaskViewDialog({
                   <p className="text-muted-foreground text-sm">{t('tasks.noDescription')}</p>
                 )}
               </div>
+              {task.attachmentCount > 0 && (
+                <TaskAttachments key={task.id} taskId={task.id} className="mt-4" />
+              )}
             </DialogBody>
             <DialogFooter className="items-center sm:justify-between">
               <span className="text-muted-foreground text-xs">

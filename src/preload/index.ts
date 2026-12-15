@@ -143,7 +143,19 @@ const notelyApi = {
     days: method('tasks:days'),
     calendar: method('tasks:calendar'),
     timer: method('tasks:timer'),
-    expireTimers: methodNoInput('tasks:expire-timers')
+    expireTimers: methodNoInput('tasks:expire-timers'),
+    attachments: method('tasks:attachments'),
+    addAttachment: method('tasks:attachment-add'),
+    pickAttachments: method('tasks:attachment-pick'),
+    removeAttachment: method('tasks:attachment-remove'),
+    openAttachment: method('tasks:attachment-open')
+  },
+  tags: {
+    list: methodNoInput('tags:list'),
+    create: method('tags:create'),
+    update: method('tags:update'),
+    delete: method('tags:delete'),
+    set: method('tags:set')
   },
   quickNotes: {
     list: methodNoInput('quick-notes:list'),
@@ -158,6 +170,17 @@ const notelyApi = {
   },
   search: {
     global: method('search:global')
+  },
+  mcp: {
+    getState: methodNoInput('mcp:get-state'),
+    copy: method('mcp:copy'),
+    regenerateToken: methodNoInput('mcp:regenerate-token'),
+    onStateChanged: (listener: (payload: IpcEventPayload<'mcp:state-changed'>) => void) =>
+      subscribe('mcp:state-changed', listener)
+  },
+  data: {
+    onChanged: (listener: (payload: IpcEventPayload<'data:changed'>) => void) =>
+      subscribe('data:changed', listener)
   },
   updates: {
     getState: methodNoInput('updates:get-state'),

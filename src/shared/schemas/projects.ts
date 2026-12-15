@@ -55,6 +55,8 @@ export const projectSchema = z.object({
   isFavorite: z.boolean(),
   /** Built-in project (General): cannot be deleted, renamed or archived. */
   isSystem: z.boolean(),
+  /** Tags of the shared tag list (`tags:list`). */
+  tagIds: z.array(idSchema),
   sortOrder: z.number().int(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),

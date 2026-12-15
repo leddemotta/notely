@@ -23,11 +23,13 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { DatePicker } from '@/components/shared/date-picker'
+import { TagPicker } from '@/components/shared/tags'
 import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { useT } from '@/i18n'
 import { appendTranscript } from '@/lib/audio'
 import { PRIORITY_KEYS } from '@/lib/task-priority'
 import { useTasksStore } from '@/stores/tasks-store'
+import { TaskAttachments } from './task-attachments'
 
 interface TaskEditDialogProps {
   task: Task | null
@@ -38,7 +40,7 @@ interface TaskEditDialogProps {
 export function TaskEditDialog({ task, projects, onClose }: TaskEditDialogProps) {
   return (
     <Dialog open={task !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         {task && <TaskEditForm key={task.id} task={task} projects={projects} onClose={onClose} />}
       </DialogContent>
     </Dialog>
@@ -56,6 +58,9 @@ function TaskEditForm({
 }) {
   const t = useT()
   const update = useTasksStore((state) => state.update)
+  const setTags = useTasksStore((state) => state.setTags)
+  const refreshTask = useTasksStore((state) => state.refreshTask)
+  const [tagIds, setTagIds] = useState<string[]>(task.tagIds)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description ?? '')
   const [projectId, setProjectId] = useState(
@@ -96,6 +101,9 @@ function TaskEditForm({
       // A recording still running is finished first; its text is appended live by the recorder.
       if (voiceRef.current?.isActive()) await voiceRef.current.stop()
       const finalDescription = descriptionRef.current
+      const tagsChanged =
+        tagIds.length !== task.tagIds.length || tagIds.some((id) => !task.tagIds.includes(id))
+      if (tagsChanged) await setTags(task.id, tagIds)
       await update({
         id: task.id,
         patch: {
@@ -198,6 +206,18 @@ function TaskEditForm({
               value={date}
               onChange={(next) => next && setDate(next)}
               className="w-56"
+            />
+          </Field>
+          <Field>
+            <FieldLabel>{t('tags.title')}</FieldLabel>
+            <TagPicker value={tagIds} onChange={setTagIds} />
+          </Field>
+          <Field>
+            <FieldLabel>{t('attachments.title')}</FieldLabel>
+            <TaskAttachments
+              taskId={task.id}
+              editable
+              onChanged={() => void refreshTask(task.id)}
             />
           </Field>
         </FieldGroup>

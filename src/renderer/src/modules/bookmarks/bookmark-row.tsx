@@ -4,6 +4,7 @@ import { displayHost } from '@shared/utils/url'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Favicon } from '@/components/shared/favicon'
+import { TagList } from '@/components/shared/tags'
 import { useT } from '@/i18n'
 import { cn } from '@/lib/utils'
 
@@ -54,6 +55,7 @@ export function BookmarkRow({
               <span className="truncate">{category}</span>
             </>
           )}
+          <TagList tagIds={bookmark.tagIds} max={2} className="ml-0.5 flex-nowrap" />
         </div>
       </div>
       <div className="flex shrink-0 items-center">
