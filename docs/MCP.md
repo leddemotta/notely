@@ -8,9 +8,14 @@ Notely can be read and changed by AI agents that speak the [Model Context Protoc
 2. Copy the setup for your client. The **Copy** buttons put the text on the clipboard with the real token (the page only ever shows it masked).
    - **Claude Code**: paste the command into a terminal once:
      ```
-     claude mcp add --transport stdio --scope user --env NOTELY_MCP_TOKEN=<token> notely -- node "<install dir>\resources\mcp\notely-mcp.cjs"
+     claude mcp add notely --transport stdio --scope user --env NOTELY_MCP_TOKEN=<token> -- node "<install dir>\resources\mcp\notely-mcp.cjs"
      ```
    - **Claude Desktop**: add the copied `mcpServers` block to `claude_desktop_config.json` (Settings › Developer › Edit config) and restart Claude Desktop.
+   - **Antigravity CLI (`agy`)**: paste the command into a terminal once; it writes the global `%USERPROFILE%\.gemini\config\mcp_config.json`, which the Antigravity app reads too. Check it with `/mcp` inside `agy`:
+     ```
+     agy mcp add -e NOTELY_MCP_TOKEN=<token> notely -- node "<install dir>\resources\mcp\notely-mcp.cjs"
+     ```
+   - **Antigravity app (manual)**: or add the copied `mcpServers` block to `mcp_config.json` (MCP servers › Manage › View raw config, or `.agents\mcp_config.json` in a workspace) and refresh the MCP servers. The token is written as a literal value in `env` (Antigravity does not expand `${VAR}` references there).
 3. Node.js 18 or later must be installed (`node` on the PATH): the client starts the bridge script with it.
 4. Notely must be running for the agent to connect. If it is closed or the switch is off, the bridge exits with a clear message.
 

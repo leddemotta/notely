@@ -245,6 +245,20 @@ export const ptBR: Record<MessageKey, string> = {
   'tasks.movedTo': 'Movida para {day}',
   'tasks.openNote': 'Abrir nota de origem',
   'tasks.addToGoogleCalendar': 'Adicionar ao Google Agenda',
+  'calendarEvent.description':
+    'Escolha quando acontece. O Google Agenda abre no navegador com o evento preenchido; confira e salve por lá.',
+  'calendarEvent.date': 'Data',
+  'calendarEvent.allDay': 'Dia inteiro',
+  'calendarEvent.start': 'Início',
+  'calendarEvent.end': 'Fim',
+  'calendarEvent.minutes': '{count} min',
+  'calendarEvent.hours': '{count} h',
+  'calendarEvent.hoursMinutes': '{hours} h {minutes} min',
+  'calendarEvent.duration': 'Dura {duration}',
+  'calendarEvent.durationNextDay': 'Dura {duration} e termina no dia seguinte',
+  'calendarEvent.sameTime': 'O fim precisa ser diferente do início.',
+  'calendarEvent.invalid': 'Confira a data e os horários.',
+  'calendarEvent.open': 'Abrir no Google Agenda',
   'tasks.openProject': 'Abrir o projeto {name}',
   'tags.title': 'Tags',
   'tags.add': 'Adicionar tag',
@@ -341,6 +355,9 @@ export const ptBR: Record<MessageKey, string> = {
   'tasks.pastDays': 'Dias anteriores',
   'tasks.noHistory': 'Nenhum dia com tarefas.',
   'tasks.calendar': 'Calendário',
+  'tasks.refresh': 'Atualizar',
+  'tasks.refreshHint':
+    'Recarregar as tarefas (depois de mudanças feitas por um agente de IA, por exemplo)',
   'tasks.calendarHint': 'Calendário dos dias com tarefas',
   'tasks.calendarDescription':
     'Os dias com tarefas ficam marcados. Escolha um para abri-lo no quadro.',
@@ -801,6 +818,12 @@ export const ptBR: Record<MessageKey, string> = {
   'mcp.copyFailed': 'Não foi possível copiar a configuração',
   'mcp.claudeCode': 'Claude Code',
   'mcp.claudeCodeHint': 'Rode este comando uma vez num terminal.',
+  'mcp.agy': 'Antigravity CLI (agy)',
+  'mcp.agyHint':
+    'Rode este comando uma vez em um terminal. Ele adiciona o Notely ao mcp_config.json global, que o app do Antigravity também lê; depois rode /mcp dentro do agy para conferir.',
+  'mcp.antigravity': 'App do Antigravity (manual)',
+  'mcp.antigravityHint':
+    'Ou adicione este bloco à mão no mcp_config.json (no Antigravity: Servidores MCP › Gerenciar › Ver configuração) e atualize os servidores MCP.',
   'mcp.claudeDesktop': 'Claude Desktop',
   'mcp.claudeDesktopHint':
     'Adicione isto ao claude_desktop_config.json (Configurações › Desenvolvedor › Editar configuração) e reinicie o Claude Desktop.',

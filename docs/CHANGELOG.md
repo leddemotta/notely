@@ -2,6 +2,25 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.16.1] — 2026-12-15 — Refresh button, Google Calendar times, Antigravity setup
+
+### Added
+
+- **Refresh button** on Daily Tasks (next to the calendar): reloads the board, the day summary, quick notes, projects and tags, for changes made outside the window, such as by an AI agent.
+- **AI agents (MCP)**: Settings › AI agents has copy-ready setups for **Antigravity**: the `agy mcp add …` command for the CLI (it also registers Notely for the Antigravity app) and the `mcpServers` block for editing `mcp_config.json` by hand.
+
+### Changed
+
+- **Add to Google Calendar** opens a small dialog first: pick the day and a start and end time (or All day), with 15 min / 30 min / 1 h / 2 h shortcuts; moving the start keeps the length, and an end before the start ends the next day. Times are sent with your time zone (`ctz`), so Google does not shift them. Quick tasks start with their own length.
+- The blue frame around the main panel (above and below it, and on the right) now moves the window, like the title bar.
+- Task card titles are semibold, so they stand out from the description and the details.
+
+### Fixed
+
+- **Media viewer**: the close button of the PDF and video preview did not respond. The tall viewer reached over the title bar, whose window-drag area swallowed the click. Dialogs, drawers, menus and the guided tour are now never part of the drag area.
+- **AI agents (MCP)**: the copied Claude Code command (`claude mcp add …`) failed with "Invalid environment variable format: notely" because the server name came after the variadic `--env` option. The name now comes first.
+- The task field on Daily Tasks had no visible border in the light theme.
+
 ## [1.16.0] — 2026-12-15 — Tags, task images, media previews, AI agents (MCP)
 
 ### Added

@@ -162,6 +162,7 @@ function TourOverlay({ onClose }: { onClose: () => void }): React.JSX.Element {
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         data-step={step.id}
+        data-slot="tour-card"
         className="bg-popover text-popover-foreground ring-foreground/10 fixed flex flex-col gap-3 rounded-3xl p-5 text-sm shadow-xl ring-1 transition-[top,left] duration-200 ease-out"
         style={{ top: position.top, left: position.left, width: CARD_WIDTH }}
       >

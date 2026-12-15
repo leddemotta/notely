@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react'
 import { CopyIcon, KeyRoundIcon, RefreshCwIcon, ShieldCheckIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import type { McpCopyKind, McpState } from '@shared/schemas/mcp'
-import { claudeCodeCommand, claudeDesktopConfig, MASKED_TOKEN } from '@shared/utils/mcp-config'
+import {
+  agyCommand,
+  antigravityConfig,
+  claudeCodeCommand,
+  claudeDesktopConfig,
+  MASKED_TOKEN
+} from '@shared/utils/mcp-config'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -183,6 +189,20 @@ export function AiAgentsSection(): React.JSX.Element {
               text={claudeDesktopConfig(MASKED_TOKEN, bridgePath)}
               copyLabel={t('common.copy')}
               onCopy={() => void copy('claude-desktop')}
+            />
+            <Snippet
+              title={t('mcp.agy')}
+              hint={t('mcp.agyHint')}
+              text={agyCommand(MASKED_TOKEN, bridgePath)}
+              copyLabel={t('common.copy')}
+              onCopy={() => void copy('agy')}
+            />
+            <Snippet
+              title={t('mcp.antigravity')}
+              hint={t('mcp.antigravityHint')}
+              text={antigravityConfig(MASKED_TOKEN, bridgePath)}
+              copyLabel={t('common.copy')}
+              onCopy={() => void copy('antigravity')}
             />
             <p className="text-muted-foreground py-3 text-xs [overflow-wrap:anywhere]">
               {t('mcp.nodeRequired', { path: bridgePath })}

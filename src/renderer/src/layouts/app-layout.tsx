@@ -8,6 +8,7 @@ import { NewProjectDialog } from '@/components/shared/new-project-dialog'
 import { RecoveryKeyDialog } from '@/components/shared/recovery-key-dialog'
 import { UnlockVaultDialog } from '@/components/shared/unlock-vault-dialog'
 import { AppTour } from '@/modules/onboarding/app-tour'
+import { GoogleCalendarDialog } from '@/modules/daily-tasks/google-calendar-dialog'
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts'
 import { useQuickTimerWatcher } from '@/hooks/use-quick-timer-watcher'
 import { useDataSync } from '@/hooks/use-data-sync'
@@ -84,11 +85,12 @@ export function AppLayout(): React.JSX.Element {
       className="bg-primary has-data-[variant=inset]:bg-primary h-svh min-h-0 overflow-hidden"
     >
       <AppSidebar />
+      {/* The blue frame around the panel moves the window, like the title bar. */}
       <div
         data-slot="app-inset-frame"
-        className="flex min-h-0 min-w-0 flex-1 flex-col py-3 pr-3 max-md:pl-3"
+        className="app-region-drag flex min-h-0 min-w-0 flex-1 flex-col py-3 pr-3 max-md:pl-3"
       >
-        <SidebarInset className="min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl shadow-xs">
+        <SidebarInset className="app-region-no-drag min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl shadow-xs">
           <TitleBar />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <Outlet />
@@ -99,6 +101,7 @@ export function AppLayout(): React.JSX.Element {
       <NewProjectDialog />
       <RecoveryKeyDialog />
       <UnlockVaultDialog />
+      <GoogleCalendarDialog />
       <AppTour />
     </SidebarProvider>
   )

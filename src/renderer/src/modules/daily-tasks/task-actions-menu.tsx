@@ -12,7 +12,6 @@ import {
   Trash2Icon
 } from 'lucide-react'
 import type { Project } from '@shared/schemas/projects'
-import { googleCalendarUrl } from '@shared/utils/google-calendar'
 import {
   QUICK_TASK_MINUTES,
   type QuickMinutes,
@@ -52,7 +51,7 @@ import {
   TASK_STATUS_KEYS,
   TASK_STATUS_OPTIONS
 } from '@/lib/task-status'
-import { notely } from '@/lib/notely-api'
+import { useUiStore } from '@/stores/ui-store'
 import { cn } from '@/lib/utils'
 
 /** The menu primitives the actions are rendered with: the right-click menu or the ⋯ dropdown. */
@@ -291,17 +290,7 @@ export function TaskActionItems({
           <M.Item onClick={() => onDuplicate(shiftDay(day, 7))}>{t('tasks.nextWeek')}</M.Item>
         </M.SubContent>
       </M.Sub>
-      <M.Item
-        onClick={() =>
-          void notely.shell.openExternal(
-            googleCalendarUrl({
-              title: task.title,
-              date: task.scheduledDate,
-              details: task.description
-            })
-          )
-        }
-      >
+      <M.Item onClick={() => useUiStore.getState().setCalendarTask(task)}>
         <CalendarPlusIcon />
         {t('tasks.addToGoogleCalendar')}
       </M.Item>

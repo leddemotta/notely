@@ -20,7 +20,13 @@ export const mcpStateSchema = z.object({
 export type McpState = z.infer<typeof mcpStateSchema>
 
 /** What `mcp:copy` puts on the clipboard (built in the main process, with the real token). */
-export const mcpCopyKindSchema = z.enum(['token', 'claude-code', 'claude-desktop'])
+export const mcpCopyKindSchema = z.enum([
+  'token',
+  'claude-code',
+  'claude-desktop',
+  'antigravity',
+  'agy'
+])
 export type McpCopyKind = z.infer<typeof mcpCopyKindSchema>
 
 /** Data an MCP client changed: the windows reload the matching lists. */

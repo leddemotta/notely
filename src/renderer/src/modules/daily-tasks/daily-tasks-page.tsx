@@ -9,6 +9,7 @@ import {
   FlagIcon,
   FolderIcon,
   PlusIcon,
+  RefreshCwIcon,
   SearchIcon,
   StickyNoteIcon,
   TimerIcon,
@@ -72,6 +73,7 @@ import { cn } from '@/lib/utils'
 import { matchesTags } from '@/lib/tag-filter'
 import { TagPicker } from '@/components/shared/tags'
 import { useProjectsStore } from '@/stores/projects-store'
+import { useTagsStore } from '@/stores/tags-store'
 import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useTasksStore } from '@/stores/tasks-store'
@@ -195,6 +197,30 @@ export function DailyTasksPage(): React.JSX.Element {
     // The quick notes button shows how many there are while the drawer is closed.
     void loadQuickNotes()
   }, [load, loadSummary, loadQuickNotes])
+
+  /**
+   * Reloads the board and what it shows (projects, tags, quick notes), for changes made outside
+   * this window, such as by an AI agent through MCP.
+   */
+  const [refreshing, setRefreshing] = useState(false)
+  const refresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await Promise.all([
+        load(),
+        loadSummary(),
+        loadQuickNotes(),
+        useProjectsStore.getState().load(),
+        useTagsStore.getState().load()
+      ])
+      if (useTasksStore.getState().error) toast.error(t('tasks.loadFailed'))
+    } catch {
+      toast.error(t('tasks.loadFailed'))
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   useEffect(() => {
     if (searchParams.get('focus') === 'new') {
@@ -439,7 +465,8 @@ export function DailyTasksPage(): React.JSX.Element {
   const boardColumn = (
     <div className="@container flex h-full min-h-0 flex-col gap-3 px-5 pt-4 pb-3">
       <form onSubmit={(event) => void submit(event)} className="shrink-0" data-tour="task-adder">
-        <InputGroup className="bg-card">
+        {/* The preset leaves the border transparent: on the white light theme it would vanish. */}
+        <InputGroup className="bg-card border-border">
           <InputGroupAddon>
             <PlusIcon />
           </InputGroupAddon>
@@ -727,6 +754,23 @@ export function DailyTasksPage(): React.JSX.Element {
       scroll={false}
       actions={
         <>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label={t('tasks.refresh')}
+                  aria-busy={refreshing}
+                  data-slot="tasks-refresh"
+                  onClick={() => void refresh()}
+                />
+              }
+            >
+              <RefreshCwIcon className={cn(refreshing && 'animate-spin')} />
+            </TooltipTrigger>
+            <TooltipContent>{t('tasks.refreshHint')}</TooltipContent>
+          </Tooltip>
           <Tooltip>
             <TooltipTrigger
               render={

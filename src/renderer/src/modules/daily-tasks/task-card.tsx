@@ -169,12 +169,12 @@ export function TaskCard({
               }}
               placeholder={t('tasks.editPlaceholder')}
               aria-label={t('common.edit')}
-              className="bg-background ring-ring/40 w-full rounded-md px-1.5 py-0.5 text-sm ring-1 outline-none select-text"
+              className="bg-background ring-ring/40 w-full rounded-md px-1.5 py-0.5 text-sm font-semibold ring-1 outline-none select-text"
             />
           ) : (
             <span
               className={cn(
-                'line-clamp-3 leading-snug break-words',
+                'line-clamp-3 leading-snug font-semibold break-words',
                 done && 'decoration-foreground line-through decoration-[1.5px]'
               )}
               onDoubleClick={startEdit}
@@ -328,7 +328,7 @@ export function TaskCardPreview({
     <div className="bg-card ring-ring/40 flex w-full cursor-grabbing items-start gap-2.5 rounded-lg border p-2.5 text-sm shadow-lg ring-1">
       <ProjectMark project={project} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="line-clamp-3 leading-snug break-words">{task.title}</span>
+        <span className="line-clamp-3 leading-snug font-semibold break-words">{task.title}</span>
         <div className="flex items-center gap-2.5 text-xs">
           {project && <span className="text-muted-foreground truncate">{project.name}</span>}
           {task.priority && (

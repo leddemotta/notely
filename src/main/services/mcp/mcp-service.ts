@@ -1,5 +1,10 @@
 import type { McpCopyKind, McpState } from '@shared/schemas/mcp'
-import { claudeCodeCommand, claudeDesktopConfig } from '@shared/utils/mcp-config'
+import {
+  agyCommand,
+  antigravityConfig,
+  claudeCodeCommand,
+  claudeDesktopConfig
+} from '@shared/utils/mcp-config'
 import type { McpTokenStore } from './mcp-auth'
 import { McpPipeServer } from './mcp-pipe-server'
 import type { McpSession } from './mcp-protocol'
@@ -96,6 +101,8 @@ export class McpService {
     this.token = token
     if (kind === 'token') return token
     if (kind === 'claude-code') return claudeCodeCommand(token, this.options.bridgePath)
+    if (kind === 'agy') return agyCommand(token, this.options.bridgePath)
+    if (kind === 'antigravity') return antigravityConfig(token, this.options.bridgePath)
     return claudeDesktopConfig(token, this.options.bridgePath)
   }
 

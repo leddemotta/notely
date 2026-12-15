@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { Task } from '@shared/schemas/tasks'
 
 export type ViewMode = 'grid' | 'list'
 
@@ -15,6 +16,9 @@ interface UiState {
   /** The guided tour of the interface (first run, or replayed from Settings). */
   tourOpen: boolean
   setTourOpen: (open: boolean) => void
+  /** The task being sent to Google Calendar (the dialog where its time is chosen). */
+  calendarTask: Task | null
+  setCalendarTask: (task: Task | null) => void
 }
 
 /** Transient UI state that is not persisted between sessions. */
@@ -29,5 +33,7 @@ export const useUiStore = create<UiState>((set) => ({
   bookmarksView: 'grid',
   setBookmarksView: (view) => set({ bookmarksView: view }),
   tourOpen: false,
-  setTourOpen: (open) => set({ tourOpen: open })
+  setTourOpen: (open) => set({ tourOpen: open }),
+  calendarTask: null,
+  setCalendarTask: (task) => set({ calendarTask: task })
 }))

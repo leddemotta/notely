@@ -407,8 +407,81 @@ test('previews a linked PDF in the Media tab with pdf.js', async () => {
   await expect(viewer.locator('[data-slot="pdf-page"] canvas.block')).toBeVisible({
     timeout: 15000
   })
-  await page.keyboard.press('Escape')
+  // The viewer reaches over the title bar: it must not be part of the window drag region, or
+  // Windows swallows clicks on its close button (Playwright clicks would not notice).
+  expect(
+    await viewer.evaluate((element) =>
+      getComputedStyle(element).getPropertyValue('-webkit-app-region')
+    )
+  ).toBe('no-drag')
+  // The close button (top right) closes the viewer.
+  await viewer.getByRole('button', { name: 'Close' }).click()
+  await expect(viewer).toBeHidden()
   await fs.rm(folder, { recursive: true, force: true }).catch(() => undefined)
+})
+
+test('reloads the board from the refresh button after an outside change', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  // Written straight through the API, the way a change from another window lands: the board
+  // does not know about it until it reloads.
+  await page.evaluate(async () => {
+    const today = new Date()
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    await (
+      window as unknown as {
+        notely: { tasks: { create: (input: unknown) => Promise<unknown> } }
+      }
+    ).notely.tasks.create({ title: 'Task from outside', scheduledDate: day, status: 'todo' })
+  })
+  const item = card('Task from outside')
+  await expect(item).toHaveCount(0)
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(item).toBeVisible()
+  await expect(page.locator('[data-slot="tasks-refresh"]')).toHaveAttribute('aria-busy', 'false')
+  await deleteCard('Task from outside')
+  await expect(item).toHaveCount(0)
+})
+
+test('sends a task to Google Calendar with a chosen time range', async () => {
+  // The browser is not opened: the link Notely would open is kept for the test.
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = []
+    ;(globalThis as { openedUrls?: string[] }).openedUrls = opened
+    shell.openExternal = (async (url: string) => {
+      opened.push(url)
+    }) as typeof shell.openExternal
+  })
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  await input.fill('Calendar review')
+  await input.press('Enter')
+  const item = card('Calendar review')
+  await expect(item).toBeVisible()
+  await item.getByRole('button', { name: 'Task actions' }).click()
+  await page.getByRole('menuitem', { name: 'Add to Google Calendar' }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Add to Google Calendar' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Start').fill('14:00')
+  await dialog.getByRole('button', { name: '30 min', exact: true }).click()
+  await expect(dialog.getByLabel('End')).toHaveValue('14:30')
+  await expect(dialog.getByRole('status')).toHaveText('Lasts 30 min')
+  // Moving the start keeps the length.
+  await dialog.getByLabel('Start').fill('15:00')
+  await expect(dialog.getByLabel('End')).toHaveValue('15:30')
+  await dialog.getByRole('button', { name: 'Open Google Calendar' }).click()
+  await expect(dialog).toBeHidden()
+
+  const urls = await app.evaluate(() => (globalThis as { openedUrls?: string[] }).openedUrls ?? [])
+  expect(urls).toHaveLength(1)
+  const url = new URL(urls[0])
+  expect(url.hostname).toBe('calendar.google.com')
+  expect(url.searchParams.get('text')).toBe('Calendar review')
+  expect(url.searchParams.get('dates')).toMatch(/^\d{8}T150000\/\d{8}T153000$/)
+  expect(url.searchParams.get('ctz')).toBeTruthy()
+  await deleteCard('Calendar review')
+  await expect(item).toHaveCount(0)
 })
 
 test('carries an unfinished task from a past day over to today', async () => {

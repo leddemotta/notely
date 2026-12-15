@@ -32,7 +32,13 @@ import { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import { SearchService } from '@main/services/search/search-service'
 import { buildDataPaths, ensureDataDirectories } from '@main/services/storage/data-paths'
 import { TaskService } from '@main/services/tasks/task-service'
-import { claudeCodeCommand, claudeDesktopConfig, mcpPipeName } from '@shared/utils/mcp-config'
+import {
+  agyCommand,
+  antigravityConfig,
+  claudeCodeCommand,
+  claudeDesktopConfig,
+  mcpPipeName
+} from '@shared/utils/mcp-config'
 
 const BRIDGE = resolve(__dirname, '../../resources/mcp/notely-mcp.cjs')
 
@@ -91,13 +97,20 @@ describe('MCP auth', () => {
     expect(mcpPipeName('Ledde Motta')).toBe('\\\\.\\pipe\\notely-mcp-ledde_motta')
     expect(mcpPipeName('')).toBe('\\\\.\\pipe\\notely-mcp-user')
     const command = claudeCodeCommand('TOKEN', 'C:\\Notely\\resources\\mcp\\notely-mcp.cjs')
-    expect(command).toContain('--env NOTELY_MCP_TOKEN=TOKEN notely -- node "C:\\Notely')
+    expect(command).toMatch(/^claude mcp add notely --/)
+    expect(command).toContain('--env NOTELY_MCP_TOKEN=TOKEN -- node "C:\\Notely')
     const desktop = JSON.parse(claudeDesktopConfig('TOKEN', 'C:\\x.cjs'))
     expect(desktop.mcpServers.notely).toEqual({
       command: 'node',
       args: ['C:\\x.cjs'],
       env: { NOTELY_MCP_TOKEN: 'TOKEN' }
     })
+    // agy: flags, then the name, then the command after `--` (as `agy mcp add` documents).
+    expect(agyCommand('TOKEN', 'C:\\Notely\\notely-mcp.cjs')).toBe(
+      'agy mcp add -e NOTELY_MCP_TOKEN=TOKEN notely -- node "C:\\Notely\\notely-mcp.cjs"'
+    )
+    // Antigravity (IDE and agy) reads the same mcpServers format from its mcp_config.json.
+    expect(JSON.parse(antigravityConfig('TOKEN', 'C:\\x.cjs'))).toEqual(desktop)
   })
 })
 
