@@ -20,10 +20,3 @@ export function formatTimer(ms: number): string {
   const minutes = Math.floor(seconds / 60)
   return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
-
-/** Quick tasks first (in their current order), then the rest; used by every board column. */
-export function pinQuickTasks<T extends Pick<Task, 'quickMinutes' | 'status'>>(list: T[]): T[] {
-  const quick = list.filter(isQuickTask)
-  if (quick.length === 0) return list
-  return [...quick, ...list.filter((task) => !isQuickTask(task))]
-}

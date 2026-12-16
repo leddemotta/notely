@@ -439,6 +439,37 @@ describe('quick tasks', () => {
     ).toEqual(['q', 'h', 'h2'])
   })
 
+  it('puts excited tasks above quick ones and boring, then blocked ones last', async () => {
+    await projects.ensureGeneral('General')
+    const high = tasks.create({ title: 'High', scheduledDate: TODAY, priority: 'high' })
+    const quick = tasks.create({ title: 'Quick', scheduledDate: TODAY, quickMinutes: 15 })
+    const blocked = tasks.create({
+      title: 'Blocked',
+      scheduledDate: TODAY,
+      priority: 'high',
+      mood: 'blocked'
+    })
+    const boring = tasks.create({ title: 'Boring', scheduledDate: TODAY, mood: 'boring' })
+    const plain = tasks.create({ title: 'Plain', scheduledDate: TODAY })
+    expect(blocked.mood).toBe('blocked')
+    const order = () =>
+      tasks
+        .list({ date: TODAY, limit: 100 })
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((task) => task.title)
+    expect(order()).toEqual(['Quick', 'High', 'Plain', 'Boring', 'Blocked'])
+    // Marking a low task as exciting sends it above the quick one.
+    const excited = tasks.update({ id: plain.id, patch: { mood: 'excited' } })
+    expect(excited.mood).toBe('excited')
+    expect(order()).toEqual(['Plain', 'Quick', 'High', 'Boring', 'Blocked'])
+    // Clearing the mood brings it back among the regular tasks.
+    tasks.update({ id: plain.id, patch: { mood: null } })
+    expect(order()).toEqual(['Quick', 'High', 'Plain', 'Boring', 'Blocked'])
+    // A copy keeps the mood.
+    expect(tasks.duplicate(boring.id, TOMORROW).mood).toBe('boring')
+    expect([high.mood, quick.mood]).toEqual([null, null])
+  })
+
   it('counts open and completed tasks per day for the calendar', async () => {
     await projects.ensureGeneral('General')
     tasks.create({ title: 'Todo', scheduledDate: TODAY, status: 'todo' })

@@ -405,6 +405,15 @@ export const ptBR: Record<MessageKey, string> = {
   'priority.low': 'Baixa',
   'priority.medium': 'Média',
   'priority.high': 'Alta',
+  'mood.label': 'Humor',
+  'mood.withValue': 'Humor: {mood}',
+  'mood.none': 'Sem humor',
+  'mood.excited': 'Excitante',
+  'mood.boring': 'Chata',
+  'mood.blocked': 'Parada (não depende de mim)',
+  'mood.excitedHint': 'Vai para o topo, acima de todas as tarefas',
+  'mood.boringHint': 'Desce, abaixo das tarefas normais',
+  'mood.blockedHint': 'Esperando alguém ou algo: sempre por último',
 
   // Anotações rápidas (rascunho na página inicial)
   'quickNotes.title': 'Anotações rápidas',
@@ -530,8 +539,10 @@ export const ptBR: Record<MessageKey, string> = {
 
   // Mídias do projeto
   'detail.media': 'Mídias',
-  'media.addFolder': 'Vincular pasta',
+  'media.addFolder': 'Vincular pastas',
   'media.addFile': 'Vincular arquivos',
+  'media.addMoreHint':
+    'Você pode vincular quantas pastas e arquivos quiser: selecione vários de uma vez (Ctrl+clique) ou use Vincular pastas de novo.',
   'media.refresh': 'Atualizar',
   'media.sources': 'Pastas e arquivos vinculados',
   'media.files': 'Arquivos',
@@ -540,7 +551,7 @@ export const ptBR: Record<MessageKey, string> = {
   'media.filesCount': '{count} arquivos',
   'media.noSources': 'Nenhuma mídia vinculada a este projeto',
   'media.noSourcesDescription':
-    'Vincule pastas ou arquivos de qualquer lugar deste computador. Só mídias são listadas (imagens, vídeos, áudio, PDFs, documentos, arquivos de design). O Notely só guarda onde eles estão; nada é copiado.',
+    'Vincule quantas pastas ou arquivos quiser, de qualquer lugar deste computador (selecione vários de uma vez com Ctrl+clique). Só mídias são listadas (imagens, vídeos, áudio, PDFs, documentos, arquivos de design). O Notely só guarda onde eles estão; nada é copiado.',
   'media.noFiles': 'Nenhum arquivo encontrado',
   'media.noFilesDescription': 'As pastas vinculadas estão vazias ou nada corresponde ao filtro.',
   'media.notFound': 'Não encontrada',

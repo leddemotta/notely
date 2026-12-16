@@ -407,6 +407,15 @@ export const en = {
   'priority.low': 'Low',
   'priority.medium': 'Medium',
   'priority.high': 'High',
+  'mood.label': 'Mood',
+  'mood.withValue': 'Mood: {mood}',
+  'mood.none': 'No mood',
+  'mood.excited': 'Exciting',
+  'mood.boring': 'Boring',
+  'mood.blocked': 'Stuck (not on me)',
+  'mood.excitedHint': 'Goes to the top, above every task',
+  'mood.boringHint': 'Moves down, below the regular tasks',
+  'mood.blockedHint': 'Waiting on someone or something: always last',
 
   // Quick notes (scratchpad on Daily Tasks)
   'quickNotes.title': 'Quick notes',
@@ -532,8 +541,10 @@ export const en = {
 
   // Project media
   'detail.media': 'Media',
-  'media.addFolder': 'Link folder',
+  'media.addFolder': 'Link folders',
   'media.addFile': 'Link files',
+  'media.addMoreHint':
+    'You can link as many folders and files as you like: pick several at once (Ctrl+click) or use Link folders again.',
   'media.refresh': 'Refresh',
   'media.sources': 'Linked folders and files',
   'media.files': 'Files',
@@ -542,7 +553,7 @@ export const en = {
   'media.filesCount': '{count} files',
   'media.noSources': 'No media linked to this project',
   'media.noSourcesDescription':
-    'Link folders or files from anywhere on this computer. Only media is listed (images, videos, audio, PDFs, documents, design files). Notely only remembers where they are; nothing is copied.',
+    'Link as many folders or files as you like, from anywhere on this computer (pick several at once with Ctrl+click). Only media is listed (images, videos, audio, PDFs, documents, design files). Notely only remembers where they are; nothing is copied.',
   'media.noFiles': 'No files found',
   'media.noFilesDescription': 'The linked folders are empty or nothing matches the filter.',
   'media.notFound': 'Not found',

@@ -23,17 +23,17 @@ Notely can be read and changed by AI agents that speak the [Model Context Protoc
 
 ## What agents can do
 
-| Tool                                                         | What it does                                                                               |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| `list_projects`, `get_project`                               | Projects (id, name, status, number of notes)                                               |
-| `list_tasks`                                                 | A day's board (Doing/Done), a day's To do column, or every task of a project               |
-| `create_task`, `update_task`, `complete_task`, `delete_task` | Tasks; new ones go to the day's To do column (today by default), General without a project |
-| `list_tags`, `create_tag`                                    | The shared tags; `tags` (names) on `create_task`/`update_task` replaces a task's tags      |
-| `list_notes`, `read_note`                                    | Folders and notes of a project, Markdown content                                           |
-| `create_note`, `update_note`                                 | New Markdown note; replace or append content (a version is kept in the note history)       |
-| `list_quick_notes`, `create_quick_note`                      | The quick notes beside the board                                                           |
-| `list_bookmarks`, `create_bookmark`                          | Links (metadata is only fetched from the web when `fetchMetadata` is true)                 |
-| `search`                                                     | Full-text search over notes, projects, tasks and bookmarks                                 |
+| Tool                                                         | What it does                                                                                                                                                           |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_projects`, `get_project`                               | Projects (id, name, status, number of notes)                                                                                                                           |
+| `list_tasks`                                                 | A day's board (Doing/Done), a day's To do column, or every task of a project                                                                                           |
+| `create_task`, `update_task`, `complete_task`, `delete_task` | Tasks; new ones go to the day's To do column (today by default), General without a project; `mood` (`excited`, `boring`, `blocked`) moves a task up or down its column |
+| `list_tags`, `create_tag`                                    | The shared tags; `tags` (names) on `create_task`/`update_task` replaces a task's tags                                                                                  |
+| `list_notes`, `read_note`                                    | Folders and notes of a project, Markdown content                                                                                                                       |
+| `create_note`, `update_note`                                 | New Markdown note; replace or append content (a version is kept in the note history)                                                                                   |
+| `list_quick_notes`, `create_quick_note`                      | The quick notes beside the board                                                                                                                                       |
+| `list_bookmarks`, `create_bookmark`                          | Links (metadata is only fetched from the web when `fetchMetadata` is true)                                                                                             |
+| `search`                                                     | Full-text search over notes, projects, tasks and bookmarks                                                                                                             |
 
 Changes appear in the open windows right away (`data:changed` event; an open note changed by an agent shows the editor's "changed outside Notely" prompt).
 

@@ -5,7 +5,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { EllipsisIcon, EyeIcon, FileTextIcon, FlagIcon, ImageIcon, PencilIcon } from 'lucide-react'
 import type { Menu } from '@base-ui/react/menu'
 import type { Project } from '@shared/schemas/projects'
-import type { Task } from '@shared/schemas/tasks'
+import type { Task, TaskMood } from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import {
@@ -19,6 +19,7 @@ import type { Translate } from '@/i18n'
 import { readableTextColor } from '@/lib/color'
 import { isQuickTask } from '@/lib/quick-timer'
 import { PRIORITY_KEYS, PRIORITY_STYLES } from '@/lib/task-priority'
+import { MOOD_EMOJI, MOOD_KEYS } from '@/lib/task-mood'
 import { cn } from '@/lib/utils'
 import { isCardSurfaceEvent } from './board-events'
 import { QuickTimer } from './quick-timer'
@@ -148,7 +149,7 @@ export function TaskCard({
           isDragging && 'opacity-40'
         )}
       >
-        <ProjectMark project={project} />
+        <CardMark t={t} project={project} mood={task.mood} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {editingTitle ? (
             <input
@@ -315,6 +316,54 @@ export function TaskCard({
   )
 }
 
+/** The project's mark with the task's mood, when it has one, on its bottom-right corner. */
+function CardMark({
+  t,
+  project,
+  mood
+}: {
+  t: Translate
+  project?: Project
+  mood: TaskMood | null
+}): React.JSX.Element {
+  if (!mood) return <ProjectMark project={project} />
+  return (
+    <span className="relative shrink-0">
+      <ProjectMark project={project} />
+      <MoodMark
+        t={t}
+        mood={mood}
+        className="bg-card absolute -right-1.5 -bottom-1.5 flex size-4 items-center justify-center rounded-full text-[11px] shadow-sm"
+      />
+    </span>
+  )
+}
+
+/** The task's mood as its emoji, named for screen readers and on hover. */
+export function MoodMark({
+  t,
+  mood,
+  className
+}: {
+  t: Translate
+  mood: TaskMood
+  className?: string
+}): React.JSX.Element {
+  const label = t('mood.withValue', { mood: t(MOOD_KEYS[mood]) })
+  return (
+    <span
+      role="img"
+      data-slot="task-mood"
+      data-mood={mood}
+      aria-label={label}
+      title={label}
+      className={cn('shrink-0 text-sm leading-none', className)}
+    >
+      {MOOD_EMOJI[mood]}
+    </span>
+  )
+}
+
 /** Small preview of the task's first image; clicks and drags go to the card. */
 function TaskThumbnail({ url }: { url: string }): React.JSX.Element {
   return (
@@ -341,7 +390,7 @@ export function TaskCardPreview({
 }): React.JSX.Element {
   return (
     <div className="bg-card ring-ring/40 flex w-full cursor-grabbing items-start gap-2.5 rounded-lg border p-2.5 text-sm shadow-lg ring-1">
-      <ProjectMark project={project} />
+      <CardMark t={t} project={project} mood={task.mood} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="line-clamp-3 leading-snug font-semibold break-words">{task.title}</span>
         <div className="flex items-center gap-2.5 text-xs">

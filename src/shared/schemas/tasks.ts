@@ -9,6 +9,15 @@ export const taskStatusSchema = z.enum(TASK_STATUSES)
 export type TaskPriority = z.infer<typeof taskPrioritySchema>
 export type TaskStatus = z.infer<typeof taskStatusSchema>
 
+/**
+ * How the user feels about a task. `excited` puts it above every other task of its column (quick
+ * tasks included); `boring` and `blocked` (waiting on someone or something else) push it down,
+ * `blocked` last. See `shared/utils/task-order.ts`.
+ */
+export const TASK_MOODS = ['excited', 'boring', 'blocked'] as const
+export const taskMoodSchema = z.enum(TASK_MOODS)
+export type TaskMood = z.infer<typeof taskMoodSchema>
+
 /** Minutes a quick task can be given. */
 export const QUICK_TASK_MINUTES = [15, 30, 45, 60] as const
 export const quickMinutesSchema = z.union([
@@ -29,6 +38,7 @@ export const taskSchema = z.object({
   projectId: idSchema.nullable(),
   noteId: idSchema.nullable(),
   priority: taskPrioritySchema.nullable(),
+  mood: taskMoodSchema.nullable(),
   status: taskStatusSchema,
   scheduledDate: isoDaySchema,
   completedAt: z.number().int().nullable(),
@@ -103,6 +113,7 @@ export const createTaskInputSchema = z.object({
   projectId: idSchema.nullable().default(null),
   noteId: idSchema.nullable().default(null),
   priority: taskPrioritySchema.nullable().default(null),
+  mood: taskMoodSchema.nullable().default(null),
   scheduledDate: isoDaySchema,
   /** New tasks are "Doing" unless created straight into the "To do" backlog. */
   status: z.enum(['pending', 'todo']).default('pending'),
@@ -118,6 +129,7 @@ export const updateTaskInputSchema = z.object({
     description: descriptionSchema,
     projectId: idSchema.nullable().optional(),
     priority: taskPrioritySchema.nullable().optional(),
+    mood: taskMoodSchema.nullable().optional(),
     scheduledDate: isoDaySchema.optional(),
     status: taskStatusSchema.optional()
   })

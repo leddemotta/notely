@@ -11,6 +11,7 @@ import {
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
+  SmilePlusIcon,
   StickyNoteIcon,
   TimerIcon,
   Trash2Icon,
@@ -21,6 +22,7 @@ import {
   QUICK_TASK_MINUTES,
   type QuickMinutes,
   type Task,
+  type TaskMood,
   type TaskPriority,
   type TaskStatus
 } from '@shared/schemas/tasks'
@@ -66,8 +68,8 @@ import { PageShell } from '@/components/shared/page-shell'
 import { useLocale, useT, type MessageKey, type Translate } from '@/i18n'
 import { appendTranscript } from '@/lib/audio'
 import { formatDay, formatLongDay, shiftDay, todayIso } from '@/lib/format'
-import { isQuickTask, pinQuickTasks } from '@/lib/quick-timer'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
+import { MOOD_EMOJI, MOOD_OPTIONS, moodLabel } from '@/lib/task-mood'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
 import { matchesTags } from '@/lib/tag-filter'
@@ -78,10 +80,12 @@ import { useQuickNotesStore } from '@/stores/quick-notes-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { useTasksStore } from '@/stores/tasks-store'
 import { TASK_SORTS, type TaskSort } from '@shared/schemas/settings'
+import { pinByMood, taskRank } from '@shared/utils/task-order'
 import { ColumnMenu, ColumnMoveMenu } from './column-move-menu'
 import { KanbanBoard } from './kanban-board'
 import { ProjectMark, TaskCard } from './task-card'
 import { TaskEditDialog } from './task-edit-dialog'
+import { MoodOption } from './task-actions-menu'
 import { TaskViewDialog } from './task-view-dialog'
 import { QuickNotesSheet } from './quick-notes-sheet'
 import { TaskCalendarSheet } from './task-calendar-sheet'
@@ -89,10 +93,6 @@ import { useDatePattern } from '@/hooks/use-date-format'
 
 type PriorityFilter = 'all' | TaskPriority | 'none'
 
-const PRIORITY_WEIGHT: Record<string, number> = { high: 3, medium: 2, low: 1 }
-/** Quick tasks weigh more than any priority. */
-const taskWeight = (task: Task) =>
-  isQuickTask(task) ? 4 : (PRIORITY_WEIGHT[task.priority ?? ''] ?? 0)
 const TASK_SORT_KEYS: Record<TaskSort, MessageKey> = {
   manual: 'tasks.sortManual',
   priority: 'tasks.sortPriority',
@@ -101,7 +101,8 @@ const TASK_SORT_KEYS: Record<TaskSort, MessageKey> = {
 }
 /** Derived orders; `Array.prototype.sort` is stable, so ties keep the manual order. */
 const TASK_COMPARATORS: Record<Exclude<TaskSort, 'manual'>, (a: Task, b: Task) => number> = {
-  priority: (a, b) => taskWeight(b) - taskWeight(a),
+  // Mood first (excited on top, blocked last), then quick tasks, then priority.
+  priority: (a, b) => taskRank(b) - taskRank(a),
   title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
   newest: (a, b) => b.createdAt - a.createdAt
 }
@@ -181,6 +182,7 @@ export function DailyTasksPage(): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [title, setTitle] = useState('')
   const [newPriority, setNewPriority] = useState<TaskPriority | null>(null)
+  const [newMood, setNewMood] = useState<TaskMood | null>(null)
   const [newProject, setNewProject] = useState<string | null>(null)
   const [newQuickMinutes, setNewQuickMinutes] = useState<QuickMinutes | null>(null)
   const [calendarOpen, setCalendarOpen] = useState(false)
@@ -273,9 +275,10 @@ export function DailyTasksPage(): React.JSX.Element {
       if (needle && !task.title.toLowerCase().includes(needle)) return false
       return matchesTags(task.tagIds, tagFilter)
     }
-    // Quick tasks (with a timer) always sit on top of their column, above every priority.
+    // Whatever the sort, excited tasks sit on top of their column, then quick tasks (with a
+    // timer), and boring then blocked tasks at the bottom.
     const order = (list: Task[]) =>
-      pinQuickTasks(sort === 'manual' ? list : [...list].sort(TASK_COMPARATORS[sort]))
+      pinByMood(sort === 'manual' ? list : [...list].sort(TASK_COMPARATORS[sort]))
     const archived = new Set(
       projects.filter((project) => project.status === 'archived').map((project) => project.id)
     )
@@ -364,6 +367,7 @@ export function DailyTasksPage(): React.JSX.Element {
       onSetPriority={(priority) =>
         void update({ id: task.id, patch: { priority } }).catch(errorToast(t))
       }
+      onSetMood={(mood) => void update({ id: task.id, patch: { mood } }).catch(errorToast(t))}
       onSetProject={(projectId) =>
         void update({ id: task.id, patch: { projectId } }).catch(errorToast(t))
       }
@@ -420,6 +424,7 @@ export function DailyTasksPage(): React.JSX.Element {
         title: value,
         scheduledDate: day,
         priority: newPriority,
+        mood: newMood,
         projectId: effectiveNewProject,
         // A new task starts in "To do"; dragging it to "Doing" starts it. A quick task starts in
         // "Doing" with its timer running.
@@ -427,6 +432,7 @@ export function DailyTasksPage(): React.JSX.Element {
         quickMinutes: newQuickMinutes
       })
       setNewPriority(null)
+      setNewMood(null)
       setNewQuickMinutes(null)
       inputRef.current?.focus()
     } catch (error) {
@@ -554,6 +560,35 @@ export function DailyTasksPage(): React.JSX.Element {
                     <FlagIcon className={cn(option && PRIORITY_STYLES[option])} />
                     <span className="flex-1">{priorityLabel(t, option)}</span>
                     {option === newPriority && <CheckIcon />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <InputGroupButton
+                    variant="ghost"
+                    size="icon-xs"
+                    className={cn(!newMood && 'text-muted-foreground')}
+                    aria-label={t('mood.withValue', { mood: moodLabel(t, newMood) })}
+                    title={t('mood.withValue', { mood: moodLabel(t, newMood) })}
+                  />
+                }
+              >
+                {newMood ? (
+                  <span aria-hidden className="text-sm leading-none">
+                    {MOOD_EMOJI[newMood]}
+                  </span>
+                ) : (
+                  <SmilePlusIcon />
+                )}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                {MOOD_OPTIONS.map((option) => (
+                  <DropdownMenuItem key={option ?? 'none'} onClick={() => setNewMood(option)}>
+                    <MoodOption t={t} mood={option} />
+                    {option === newMood && <CheckIcon />}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>

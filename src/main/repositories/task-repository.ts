@@ -24,6 +24,7 @@ export interface TaskInsert {
   projectId: string | null
   noteId: string | null
   priority: TaskRow['priority']
+  mood?: TaskRow['mood']
   scheduledDate: string
   sortOrder: number
   status?: TaskRow['status']
@@ -39,6 +40,7 @@ export type TaskPatch = Partial<
     | 'projectId'
     | 'noteId'
     | 'priority'
+    | 'mood'
     | 'scheduledDate'
     | 'status'
     | 'completedAt'

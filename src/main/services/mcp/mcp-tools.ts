@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { idSchema } from '@shared/schemas/projects'
-import { isoDaySchema, taskPrioritySchema, taskStatusSchema } from '@shared/schemas/tasks'
+import {
+  isoDaySchema,
+  taskMoodSchema,
+  taskPrioritySchema,
+  taskStatusSchema
+} from '@shared/schemas/tasks'
 import { MAX_TAGS_PER_ITEM, tagColorSchema } from '@shared/schemas/tags'
 import type { Tag } from '@shared/schemas/tags'
 import type { DataScope } from '@shared/schemas/mcp'
@@ -67,6 +72,8 @@ function tool<S extends z.ZodObject>(definition: {
 
 const STATUS_HELP =
   'Task statuses: "todo" = To do column, "pending" = Doing column, "completed" = Done column.'
+const MOOD_HELP =
+  'How the user feels about the task: "excited" puts it at the top of its column, "boring" moves it down, "blocked" (waiting on someone or something else) puts it last.'
 
 function projectView(project: Project) {
   return {
@@ -89,6 +96,7 @@ function taskView(task: Task, tagNames: Map<string, string>) {
     description: task.description,
     status: task.status,
     priority: task.priority,
+    mood: task.mood,
     projectId: task.projectId,
     scheduledDate: task.scheduledDate,
     completedAt: task.completedAt ? new Date(task.completedAt).toISOString() : null,
@@ -189,6 +197,7 @@ export const MCP_TOOLS: McpTool[] = [
       description: optionalText(5000),
       projectId: idSchema.optional(),
       priority: taskPrioritySchema.optional(),
+      mood: taskMoodSchema.optional().describe(MOOD_HELP),
       scheduledDate: isoDaySchema.optional().describe('Day, YYYY-MM-DD (default today)'),
       status: z.enum(['todo', 'pending']).default('todo'),
       tags: tagNamesSchema.optional()
@@ -200,6 +209,7 @@ export const MCP_TOOLS: McpTool[] = [
         description: input.description ?? null,
         projectId: input.projectId ?? null,
         priority: input.priority ?? null,
+        mood: input.mood ?? null,
         scheduledDate: input.scheduledDate ?? deps.today(),
         status: input.status
       })
@@ -211,12 +221,13 @@ export const MCP_TOOLS: McpTool[] = [
   tool({
     name: 'update_task',
     title: 'Update a task',
-    description: `Changes a task's title, description, priority, status, day, project or tags. Only the fields given change; priority null removes it. ${STATUS_HELP}`,
+    description: `Changes a task's title, description, priority, mood, status, day, project or tags. Only the fields given change; priority or mood null removes it. ${STATUS_HELP}`,
     input: z.object({
       id: idSchema,
       title: z.string().trim().min(1).max(500).optional(),
       description: z.string().trim().max(5000).nullable().optional(),
       priority: taskPrioritySchema.nullable().optional(),
+      mood: taskMoodSchema.nullable().optional().describe(MOOD_HELP),
       status: taskStatusSchema.optional(),
       scheduledDate: isoDaySchema.optional(),
       projectId: idSchema.optional(),

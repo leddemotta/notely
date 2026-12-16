@@ -17,6 +17,7 @@ import { TagList } from '@/components/shared/tags'
 import { useLocale, useT } from '@/i18n'
 import { formatLongDay, formatRelativeDate } from '@/lib/format'
 import { PRIORITY_CHIP_STYLES, PRIORITY_KEYS } from '@/lib/task-priority'
+import { MOOD_EMOJI, MOOD_KEYS } from '@/lib/task-mood'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { useDatePattern } from '@/hooks/use-date-format'
 import { TaskAttachments } from './task-attachments'
@@ -85,6 +86,12 @@ export function TaskViewDialog({
                 >
                   <FlagIcon className="size-3 fill-current" />
                   {t(PRIORITY_KEYS[task.priority])}
+                </Badge>
+              )}
+              {task.mood && (
+                <Badge variant="outline" className="gap-1" data-slot="task-view-mood">
+                  <span aria-hidden>{MOOD_EMOJI[task.mood]}</span>
+                  {t(MOOD_KEYS[task.mood])}
                 </Badge>
               )}
               <Badge variant="secondary" className="gap-1">

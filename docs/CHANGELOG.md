@@ -2,6 +2,16 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.18.0] — 2026-12-16 — Task moods
+
+### Added
+
+- **Task mood**: mark a task 🤩 exciting, 😒 boring or 🫤 stuck (waiting on someone or something, not on you) from its menu (Mood), the smiley button of the task field or the edit dialog. An exciting task goes to the top of its column, above every other task, quick tasks included; boring tasks move below the regular ones and stuck tasks are always last. Inside each group the usual order applies (quick first, then priority, or the sort you chose). The emoji shows on the bottom-right corner of the card's project logo, in the task view and in the project's Tasks tab. AI agents can read and set it (`mood` on `create_task` and `update_task`).
+
+### Changed
+
+- **Media tab**: it was not obvious that a project can have several media folders. The button is now “Link folders”, a dashed “Link folders” chip sits after the linked folders, and a hint says you can pick several at once with Ctrl+click.
+
 ## [1.17.0] — 2026-12-15 — Tags for AI agents, card thumbnails, task view
 
 ### Added

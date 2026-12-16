@@ -6,6 +6,8 @@ import { notes } from './notes'
 export const TASK_PRIORITIES = ['low', 'medium', 'high'] as const
 /** `pending` is "doing" (shown on Daily Tasks); `todo` is a project backlog item, hidden there. */
 export const TASK_STATUSES = ['pending', 'completed', 'todo'] as const
+/** How the user feels about a task: excited ones go to the top of a column, the others down. */
+export const TASK_MOODS = ['excited', 'boring', 'blocked'] as const
 
 export const tasks = sqliteTable(
   'tasks',
@@ -17,6 +19,7 @@ export const tasks = sqliteTable(
     /** Note the task was created from, when created through "Create Task" in the editor. */
     noteId: text('note_id').references(() => notes.id, { onDelete: 'set null' }),
     priority: text('priority', { enum: TASK_PRIORITIES }),
+    mood: text('mood', { enum: TASK_MOODS }),
     status: text('status', { enum: TASK_STATUSES }).notNull().default('pending'),
     /** Local calendar day in ISO format (YYYY-MM-DD). */
     scheduledDate: text('scheduled_date').notNull(),

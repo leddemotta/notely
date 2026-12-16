@@ -388,7 +388,12 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
   const loading = media.status === 'loading'
   const addActions = (
     <>
-      <Button size="sm" variant="outline" onClick={() => link('folder')}>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => link('folder')}
+        title={t('media.addMoreHint')}
+      >
         <FolderPlusIcon />
         {t('media.addFolder')}
       </Button>
@@ -474,7 +479,18 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                 onRemove={() => setRemoving(source)}
               />
             ))}
+            {/* Another folder is always one click away, right next to the linked ones. */}
+            <button
+              type="button"
+              onClick={() => link('folder')}
+              title={t('media.addMoreHint')}
+              className="text-muted-foreground hover:text-foreground hover:border-foreground/40 focus-visible:ring-ring/50 flex items-center gap-2 rounded-xl border border-dashed px-3 py-1.5 text-sm outline-none focus-visible:ring-3"
+            >
+              <FolderPlusIcon className="size-4" />
+              {t('media.addFolder')}
+            </button>
           </section>
+          <p className="text-muted-foreground -mt-3 text-xs">{t('media.addMoreHint')}</p>
 
           {files.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">

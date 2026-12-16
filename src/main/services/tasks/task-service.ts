@@ -17,6 +17,7 @@ import type { Task as TaskRow } from '@main/database/schemas'
 import { TaskRepository } from '@main/repositories/task-repository'
 import { ProjectRepository } from '@main/repositories/project-repository'
 import { NoteRepository } from '@main/repositories/note-repository'
+import { priorityRank, taskRank } from '@shared/utils/task-order'
 
 /** Optional collaborators: attachments and tags live in their own services. */
 export interface TaskExtras {
@@ -48,34 +49,23 @@ export function localToday(now = new Date()): string {
   return `${year}-${month}-${day}`
 }
 
-/** Higher priorities sit higher in a day's list; no priority sorts last. */
-const PRIORITY_RANK: Record<NonNullable<TaskRow['priority']>, number> = {
-  high: 3,
-  medium: 2,
-  low: 1
-}
-
-export function priorityRank(priority: TaskRow['priority']): number {
-  return priority ? PRIORITY_RANK[priority] : 0
-}
-
-/** Quick tasks (with a timer) rank above every priority. */
-const QUICK_RANK = 4
 const MINUTE_MS = 60_000
 /** Upper bound for a quick timer after giving minutes back. */
 const MAX_TIMER_MS = 3 * 60 * MINUTE_MS
 
-type RankedTask = Pick<TaskRow, 'priority'> & { quickMinutes?: number | null }
+export { priorityRank, taskRank }
 
-export function taskRank(task: RankedTask): number {
-  return task.quickMinutes != null ? QUICK_RANK : priorityRank(task.priority)
+type RankedTask = Pick<TaskRow, 'priority'> & {
+  mood?: TaskRow['mood']
+  quickMinutes?: number | null
 }
 
 /**
  * Where a task belongs among the other open tasks of its day when it is created or changes
- * priority: right after the last open task of the same or a higher priority (so tasks of one
- * priority keep their manual order and the newest goes last), otherwise before the first open
- * task. Completed tasks are left where they are. Returns the ids of the day in their new order.
+ * priority or mood: right after the last open task of the same or a higher rank (so tasks of one
+ * rank keep their manual order and the newest goes last), otherwise before the first open task.
+ * The rank puts excited tasks first and boring, then blocked ones last (`taskRank`). Completed
+ * tasks are left where they are. Returns the ids of the day in their new order.
  */
 export function placeByPriority<T extends Pick<TaskRow, 'id' | 'status'> & RankedTask>(
   day: readonly T[],
@@ -160,6 +150,7 @@ export class TaskService {
       projectId,
       noteId: data.noteId,
       priority: data.priority,
+      mood: data.mood,
       scheduledDate: data.scheduledDate,
       sortOrder: this.tasks.nextSortOrder(data.scheduledDate),
       // A quick task is worked on right away: it starts in "Doing" with its timer running.
@@ -203,9 +194,11 @@ export class TaskService {
       changes.sortOrder = this.tasks.nextSortOrder(day)
     }
     const updated = this.tasks.update(id, changes)!
-    // A new priority moves the task to its group so the day stays sorted high to low.
-    const priorityChanged = patch.priority !== undefined && patch.priority !== current.priority
-    return this.dto(priorityChanged ? this.sortIntoDay(updated) : updated)
+    // A new priority or mood moves the task to its group so the day stays sorted.
+    const rankChanged =
+      (patch.priority !== undefined && patch.priority !== current.priority) ||
+      (patch.mood !== undefined && patch.mood !== current.mood)
+    return this.dto(rankChanged ? this.sortIntoDay(updated) : updated)
   }
 
   toggle(id: string): Task {
@@ -324,7 +317,8 @@ export class TaskService {
       description: source.description,
       projectId: this.resolveProject(source.projectId),
       noteId: source.noteId,
-      priority: source.priority
+      priority: source.priority,
+      mood: source.mood
     }
     if (scheduledDate !== undefined && scheduledDate !== source.scheduledDate) {
       const row = this.tasks.insert({
@@ -447,6 +441,7 @@ export function toDto(
     projectId: row.projectId,
     noteId: row.noteId,
     priority: row.priority,
+    mood: row.mood ?? null,
     status: row.status,
     scheduledDate: row.scheduledDate,
     completedAt: row.completedAt ? row.completedAt.getTime() : null,

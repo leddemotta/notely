@@ -21,6 +21,8 @@ import { PRIORITY_KEYS, PRIORITY_STYLES } from '@/lib/task-priority'
 import { TASK_STATUS_KEYS } from '@/lib/task-status'
 import { cn } from '@/lib/utils'
 import { TaskActionItems } from '@/modules/daily-tasks/task-actions-menu'
+import { MoodMark } from '@/modules/daily-tasks/task-card'
+import { pinByMood } from '@shared/utils/task-order'
 import { TaskEditDialog } from '@/modules/daily-tasks/task-edit-dialog'
 import { TaskViewDialog } from '@/modules/daily-tasks/task-view-dialog'
 import { useTasksStore } from '@/stores/tasks-store'
@@ -82,7 +84,8 @@ export function ProjectTasks({ project, projects, tasks }: ProjectTasksProps): R
           />
         ) : (
           SECTIONS.map((status) => {
-            const items = tasks.filter((task) => task.status === status)
+            // Excited tasks first, boring then blocked ones last, like on the board.
+            const items = pinByMood(tasks.filter((task) => task.status === status))
             if (items.length === 0 && status !== 'todo') return null
             const headingId = `project-tasks-${status}`
             return (
@@ -181,6 +184,8 @@ function ProjectTaskRow({
         .catch(errorToast(t)),
     onSetPriority: (priority: Task['priority']) =>
       void update({ id: task.id, patch: { priority } }).catch(errorToast(t)),
+    onSetMood: (mood: Task['mood']) =>
+      void update({ id: task.id, patch: { mood } }).catch(errorToast(t)),
     onSetProject: (projectId: string | null) =>
       void update({ id: task.id, patch: { projectId } }).catch(errorToast(t)),
     onSetStatus: (status: TaskStatus) =>
@@ -225,6 +230,7 @@ function ProjectTaskRow({
         >
           {task.title}
         </button>
+        {task.mood && <MoodMark t={t} mood={task.mood} />}
         {task.priority && (
           <span className={cn('flex items-center gap-1 text-xs', PRIORITY_STYLES[task.priority])}>
             <FlagIcon className="size-3" />

@@ -542,6 +542,34 @@ test('runs a quick task timer on top of its column', async () => {
   await expect(page.getByRole('timer')).toHaveCount(0)
 })
 
+test('moves an exciting task to the top and a stuck one to the bottom of its column', async () => {
+  await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
+  const input = page.getByPlaceholder(/Add a task/)
+  for (const title of ['Mood thrilling', 'Mood waiting', 'Mood plain']) {
+    await input.fill(title)
+    await input.press('Enter')
+    await expect(column('todo').getByText(title)).toBeVisible()
+  }
+  const setMood = async (text: string, mood: RegExp) => {
+    await card(text).first().getByRole('button', { name: 'Task actions' }).click()
+    await page.getByRole('menuitem', { name: 'Mood' }).click()
+    await page.getByRole('menuitemradio', { name: mood }).click()
+  }
+  const cards = column('todo').locator('[data-slot="task-card"]')
+  await setMood('Mood thrilling', /^Exciting/)
+  await expect(cards.first()).toContainText('Mood thrilling')
+  await expect(card('Mood thrilling').locator('[data-mood="excited"]')).toHaveAccessibleName(
+    'Mood: Exciting'
+  )
+  await setMood('Mood waiting', /^Stuck/)
+  await expect(cards.last()).toContainText('Mood waiting')
+  // Clearing the mood puts the card back among the regular ones.
+  await setMood('Mood thrilling', /^No mood/)
+  await expect(card('Mood thrilling').locator('[data-slot="task-mood"]')).toHaveCount(0)
+  for (const title of ['Mood thrilling', 'Mood waiting', 'Mood plain']) await deleteCard(title)
+  await expect(page.getByText('Mood plain')).toHaveCount(0)
+})
+
 test('opens quick notes in a resizable drawer', async () => {
   await page.getByRole('link', { name: 'Daily Tasks', exact: true }).first().click()
   await page.getByRole('button', { name: /^Quick notes/ }).click()

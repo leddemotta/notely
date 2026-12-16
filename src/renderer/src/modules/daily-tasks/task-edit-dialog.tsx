@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { Project } from '@shared/schemas/projects'
-import type { Task, TaskPriority } from '@shared/schemas/tasks'
+import type { Task, TaskMood, TaskPriority } from '@shared/schemas/tasks'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,6 +28,7 @@ import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voi
 import { useT } from '@/i18n'
 import { appendTranscript } from '@/lib/audio'
 import { PRIORITY_KEYS } from '@/lib/task-priority'
+import { MOOD_EMOJI, MOOD_OPTIONS, moodLabel } from '@/lib/task-mood'
 import { useTasksStore } from '@/stores/tasks-store'
 import { TaskAttachments } from './task-attachments'
 
@@ -67,6 +68,7 @@ function TaskEditForm({
     task.projectId ?? projects.find((project) => project.isSystem)?.id ?? 'none'
   )
   const [priority, setPriority] = useState(task.priority ?? 'none')
+  const [mood, setMood] = useState<string>(task.mood ?? 'none')
   const [date, setDate] = useState(task.scheduledDate)
   const [saving, setSaving] = useState(false)
   const voiceRef = useRef<VoiceRecorderHandle | null>(null)
@@ -93,6 +95,11 @@ function TaskEditForm({
     }))
   ]
 
+  const moodItems = MOOD_OPTIONS.map((value) => ({
+    value: value ?? 'none',
+    label: value ? `${MOOD_EMOJI[value]} ${moodLabel(t, value)}` : moodLabel(t, null)
+  }))
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (title.trim().length === 0) return
@@ -111,6 +118,7 @@ function TaskEditForm({
           description: finalDescription || null,
           projectId: projectId === 'none' ? null : projectId,
           priority: priority === 'none' ? null : (priority as TaskPriority),
+          mood: mood === 'none' ? null : (mood as TaskMood),
           scheduledDate: date
         }
       })
@@ -199,15 +207,36 @@ function TaskEditForm({
               </Select>
             </Field>
           </div>
-          <Field>
-            <FieldLabel htmlFor="task-date">{t('tasks.dateLabel')}</FieldLabel>
-            <DatePicker
-              id="task-date"
-              value={date}
-              onChange={(next) => next && setDate(next)}
-              className="w-56"
-            />
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="task-date">{t('tasks.dateLabel')}</FieldLabel>
+              <DatePicker
+                id="task-date"
+                value={date}
+                onChange={(next) => next && setDate(next)}
+                className="w-full"
+              />
+            </Field>
+            <Field>
+              <FieldLabel>{t('mood.label')}</FieldLabel>
+              <Select
+                items={moodItems}
+                value={mood}
+                onValueChange={(value) => setMood(String(value))}
+              >
+                <SelectTrigger className="w-full" aria-label={t('mood.label')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {moodItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
           <Field>
             <FieldLabel>{t('tags.title')}</FieldLabel>
             <TagPicker value={tagIds} onChange={setTagIds} />

@@ -102,6 +102,12 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 17 — Task moods, linking several media folders ✅ (2026-12-16, v1.18.0)
+
+- [x] Task mood: 🤩 exciting, 😒 boring or 🫤 stuck (waiting on someone or something else), from the card menus (Mood), the task field, the edit dialog and AI agents (`mood` on `create_task`/`update_task`). Column order whatever the sort: exciting first (above quick tasks), then regular tasks (quick, then by priority), then boring, then stuck last; inside each group the chosen order stays (`shared/utils/task-order.ts`, column `tasks.mood`, migration `0006_dashing_prodigy`). The emoji sits on the bottom-right corner of the card's project mark and shows in the task view and the project Tasks tab.
+- [x] Media tab: linking several folders made visible (“Link folders”, a dashed “Link folders” chip after the linked ones, a hint about Ctrl+click in the picker). It was already possible.
+- [x] English and Portuguese; unit tests (order rules, service placement, MCP mood) and an e2e test (exciting to the top, stuck to the bottom, clearing).
+
 ## Phase 16 — Polish after Phase 15 ✅ (2026-12-15, v1.16.1 and v1.17.0)
 
 - [x] Refresh button on Daily Tasks; semibold task titles; visible task field border in the light theme.

@@ -7,6 +7,7 @@ import {
   FolderIcon,
   ListTodoIcon,
   PencilIcon,
+  SmileIcon,
   TimerIcon,
   TimerOffIcon,
   Trash2Icon
@@ -16,6 +17,7 @@ import {
   QUICK_TASK_MINUTES,
   type QuickMinutes,
   type Task,
+  type TaskMood,
   type TaskPriority,
   type TaskStatus
 } from '@shared/schemas/tasks'
@@ -45,6 +47,7 @@ import { DatePanel } from '@/components/shared/date-picker'
 import type { Translate } from '@/i18n'
 import { shiftDay, todayIso } from '@/lib/format'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
+import { MOOD_EMOJI, MOOD_HINT_KEYS, MOOD_OPTIONS, moodLabel } from '@/lib/task-mood'
 import {
   BOARD_STATUS_DOTS,
   BOARD_STATUS_ORDER,
@@ -93,6 +96,8 @@ export interface TaskActionsProps {
   onDelete: () => void
   onMove: (day: string) => void
   onSetPriority: (priority: TaskPriority | null) => void
+  /** Excited moves the task to the top of its column; boring and blocked move it down. */
+  onSetMood: (mood: TaskMood | null) => void
   onSetProject: (projectId: string | null) => void
   onSetStatus: (status: TaskStatus) => void
   /** Quick task timer: start it with some minutes, or `null` to remove it. Hidden when absent. */
@@ -117,6 +122,7 @@ export function TaskActionItems({
   onDelete,
   onMove,
   onSetPriority,
+  onSetMood,
   onSetProject,
   onSetStatus,
   onQuickTimer,
@@ -195,6 +201,24 @@ export function TaskActionItems({
                 <span className={cn(option && PRIORITY_STYLES[option])}>
                   {priorityLabel(t, option)}
                 </span>
+              </M.RadioItem>
+            ))}
+          </M.RadioGroup>
+        </M.SubContent>
+      </M.Sub>
+      <M.Sub>
+        <M.SubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+          <SmileIcon />
+          {t('mood.label')}
+        </M.SubTrigger>
+        <M.SubContent className="w-64">
+          <M.RadioGroup
+            value={task.mood ?? 'none'}
+            onValueChange={(value) => onSetMood(value === 'none' ? null : (value as TaskMood))}
+          >
+            {MOOD_OPTIONS.map((option) => (
+              <M.RadioItem key={option ?? 'none'} value={option ?? 'none'} closeOnClick>
+                <MoodOption t={t} mood={option} />
               </M.RadioItem>
             ))}
           </M.RadioGroup>
@@ -300,5 +324,26 @@ export function TaskActionItems({
         {t('common.delete')}
       </M.Item>
     </>
+  )
+}
+
+/** A mood in a menu: its emoji, its name and what it does to the task's place. */
+export function MoodOption({
+  t,
+  mood
+}: {
+  t: Translate
+  mood: TaskMood | null
+}): React.JSX.Element {
+  return (
+    <span className="flex min-w-0 flex-1 items-start gap-2">
+      <span aria-hidden className="w-4 shrink-0 text-center text-sm leading-5">
+        {mood ? MOOD_EMOJI[mood] : '–'}
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span>{moodLabel(t, mood)}</span>
+        {mood && <span className="text-muted-foreground text-xs">{t(MOOD_HINT_KEYS[mood])}</span>}
+      </span>
+    </span>
   )
 }

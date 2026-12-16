@@ -220,6 +220,11 @@ describe('MCP tools and pipe', () => {
 
     const moved = await call('update_task', { id: created.data.id, status: 'pending' })
     expect(moved.data.status).toBe('pending')
+    expect(created.data.mood).toBeNull()
+    const excited = await call('update_task', { id: created.data.id, mood: 'excited' })
+    expect(excited.data.mood).toBe('excited')
+    const badMood = await call('update_task', { id: created.data.id, mood: 'happy' })
+    expect(badMood.isError).toBe(true)
     const today = await call('list_tasks')
     expect(today.data).toHaveLength(1)
 
