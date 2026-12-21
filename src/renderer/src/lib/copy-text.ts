@@ -1,0 +1,10 @@
+import { toast } from 'sonner'
+import type { Translate } from '@/i18n'
+
+/** Copies plain text and says so. Never use it for secrets: those are copied by the main process. */
+export function copyText(t: Translate, text: string): void {
+  void navigator.clipboard
+    .writeText(text)
+    .then(() => toast.success(t('common.copied')))
+    .catch(() => toast.error(t('common.clipboardUnavailable')))
+}

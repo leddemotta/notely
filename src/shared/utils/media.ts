@@ -150,3 +150,57 @@ export function buildSequentialNames(options: SequentialNameOptions): string[] {
     return `${stem}${suffix}`
   })
 }
+
+/** A place in the linked media: a source and one of its sub-folders (`''` is the source itself). */
+export interface MediaLocation {
+  sourceId: string
+  /** Path relative to the source, with `/` separators and no trailing one. */
+  folder: string
+}
+
+/** The part of a scanned file that says where it is. */
+interface LocatedFile {
+  sourceId: string
+  relativePath: string
+}
+
+/** True for files directly in the location and in any folder below it. */
+export function isInMediaLocation(file: LocatedFile, location: MediaLocation): boolean {
+  if (file.sourceId !== location.sourceId) return false
+  return location.folder === '' || file.relativePath.startsWith(`${location.folder}/`)
+}
+
+export interface MediaFolder {
+  name: string
+  /** Path relative to the source, ready to be used as a `MediaLocation` folder. */
+  folder: string
+  /** Files in it, deeper folders included. */
+  count: number
+}
+
+/** The folders right below a location that hold files at any depth, A to Z ("2" before "10"). */
+export function mediaSubfolders(
+  files: readonly LocatedFile[],
+  location: MediaLocation
+): MediaFolder[] {
+  const prefix = location.folder === '' ? '' : `${location.folder}/`
+  const counts = new Map<string, number>()
+  for (const file of files) {
+    if (!isInMediaLocation(file, location)) continue
+    const rest = file.relativePath.slice(prefix.length)
+    const slash = rest.indexOf('/')
+    if (slash <= 0) continue
+    const name = rest.slice(0, slash)
+    counts.set(name, (counts.get(name) ?? 0) + 1)
+  }
+  return [...counts]
+    .map(([name, count]) => ({ name, folder: `${prefix}${name}`, count }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
+}
+
+/** The path to a folder, one step per level: `a/b` gives `a` then `a/b`. */
+export function mediaFolderTrail(folder: string): Array<{ name: string; folder: string }> {
+  if (folder === '') return []
+  const names = folder.split('/')
+  return names.map((name, index) => ({ name, folder: names.slice(0, index + 1).join('/') }))
+}

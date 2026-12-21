@@ -1,6 +1,7 @@
 import {
   CalendarDaysIcon,
   CalendarPlusIcon,
+  ClipboardCopyIcon,
   CopyIcon,
   EyeIcon,
   FlagIcon,
@@ -45,6 +46,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { DatePanel } from '@/components/shared/date-picker'
 import type { Translate } from '@/i18n'
+import { copyText } from '@/lib/copy-text'
 import { shiftDay, todayIso } from '@/lib/format'
 import { PRIORITY_OPTIONS, PRIORITY_STYLES, priorityLabel } from '@/lib/task-priority'
 import { MOOD_EMOJI, MOOD_HINT_KEYS, MOOD_OPTIONS, moodLabel } from '@/lib/task-mood'
@@ -159,6 +161,10 @@ export function TaskActionItems({
       <M.Item onClick={onOpenDialog}>
         <PencilIcon />
         {t('common.edit')}
+      </M.Item>
+      <M.Item onClick={() => copyText(t, task.title)}>
+        <ClipboardCopyIcon />
+        {t('tasks.copyTitle')}
       </M.Item>
       {statusLayout === 'inline' ? (
         <>

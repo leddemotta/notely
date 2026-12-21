@@ -2,6 +2,19 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.19.0] — 2026-12-21 — Copy titles, editor zoom, media folders
+
+### Added
+
+- **Copy a task title** from its card (a button next to view and edit, on hover) or from its menus (Copy title).
+- **Editor zoom**: 50% to 200% with the − / + buttons in the note's status bar, Ctrl and +, Ctrl and −, Ctrl+wheel; Ctrl+0 or a click on the percentage goes back to 100%. It applies to the visual and Markdown editors, is remembered and does not change the note or the rest of the window.
+- **Media tab: browse by folder**. Every linked folder is shown at first; a click on a linked folder shows only its files, its sub-folders are listed with their file counts to go deeper, and the path above them goes back. With a single linked folder its sub-folders are offered right away. Type filters, search, selection and the viewer follow the open folder.
+
+### Changed
+
+- **Task view**: the title, the project, priority, status and day chips and the tags can be selected and copied with the mouse, like the description. Titles in the project's Tasks tab too.
+- **Media tab**: a click on a linked folder shows its files instead of opening it in Explorer, which is still in its ⋯ menu (Open folder).
+
 ## [1.18.0] — 2026-12-16 — Task moods
 
 ### Added

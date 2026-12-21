@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AUTO_DATE_FORMAT, isValidDatePattern } from '../utils/date-format'
+import { EDITOR_ZOOM } from '../utils/editor-zoom'
 import { TRANSCRIPTION_LANGUAGES } from './speech'
 
 export const THEME_MODES = ['light', 'dark', 'system'] as const
@@ -73,6 +74,8 @@ export const editorSettingsSchema = z.object({
   defaultMode: z.enum(EDITOR_MODES).default('visual'),
   fontFamily: z.string().min(1).max(120).default('Inter Variable'),
   fontSize: z.number().int().min(10).max(32).default(16),
+  /** Zoom of the note editor in percent, on top of the font size (changed in the editor itself). */
+  zoom: z.number().int().min(EDITOR_ZOOM.min).max(EDITOR_ZOOM.max).default(EDITOR_ZOOM.default),
   lineHeight: z.number().min(1).max(3).default(1.6),
   autosaveIntervalMs: z.number().int().min(500).max(60_000).default(1500),
   spellcheck: z.boolean().default(true),

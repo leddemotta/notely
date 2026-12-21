@@ -18,6 +18,7 @@ import type { WindowEditAction } from '@shared/ipc/contracts'
 import type { EditorMode } from '@shared/schemas/settings'
 import type { ExportFormat } from '@shared/schemas/documents'
 import type { Note } from '@shared/schemas/notes'
+import { editorZoomAction, type EditorZoomAction } from '@shared/utils/editor-zoom'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,6 +50,7 @@ import { EditorToolbar } from '@/components/editor/editor-toolbar'
 import { EditorStatusBar } from '@/components/editor/editor-status-bar'
 import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { countWords } from '@/lib/markdown-stats'
+import { changeEditorZoom, useEditorZoom } from '@/hooks/use-editor-zoom'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
 import { matchesCombo } from '@/lib/shortcuts'
@@ -71,6 +73,9 @@ const FOCUS_MODE_OVERLAYS = [
   '.milkdown-slash-menu[data-show="true"]',
   '.notely-source .cm-panels'
 ].join(', ')
+
+/** Wheel travel (with Ctrl) of one zoom step: a mouse notch, or a short touchpad pinch. */
+const WHEEL_ZOOM_DISTANCE = 50
 
 interface LoadedDocument {
   content: string
@@ -283,6 +288,48 @@ export function NoteEditor({ note }: NoteEditorProps) {
     return () => window.removeEventListener('keydown', handler)
   }, [mode, save, setMode, t])
 
+  // ---- Zoom ----
+
+  const zoom = useEditorZoom()
+  const changeZoom = useCallback(
+    (action: EditorZoomAction) =>
+      changeEditorZoom(action, () => toast.error(t('settings.saveFailed'))),
+    [t]
+  )
+  // CodeMirror does not notice a font size that changes through CSS variables.
+  useEffect(() => sourceRef.current?.remeasure(), [zoom])
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      const action = editorZoomAction(event)
+      if (!action) return
+      event.preventDefault()
+      changeZoom(action)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [changeZoom])
+
+  /** Ctrl+wheel; React's own wheel listeners are passive and could not stop the scroll. */
+  const wheelZoomRef = useCallback(
+    (area: HTMLDivElement | null) => {
+      if (!area) return
+      let travel = 0
+      const handler = (event: WheelEvent) => {
+        if (!event.ctrlKey) return
+        event.preventDefault()
+        if (Math.sign(event.deltaY) !== Math.sign(travel)) travel = 0
+        travel += event.deltaY
+        if (Math.abs(travel) < WHEEL_ZOOM_DISTANCE) return
+        changeZoom(travel < 0 ? 'in' : 'out')
+        travel = 0
+      }
+      area.addEventListener('wheel', handler, { passive: false })
+      return () => area.removeEventListener('wheel', handler)
+    },
+    [changeZoom]
+  )
+
   // Focus mode: Escape leaves it. The listener runs in the capture phase because ProseMirror marks
   // Escape as handled and popups stop its propagation; an open overlay keeps Escape for itself.
   useEffect(() => {
@@ -430,7 +477,9 @@ export function NoteEditor({ note }: NoteEditorProps) {
   )
 
   const editorStyle = {
-    '--notely-editor-font-size': `${editorSettings.fontSize}px`,
+    '--notely-editor-font-size': `${(editorSettings.fontSize * zoom) / 100}px`,
+    '--notely-editor-ui-font-size': `${editorSettings.fontSize}px`,
+    '--notely-editor-zoom': String(zoom / 100),
     '--notely-editor-line-height': String(editorSettings.lineHeight),
     '--notely-editor-font-family': `'${editorSettings.fontFamily}', var(--font-sans)`
   } as React.CSSProperties
@@ -673,7 +722,7 @@ export function NoteEditor({ note }: NoteEditorProps) {
         </div>
       )}
 
-      <div className="min-h-0 flex-1">
+      <div ref={wheelZoomRef} className="min-h-0 flex-1">
         {mode === 'visual' && visual}
         {mode === 'source' && source}
         {mode === 'split' && (
@@ -696,6 +745,8 @@ export function NoteEditor({ note }: NoteEditorProps) {
         lastSavedAt={lastSavedAt}
         words={counts.words}
         characters={counts.characters}
+        zoom={zoom}
+        onZoom={changeZoom}
       />
 
       <AlertDialog open={conflict !== null} onOpenChange={(open) => !open && setConflict(null)}>

@@ -1,5 +1,14 @@
-import { CheckIcon, CloudOffIcon, LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
+import {
+  CheckIcon,
+  CloudOffIcon,
+  LoaderCircleIcon,
+  MinusIcon,
+  PlusIcon,
+  TriangleAlertIcon
+} from 'lucide-react'
 import type { EditorMode } from '@shared/schemas/settings'
+import { EDITOR_ZOOM, type EditorZoomAction } from '@shared/utils/editor-zoom'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useLocale, useT } from '@/i18n'
 import { cn } from '@/lib/utils'
@@ -12,6 +21,9 @@ interface EditorStatusBarProps {
   lastSavedAt: number | null
   words: number
   characters: number
+  /** Zoom of the text, in percent. */
+  zoom: number
+  onZoom: (action: EditorZoomAction) => void
 }
 
 export function EditorStatusBar({
@@ -20,7 +32,9 @@ export function EditorStatusBar({
   saveStatus,
   lastSavedAt,
   words,
-  characters
+  characters,
+  zoom,
+  onZoom
 }: EditorStatusBarProps) {
   const t = useT()
   const locale = useLocale()
@@ -87,6 +101,38 @@ export function EditorStatusBar({
       </span>
       <span className="tabular-nums">{t('editor.words', { count: words })}</span>
       <span className="tabular-nums">{t('editor.characters', { count: characters })}</span>
+      <div role="group" aria-label={t('editor.zoom')} className="-mr-1.5 flex items-center">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={zoom <= EDITOR_ZOOM.min}
+          onClick={() => onZoom('out')}
+          aria-label={t('editor.zoomOut')}
+          title={`${t('editor.zoomOut')} · Ctrl+-`}
+        >
+          <MinusIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="xs"
+          onClick={() => onZoom('reset')}
+          aria-label={t('editor.zoomReset', { percent: zoom })}
+          title={`${t('editor.zoomReset', { percent: zoom })} · Ctrl+0`}
+          className="min-w-11 px-1 tabular-nums"
+        >
+          {zoom}%
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          disabled={zoom >= EDITOR_ZOOM.max}
+          onClick={() => onZoom('in')}
+          aria-label={t('editor.zoomIn')}
+          title={`${t('editor.zoomIn')} · Ctrl++`}
+        >
+          <PlusIcon />
+        </Button>
+      </div>
     </div>
   )
 }

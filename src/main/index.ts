@@ -429,7 +429,15 @@ async function bootstrap(): Promise<void> {
   }
 
   app.on('browser-window-created', (_event, window) => {
-    optimizer.watchWindowShortcuts(window)
+    // `zoom: true` only stops the helper from swallowing Ctrl+- and Ctrl+Shift+=, which the note
+    // editor uses for its own zoom. The default menu must not get them: it would zoom the whole
+    // window. Ctrl+0 stays with the menu when the page leaves it, so a zoomed window can be reset.
+    optimizer.watchWindowShortcuts(window, { zoom: true })
+    const { webContents } = window
+    webContents.on('before-input-event', (_input, input) => {
+      const zooms = ['Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract'].includes(input.code)
+      webContents.setIgnoreMenuShortcuts(zooms && (input.control || input.meta))
+    })
   })
 
   // Never allow a renderer that is not ours to be created.

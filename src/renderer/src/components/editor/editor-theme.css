@@ -76,7 +76,8 @@
 
 .milkdown .ProseMirror {
   padding: 1.5rem 2.5rem 6rem;
-  max-width: 52rem;
+  /* Follows the zoom, so a line keeps about the same number of words. */
+  max-width: calc(52rem * var(--notely-editor-zoom, 1));
   margin: 0 auto;
   line-height: var(--notely-editor-line-height, 1.6);
   outline: none;
@@ -90,6 +91,24 @@
 .milkdown .ProseMirror td,
 .milkdown .ProseMirror th {
   line-height: var(--notely-editor-line-height, 1.6);
+}
+
+/* Zoom only the text: floating menus keep the size they have at 100%. */
+.milkdown .milkdown-slash-menu,
+.milkdown .milkdown-toolbar,
+.milkdown .milkdown-link-preview,
+.milkdown .milkdown-link-edit {
+  --crepe-base-font-size: var(--notely-editor-ui-font-size, 16px);
+}
+/* Crepe sizes list bullets, numbers and checkboxes in pixels. */
+.milkdown .milkdown-list-item-block li .label-wrapper,
+.milkdown .milkdown-list-item-block li .label-wrapper .label {
+  width: calc(24px * var(--notely-editor-zoom, 1));
+  height: calc(32px * var(--notely-editor-zoom, 1));
+}
+.milkdown .milkdown-list-item-block li .label-wrapper svg {
+  width: calc(24px * var(--notely-editor-zoom, 1));
+  height: calc(24px * var(--notely-editor-zoom, 1));
 }
 
 /* Selected text uses the primary color (with its foreground so the text stays readable). */
@@ -232,7 +251,7 @@
 
 /* Focus mode fills the window with the editor and keeps the text at a readable measure. */
 .notely-focus-mode .milkdown .ProseMirror {
-  max-width: 44rem;
+  max-width: calc(44rem * var(--notely-editor-zoom, 1));
 }
 /* The header drags the window in focus mode; its controls must stay clickable. */
 .notely-focus-header button,

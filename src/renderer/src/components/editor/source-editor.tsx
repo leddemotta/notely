@@ -29,6 +29,8 @@ export interface SourceEditorHandle {
   getValue: () => string
   /** Types `text` at the cursor, replacing any selection. */
   insertText: (text: string) => void
+  /** Measures the lines again after their font size changed from outside (zoom). */
+  remeasure: () => void
 }
 
 export interface SourceEditorProps {
@@ -178,7 +180,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(fu
         const suffix = after && !/\s/.test(after) ? ' ' : ''
         view.dispatch(view.state.replaceSelection(`${prefix}${text}${suffix}`))
         view.focus()
-      }
+      },
+      remeasure: () => viewRef.current?.requestMeasure()
     }),
     []
   )

@@ -219,17 +219,16 @@ function ProjectTaskRow({
           onCheckedChange={() => void toggle(task.id).catch(errorToast(t))}
           aria-label={done ? t('tasks.markPending') : t('tasks.markCompleted')}
         />
-        <button
-          type="button"
+        <span
           onDoubleClick={onOpenDialog}
           title={task.title}
           className={cn(
-            'min-w-0 flex-1 cursor-default truncate text-left text-sm',
+            'min-w-0 flex-1 truncate text-left text-sm select-text',
             done && 'text-muted-foreground'
           )}
         >
           {task.title}
-        </button>
+        </span>
         {task.mood && <MoodMark t={t} mood={task.mood} />}
         {task.priority && (
           <span className={cn('flex items-center gap-1 text-xs', PRIORITY_STYLES[task.priority])}>

@@ -95,6 +95,27 @@ export const SHORTCUTS: ShortcutDefinition[] = [
     action: 'shortcut.redo',
     scope: 'editor',
     customizable: false
+  },
+  {
+    id: 'zoom-in',
+    keys: 'Ctrl+=',
+    action: 'shortcut.zoomIn',
+    scope: 'editor',
+    customizable: false
+  },
+  {
+    id: 'zoom-out',
+    keys: 'Ctrl+-',
+    action: 'shortcut.zoomOut',
+    scope: 'editor',
+    customizable: false
+  },
+  {
+    id: 'zoom-reset',
+    keys: 'Ctrl+0',
+    action: 'shortcut.zoomReset',
+    scope: 'editor',
+    customizable: false
   }
 ]
 

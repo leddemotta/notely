@@ -49,7 +49,7 @@ export function TaskViewDialog({
         {task && (
           <>
             <DialogHeader>
-              <DialogTitle className="wrap-break-word whitespace-pre-wrap">
+              <DialogTitle className="wrap-break-word whitespace-pre-wrap select-text">
                 {task.title}
               </DialogTitle>
               <DialogDescription className="sr-only">
@@ -58,7 +58,7 @@ export function TaskViewDialog({
             </DialogHeader>
             <div
               data-slot="task-view-meta"
-              className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-6 py-3"
+              className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-6 py-3 select-text"
             >
               {project && (
                 <Badge
@@ -67,7 +67,13 @@ export function TaskViewDialog({
                   render={
                     <Link
                       to={`/projects/${project.id}`}
-                      onClick={onClose}
+                      // The name can be selected: not a link drag, and not a click when text is
+                      // selected at the end of it.
+                      draggable={false}
+                      onClick={(event) => {
+                        if (window.getSelection()?.isCollapsed === false) event.preventDefault()
+                        else onClose()
+                      }}
                       title={t('tasks.openProject', { name: project.name })}
                     />
                   }

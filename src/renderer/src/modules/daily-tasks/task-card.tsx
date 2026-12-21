@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { EllipsisIcon, EyeIcon, FileTextIcon, FlagIcon, ImageIcon, PencilIcon } from 'lucide-react'
+import {
+  ClipboardCopyIcon,
+  EllipsisIcon,
+  EyeIcon,
+  FileTextIcon,
+  FlagIcon,
+  ImageIcon,
+  PencilIcon
+} from 'lucide-react'
 import type { Menu } from '@base-ui/react/menu'
 import type { Project } from '@shared/schemas/projects'
 import type { Task, TaskMood } from '@shared/schemas/tasks'
@@ -17,6 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { TagList } from '@/components/shared/tags'
 import type { Translate } from '@/i18n'
 import { readableTextColor } from '@/lib/color'
+import { copyText } from '@/lib/copy-text'
 import { isQuickTask } from '@/lib/quick-timer'
 import { PRIORITY_KEYS, PRIORITY_STYLES } from '@/lib/task-priority'
 import { MOOD_EMOJI, MOOD_KEYS } from '@/lib/task-mood'
@@ -245,8 +254,25 @@ export function TaskCard({
         </div>
         {task.coverUrl && <TaskThumbnail url={task.coverUrl} />}
         <div className="-mt-0.5 -mr-1 flex shrink-0 items-center">
-          {/* View and edit float left of ⋯ on hover, so the title keeps the card's width. */}
+          {/* Copy, view and edit float left of ⋯ on hover, so the title keeps the card's width. */}
           <div className="bg-card absolute top-2 right-8 flex items-center gap-0.5 rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            {/* Dragging over the title moves the card, so its text is copied from here. */}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={t('tasks.copyTitle')}
+                    onClick={() => copyText(t, task.title)}
+                    className="text-muted-foreground hover:text-foreground"
+                  />
+                }
+              >
+                <ClipboardCopyIcon className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent>{t('tasks.copyTitle')}</TooltipContent>
+            </Tooltip>
             <Tooltip>
               <TooltipTrigger
                 render={

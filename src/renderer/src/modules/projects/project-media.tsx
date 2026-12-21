@@ -35,7 +35,13 @@ import {
 import { toast } from 'sonner'
 import type { MediaFile, MediaSource } from '@shared/schemas/media'
 import { MEDIA_TILE_SIZES, type MediaTileSize, type MediaView } from '@shared/schemas/settings'
-import { MEDIA_GROUPS, type MediaGroup } from '@shared/utils/media'
+import {
+  isInMediaLocation,
+  MEDIA_GROUPS,
+  mediaSubfolders,
+  type MediaGroup,
+  type MediaLocation
+} from '@shared/utils/media'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -94,6 +100,7 @@ import { MEDIA_GROUP_KEYS } from '@/lib/media-labels'
 import { cn } from '@/lib/utils'
 import { useMediaStore, useProjectMedia } from '@/stores/media-store'
 import { useSettingsStore } from '@/stores/settings-store'
+import { MediaFolderNav } from './media-folder-nav'
 import { MediaRenameDialog } from './media-rename-dialog'
 import { MediaThumbnail } from './media-thumbnail'
 import { MediaViewer } from './media-viewer'
@@ -181,7 +188,9 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
   const openFile = useMediaStore((state) => state.openFile)
   const revealFile = useMediaStore((state) => state.revealFile)
   const openSource = useMediaStore((state) => state.openSource)
-  const [group, setGroup] = useState<GroupFilter>('all')
+  const [pickedGroup, setGroup] = useState<GroupFilter>('all')
+  /** The folder the user navigated to; null (always the start) shows every linked folder. */
+  const [pickedLocation, setLocation] = useState<MediaLocation | null>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<SortState>(DEFAULT_SORT)
   const tileSize = useSettingsStore((state) => state.settings.appearance.mediaTileSize)
@@ -213,9 +222,37 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
     () => new Map(sources.map((source) => [source.id, source] as const)),
     [sources]
   )
+  const sourceCounts = useMemo(() => {
+    const result = new Map<string, number>()
+    for (const file of files) result.set(file.sourceId, (result.get(file.sourceId) ?? 0) + 1)
+    return result
+  }, [files])
+  /** The picked folder, or the closest place that still exists after a rescan or an unlink. */
+  const location = useMemo(() => {
+    if (!pickedLocation || !sourcesById.has(pickedLocation.sourceId)) return null
+    if (files.some((file) => isInMediaLocation(file, pickedLocation))) return pickedLocation
+    return { sourceId: pickedLocation.sourceId, folder: '' }
+  }, [pickedLocation, sourcesById, files])
+  const located = useMemo(
+    () => (location ? files.filter((file) => isInMediaLocation(file, location)) : files),
+    [files, location]
+  )
+  /** With a single linked folder its sub-folders are offered at once, without opening it first. */
+  const browsed = useMemo(
+    () =>
+      location ??
+      (sources.length === 1 && sources[0].kind === 'folder'
+        ? { sourceId: sources[0].id, folder: '' }
+        : null),
+    [location, sources]
+  )
+  const subfolders = useMemo(
+    () => (browsed ? mediaSubfolders(located, browsed) : []),
+    [located, browsed]
+  )
   const counts = useMemo(() => {
     const result: Record<GroupFilter, number> = {
-      all: files.length,
+      all: located.length,
       image: 0,
       video: 0,
       audio: 0,
@@ -223,17 +260,19 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
       document: 0,
       design: 0
     }
-    for (const file of files) result[file.group] += 1
+    for (const file of located) result[file.group] += 1
     return result
-  }, [files])
+  }, [located])
+  /** A type with no files in the open folder has no button there, so it does not filter. */
+  const group = pickedGroup !== 'all' && counts[pickedGroup] > 0 ? pickedGroup : 'all'
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return files.filter(
+    return located.filter(
       (file) =>
         (group === 'all' || file.group === group) &&
         (needle === '' || file.name.toLowerCase().includes(needle))
     )
-  }, [files, group, query])
+  }, [located, group, query])
   /** Files grouped by type in `MEDIA_GROUPS` order, sorted by the chosen column inside each group. */
   const sections = useMemo(() => {
     const byName = (a: MediaFile, b: MediaFile) =>
@@ -456,11 +495,30 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
       ) : (
         <>
           <section aria-label={t('media.sources')} className="flex flex-wrap gap-2">
+            {sources.length > 0 && (
+              <button
+                type="button"
+                aria-pressed={location === null}
+                onClick={() => setLocation(null)}
+                className={cn(
+                  'bg-card hover:border-primary/50 focus-visible:ring-ring/50 flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-3',
+                  location === null && ACTIVE_CHIP
+                )}
+              >
+                <ImagesIcon className="text-muted-foreground size-4" />
+                {t('media.allFolders')}
+                <span className="text-muted-foreground text-xs font-normal tabular-nums">
+                  {files.length}
+                </span>
+              </button>
+            )}
             {sources.map((source) => (
               <SourceChip
                 key={source.id}
                 source={source}
-                fileCount={files.filter((file) => file.sourceId === source.id).length}
+                fileCount={sourceCounts.get(source.id) ?? 0}
+                active={location?.sourceId === source.id}
+                onShow={() => setLocation({ sourceId: source.id, folder: '' })}
                 onOpen={() =>
                   void openSource(source.id).catch((error: unknown) =>
                     fail(error, 'media.actionFailed')
@@ -491,6 +549,14 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
             </button>
           </section>
           <p className="text-muted-foreground -mt-3 text-xs">{t('media.addMoreHint')}</p>
+
+          <MediaFolderNav
+            location={location}
+            source={location ? sourcesById.get(location.sourceId) : undefined}
+            subfolders={subfolders}
+            onOpenFolder={(folder) => browsed && setLocation({ ...browsed, folder })}
+            onShowAll={() => setLocation(null)}
+          />
 
           {files.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -524,7 +590,7 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                     className="bg-muted/60 flex h-8 items-center gap-1 rounded-md pr-1 pl-3 text-xs"
                   >
                     <span className="font-medium tabular-nums">
-                      {t('media.selected', { count: selected.size })}
+                      {t('media.selected', { count: selectedFiles.length })}
                     </span>
                     <Button size="xs" variant="ghost" onClick={selectAllVisible}>
                       {t('media.selectAll')}
@@ -877,9 +943,15 @@ function GroupButton({
   )
 }
 
+/** The chip of the folder being shown. */
+const ACTIVE_CHIP = 'border-primary ring-primary/30 ring-2'
+
+/** A linked folder or file: a click shows only its files, ⋯ opens it in Explorer and the rest. */
 function SourceChip({
   source,
   fileCount,
+  active,
+  onShow,
   onOpen,
   onRename,
   onToggleRecursive,
@@ -887,6 +959,9 @@ function SourceChip({
 }: {
   source: MediaSource
   fileCount: number
+  /** Its files, or those of one of its sub-folders, are the ones being shown. */
+  active: boolean
+  onShow: () => void
   onOpen: () => void
   onRename: () => void
   onToggleRecursive: () => void
@@ -897,7 +972,9 @@ function SourceChip({
   return (
     <div
       className={cn(
-        'bg-card flex max-w-xs min-w-0 items-center gap-2 rounded-xl border py-1.5 pr-1 pl-3 text-sm',
+        'bg-card flex max-w-xs min-w-0 items-center gap-2 rounded-xl border py-1.5 pr-1 pl-3 text-sm transition-colors',
+        source.exists && 'hover:border-primary/50',
+        active && ACTIVE_CHIP,
         !source.exists && 'border-dashed opacity-80'
       )}
     >
@@ -907,8 +984,10 @@ function SourceChip({
           render={
             <button
               type="button"
-              onClick={onOpen}
+              onClick={onShow}
               disabled={!source.exists}
+              aria-pressed={active}
+              aria-label={t('media.showSource', { name: source.name })}
               className="hover:text-primary min-w-0 text-left disabled:cursor-default disabled:hover:text-current"
             />
           }

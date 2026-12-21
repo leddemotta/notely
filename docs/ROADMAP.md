@@ -102,6 +102,13 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 18 — Copy titles, editor zoom, media folders ✅ (2026-12-21, v1.19.0)
+
+- [x] Copy a task title from its card and its menus; text of the task view (title, chips, tags) and titles of the project Tasks tab selectable. Dragging over a card still moves it.
+- [x] Note editor zoom (50–200%) from the status bar, the keyboard and Ctrl+wheel, saved in `editor.zoom`; the window's own zoom is left alone (`shared/utils/editor-zoom.ts`, `hooks/use-editor-zoom.ts`).
+- [x] Media tab folder navigation: all folders by default, one linked folder, its sub-folders with counts and a path to go back (`media-folder-nav.tsx`, helpers in `shared/utils/media.ts`).
+- [x] English and Portuguese; unit tests (zoom steps and keys, folder helpers) and e2e tests (`copy-zoom-folders.spec.ts`).
+
 ## Phase 17 — Task moods, linking several media folders ✅ (2026-12-16, v1.18.0)
 
 - [x] Task mood: 🤩 exciting, 😒 boring or 🫤 stuck (waiting on someone or something else), from the card menus (Mood), the task field, the edit dialog and AI agents (`mood` on `create_task`/`update_task`). Column order whatever the sort: exciting first (above quick tasks), then regular tasks (quick, then by priority), then boring, then stuck last; inside each group the chosen order stays (`shared/utils/task-order.ts`, column `tasks.mood`, migration `0006_dashing_prodigy`). The emoji sits on the bottom-right corner of the card's project mark and shows in the task view and the project Tasks tab.
