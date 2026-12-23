@@ -33,6 +33,7 @@ import {
 import type { Node as MdastNode, Parent, PhrasingContent, Root, Text } from 'mdast'
 import type { Handle } from 'mdast-util-to-markdown'
 import { visit } from 'unist-util-visit'
+import { videoSchemaExtensions } from './video-block'
 
 /* ------------------------------------------------------------------ */
 /* mdast node types                                                    */
@@ -604,7 +605,8 @@ export const notelyExtensions = [
   accessibleBulletListSchema,
   accessibleOrderedListSchema,
   notelyKeymap,
-  highlightInputRule
+  highlightInputRule,
+  videoSchemaExtensions
 ].flat()
 
 export { paragraphSchema }

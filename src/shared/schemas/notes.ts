@@ -42,6 +42,9 @@ export const createFolderInputSchema = z.object({
 
 export const renameFolderInputSchema = z.object({ id: idSchema, name: noteNameSchema })
 
+/** Moves a folder under another one, or to the top level with `parentId` null. */
+export const moveFolderInputSchema = z.object({ id: idSchema, parentId: idSchema.nullable() })
+
 export const createNoteInputSchema = z.object({
   projectId: idSchema,
   folderId: idSchema.nullable().default(null),

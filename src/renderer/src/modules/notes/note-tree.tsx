@@ -1,13 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   closestCenter,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
   useSensor,
   useSensors,
-  type DragEndEvent
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragStartEvent
 } from '@dnd-kit/core'
-import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  type SortingStrategy
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import {
   ArrowDownIcon,
@@ -54,6 +65,7 @@ import {
   ContextMenuRadioGroup,
   ContextMenuRadioItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
@@ -120,6 +132,60 @@ function SortableNote({
   })
 }
 
+/** Drag ids: notes use their own id; folders are dragged as `folder-drag:<id>`. */
+const FOLDER_DRAG = 'folder-drag:'
+/** Drop ids: a folder row is `folder:<id>`, the top-level strip is `folder:root`. */
+const FOLDER_DROP = 'folder:'
+const ROOT_DROP = `${FOLDER_DROP}root`
+
+/** No shifting while sorted by title or date: notes can still be dropped into folders. */
+const noSorting: SortingStrategy = () => null
+
+/** A folder row that can be dragged onto another folder and receives notes and folders. */
+function FolderDnd({
+  id,
+  disabled,
+  children
+}: {
+  id: string
+  disabled: boolean
+  children: (handle: {
+    ref: (element: HTMLElement | null) => void
+    listeners: ReturnType<typeof useDraggable>['listeners']
+    isDragging: boolean
+    isOver: boolean
+  }) => React.ReactNode
+}) {
+  const drag = useDraggable({ id: `${FOLDER_DRAG}${id}`, disabled })
+  const drop = useDroppable({ id: `${FOLDER_DROP}${id}` })
+  return children({
+    ref: (element) => {
+      drag.setNodeRef(element)
+      drop.setNodeRef(element)
+    },
+    listeners: disabled ? undefined : drag.listeners,
+    isDragging: drag.isDragging,
+    isOver: drop.isOver
+  })
+}
+
+/** Shown while dragging: drop here to move a note or folder to the top level. */
+function RootDropZone({ label }: { label: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id: ROOT_DROP })
+  return (
+    <li
+      ref={setNodeRef}
+      data-slot="note-root-drop"
+      className={cn(
+        'text-muted-foreground mt-1 flex h-8 items-center justify-center rounded-lg border border-dashed text-xs',
+        isOver && 'border-primary bg-primary/10 text-foreground'
+      )}
+    >
+      {label}
+    </li>
+  )
+}
+
 interface NoteTreeProps {
   onImport: () => void
   onNewFromTemplate: () => void
@@ -146,6 +212,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
     createNote,
     createFolder,
     renameFolder,
+    moveFolder,
     deleteFolder,
     renameNote,
     moveNote,
@@ -166,6 +233,10 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
   const [editing, setEditing] = useState<Editing>(null)
   const [pendingFolderDelete, setPendingFolderDelete] = useState<Folder | null>(null)
   const [query, setQuery] = useState(searchQuery)
+  /** What is being dragged (for the overlay and the top-level drop strip). */
+  const [dragging, setDragging] = useState<{ kind: 'note' | 'folder'; label: string } | null>(null)
+  /** The row clicked last: F2 renames it (the open note when no row was clicked yet). */
+  const [lastItem, setLastItem] = useState<{ kind: 'note' | 'folder'; id: string } | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => void search(query), 200)
@@ -194,12 +265,119 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
   const siblingIds = (note: Note) =>
     (childrenOf.get(note.folderId)?.notes ?? []).map((sibling) => sibling.id)
 
-  /** A note dropped on another note of the same folder takes its place (manual order only). */
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    const note = notes.find((item) => item.id === active.id)
-    if (!note || !over || over.id === active.id) return
-    saveOrder(moveNoteId(siblingIds(note), note.id, String(over.id)))
+  const showError = (error: unknown) =>
+    toast.error(error instanceof Error ? error.message : t('notes.moveFailed'))
+
+  /** True when `folderId` is `ancestorId` or inside it. */
+  const isWithin = (folderId: string | null, ancestorId: string): boolean => {
+    let current = folderId
+    let guard = 0
+    while (current && guard < 256) {
+      if (current === ancestorId) return true
+      current = folders.find((folder) => folder.id === current)?.parentId ?? null
+      guard += 1
+    }
+    return false
   }
+
+  /** The folder a drop target stands for: a folder row, the top-level strip or a note's folder. */
+  const targetFolder = (overId: string): string | null | undefined => {
+    if (overId === ROOT_DROP) return null
+    if (overId.startsWith(FOLDER_DROP)) return overId.slice(FOLDER_DROP.length)
+    return notes.find((item) => item.id === overId)?.folderId
+  }
+
+  /** The pointer decides; away from every row, the nearest note of the same folder (reorder). */
+  const collisions: CollisionDetection = (args) => {
+    const within = pointerWithin(args)
+    if (within.length > 0) return within
+    const note = notes.find((item) => item.id === args.active.id)
+    if (!note) return []
+    const siblings = new Set(siblingIds(note))
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((container) =>
+        siblings.has(String(container.id))
+      )
+    })
+  }
+
+  const handleDragStart = ({ active }: DragStartEvent) => {
+    const id = String(active.id)
+    if (id.startsWith(FOLDER_DRAG)) {
+      const folder = folders.find((item) => item.id === id.slice(FOLDER_DRAG.length))
+      setDragging(folder ? { kind: 'folder', label: folder.name } : null)
+    } else {
+      const note = notes.find((item) => item.id === id)
+      setDragging(note ? { kind: 'note', label: note.title } : null)
+    }
+  }
+
+  /**
+   * Notes dropped on a folder (or on a note of another folder) move into it; on a note of the same
+   * folder they take its place (manual order). Folders dropped on a folder move inside it.
+   */
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(null)
+    if (!over) return
+    const activeId = String(active.id)
+    const overId = String(over.id)
+    const target = targetFolder(overId)
+    if (target === undefined) return
+
+    if (activeId.startsWith(FOLDER_DRAG)) {
+      const folder = folders.find((item) => item.id === activeId.slice(FOLDER_DRAG.length))
+      if (!folder || target === folder.parentId || isWithin(target, folder.id)) return
+      void moveFolder(folder.id, target).catch(showError)
+      return
+    }
+
+    const note = notes.find((item) => item.id === activeId)
+    if (!note || overId === note.id) return
+    if (target !== note.folderId) {
+      void moveNote(note.id, target).catch(showError)
+      return
+    }
+    if (manualOrder && !overId.startsWith(FOLDER_DROP)) {
+      saveOrder(moveNoteId(siblingIds(note), note.id, overId))
+    }
+  }
+
+  // F2 renames the row clicked last (or the open note), like Windows Explorer.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'F2' || event.ctrlKey || event.altKey || event.metaKey) return
+      // While searching the tree is replaced by the results, so there is no row to rename.
+      if (editing || query.trim().length > 0) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, select, [role="dialog"]')) return
+      const item =
+        lastItem &&
+        (lastItem.kind === 'note'
+          ? notes.some((note) => note.id === lastItem.id)
+          : folders.some((folder) => folder.id === lastItem.id))
+          ? lastItem
+          : selectedNoteId
+            ? { kind: 'note' as const, id: selectedNoteId }
+            : null
+      if (!item) return
+      event.preventDefault()
+      // Its parents must be open for the inline field to be visible.
+      let parent =
+        item.kind === 'folder'
+          ? (folders.find((entry) => entry.id === item.id)?.parentId ?? null)
+          : (notes.find((entry) => entry.id === item.id)?.folderId ?? null)
+      let guard = 0
+      while (parent && guard < 256) {
+        if (!expandedFolderIds.includes(parent)) toggleFolder(parent)
+        parent = folders.find((entry) => entry.id === parent)?.parentId ?? null
+        guard += 1
+      }
+      setEditing(item)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing, query, lastItem, notes, folders, selectedNoteId, expandedFolderIds, toggleFolder])
 
   const moveBy = (note: Note, step: -1 | 1) => {
     const ids = siblingIds(note)
@@ -252,7 +430,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
     const selected = selectedNoteId === note.id
     const position = siblings.indexOf(note)
     return (
-      <SortableNote key={note.id} id={note.id} disabled={!manualOrder || isEditing}>
+      <SortableNote key={note.id} id={note.id} disabled={isEditing}>
         {(drag) => (
           <ContextMenu>
             <ContextMenuTrigger
@@ -267,7 +445,10 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
                   : 'hover:bg-accent/60',
                 drag.isDragging && 'relative z-10 opacity-60'
               )}
-              onClick={() => select(note.id)}
+              onClick={() => {
+                setLastItem({ kind: 'note', id: note.id })
+                select(note.id)
+              }}
               onDoubleClick={() => setEditing({ kind: 'note', id: note.id })}
             >
               <FileTextIcon
@@ -294,6 +475,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
               <ContextMenuItem onClick={() => setEditing({ kind: 'note', id: note.id })}>
                 <PencilIcon />
                 {t('notes.rename')}
+                <ContextMenuShortcut>F2</ContextMenuShortcut>
               </ContextMenuItem>
               <ContextMenuItem onClick={() => void duplicateNote(note.id)}>
                 <CopyIcon />
@@ -365,7 +547,10 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
   }
 
   const renderNotes = (list: Note[], depth: number) => (
-    <SortableContext items={list.map((note) => note.id)} strategy={verticalListSortingStrategy}>
+    <SortableContext
+      items={list.map((note) => note.id)}
+      strategy={manualOrder ? verticalListSortingStrategy : noSorting}
+    >
       {list.map((note) => renderNote(note, depth, list))}
     </SortableContext>
   )
@@ -377,74 +562,116 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
     const itemCount = children.folders.length + children.notes.length
     return (
       <li key={folder.id}>
-        <ContextMenu>
-          <ContextMenuTrigger
-            render={<div />}
-            className="group hover:bg-accent/60 flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pr-1.5 text-sm transition-colors select-none"
-            style={{ paddingLeft: 6 + depth * 14 }}
-            onClick={() => toggleFolder(folder.id)}
-            onDoubleClick={() => setEditing({ kind: 'folder', id: folder.id })}
-          >
-            {expanded ? (
-              <ChevronDownIcon className="text-muted-foreground size-3.5 shrink-0" />
-            ) : (
-              <ChevronRightIcon className="text-muted-foreground size-3.5 shrink-0" />
-            )}
-            {expanded ? (
-              <FolderOpenIcon className="text-primary/80 dark:text-sidebar-primary size-3.5 shrink-0" />
-            ) : (
-              <FolderIcon className="text-muted-foreground size-3.5 shrink-0" />
-            )}
-            {isEditing ? (
-              <InlineInput
-                initial={folder.name}
-                onCommit={(value) => void commitFolderName(value)}
-                onCancel={() => setEditing(null)}
-              />
-            ) : (
-              <>
-                <span className="flex-1 truncate font-medium">{folder.name}</span>
-                {itemCount > 0 && (
-                  <span className="text-muted-foreground px-1 text-[11px] tabular-nums group-hover:hidden">
-                    {itemCount}
-                  </span>
+        <FolderDnd id={folder.id} disabled={isEditing}>
+          {(dnd) => (
+            <ContextMenu>
+              <ContextMenuTrigger
+                render={<div ref={dnd.ref} />}
+                {...dnd.listeners}
+                data-slot="folder-row"
+                className={cn(
+                  'group hover:bg-accent/60 flex h-8 cursor-pointer items-center gap-1.5 rounded-lg pr-1.5 text-sm transition-colors select-none',
+                  dnd.isDragging && 'opacity-60',
+                  dnd.isOver && !dnd.isDragging && 'bg-primary/10 ring-primary/40 ring-1 ring-inset'
                 )}
-                <button
-                  type="button"
-                  aria-label={t('notes.newNote')}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    void handleCreateNote(folder.id)
-                  }}
-                  className="text-muted-foreground hover:bg-background hover:text-foreground hidden size-5 items-center justify-center rounded-md group-hover:flex"
+                style={{ paddingLeft: 6 + depth * 14 }}
+                onClick={() => {
+                  setLastItem({ kind: 'folder', id: folder.id })
+                  toggleFolder(folder.id)
+                }}
+                onDoubleClick={() => setEditing({ kind: 'folder', id: folder.id })}
+              >
+                {expanded ? (
+                  <ChevronDownIcon className="text-muted-foreground size-3.5 shrink-0" />
+                ) : (
+                  <ChevronRightIcon className="text-muted-foreground size-3.5 shrink-0" />
+                )}
+                {expanded ? (
+                  <FolderOpenIcon className="text-primary/80 dark:text-sidebar-primary size-3.5 shrink-0" />
+                ) : (
+                  <FolderIcon className="text-muted-foreground size-3.5 shrink-0" />
+                )}
+                {isEditing ? (
+                  <InlineInput
+                    initial={folder.name}
+                    onCommit={(value) => void commitFolderName(value)}
+                    onCancel={() => setEditing(null)}
+                  />
+                ) : (
+                  <>
+                    <span className="flex-1 truncate font-medium">{folder.name}</span>
+                    {itemCount > 0 && (
+                      <span className="text-muted-foreground px-1 text-[11px] tabular-nums group-hover:hidden">
+                        {itemCount}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={t('notes.newNote')}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void handleCreateNote(folder.id)
+                      }}
+                      className="text-muted-foreground hover:bg-background hover:text-foreground hidden size-5 items-center justify-center rounded-md group-hover:flex"
+                    >
+                      <FilePlusIcon className="size-3" />
+                    </button>
+                  </>
+                )}
+              </ContextMenuTrigger>
+              <ContextMenuContent className="w-52">
+                <ContextMenuItem onClick={() => void handleCreateNote(folder.id)}>
+                  <FilePlusIcon />
+                  {t('notes.newNote')}
+                </ContextMenuItem>
+                <ContextMenuItem
+                  onClick={() => setEditing({ kind: 'new-folder', parentId: folder.id })}
                 >
-                  <FilePlusIcon className="size-3" />
-                </button>
-              </>
-            )}
-          </ContextMenuTrigger>
-          <ContextMenuContent className="w-52">
-            <ContextMenuItem onClick={() => void handleCreateNote(folder.id)}>
-              <FilePlusIcon />
-              {t('notes.newNote')}
-            </ContextMenuItem>
-            <ContextMenuItem
-              onClick={() => setEditing({ kind: 'new-folder', parentId: folder.id })}
-            >
-              <FolderPlusIcon />
-              {t('notes.newFolder')}
-            </ContextMenuItem>
-            <ContextMenuItem onClick={() => setEditing({ kind: 'folder', id: folder.id })}>
-              <PencilIcon />
-              {t('notes.rename')}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem variant="destructive" onClick={() => setPendingFolderDelete(folder)}>
-              <Trash2Icon />
-              {t('notes.delete')}
-            </ContextMenuItem>
-          </ContextMenuContent>
-        </ContextMenu>
+                  <FolderPlusIcon />
+                  {t('notes.newFolder')}
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => setEditing({ kind: 'folder', id: folder.id })}>
+                  <PencilIcon />
+                  {t('notes.rename')}
+                  <ContextMenuShortcut>F2</ContextMenuShortcut>
+                </ContextMenuItem>
+                <ContextMenuSub>
+                  <ContextMenuSubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+                    <FolderIcon />
+                    {t('notes.moveTo')}
+                  </ContextMenuSubTrigger>
+                  <ContextMenuSubContent className="w-52">
+                    <ContextMenuRadioGroup
+                      value={folder.parentId ?? 'root'}
+                      onValueChange={(value) =>
+                        void moveFolder(folder.id, value === 'root' ? null : String(value)).catch(
+                          showError
+                        )
+                      }
+                    >
+                      <ContextMenuRadioItem value="root">{t('notes.root')}</ContextMenuRadioItem>
+                      {folders
+                        .filter((other) => !isWithin(other.id, folder.id))
+                        .map((other) => (
+                          <ContextMenuRadioItem key={other.id} value={other.id}>
+                            <span className="truncate">{other.path}</span>
+                          </ContextMenuRadioItem>
+                        ))}
+                    </ContextMenuRadioGroup>
+                  </ContextMenuSubContent>
+                </ContextMenuSub>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  variant="destructive"
+                  onClick={() => setPendingFolderDelete(folder)}
+                >
+                  <Trash2Icon />
+                  {t('notes.delete')}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+          )}
+        </FolderDnd>
         {(expanded || (editing?.kind === 'new-folder' && editing.parentId === folder.id)) && (
           <ul>
             {editing?.kind === 'new-folder' &&
@@ -603,8 +830,10 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
         ) : (
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
+            collisionDetection={collisions}
+            onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
+            onDragCancel={() => setDragging(null)}
           >
             <ul className="flex flex-col gap-0.5">
               {editing?.kind === 'new-folder' &&
@@ -617,7 +846,20 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
                   {t('notes.emptyDescription')}
                 </li>
               )}
+              {dragging && folders.length > 0 && <RootDropZone label={t('notes.dropToRoot')} />}
             </ul>
+            <DragOverlay dropAnimation={null}>
+              {dragging && (
+                <div className="bg-background flex h-8 items-center gap-2 rounded-lg border px-2.5 text-sm shadow-md">
+                  {dragging.kind === 'folder' ? (
+                    <FolderIcon className="text-muted-foreground size-3.5 shrink-0" />
+                  ) : (
+                    <FileTextIcon className="text-muted-foreground size-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">{dragging.label}</span>
+                </div>
+              )}
+            </DragOverlay>
           </DndContext>
         )}
       </div>

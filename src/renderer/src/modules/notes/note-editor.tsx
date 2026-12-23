@@ -49,6 +49,7 @@ import { EditorContextMenu } from '@/components/editor/editor-context-menu'
 import { SourceEditor, type SourceEditorHandle } from '@/components/editor/source-editor'
 import { EditorToolbar } from '@/components/editor/editor-toolbar'
 import { EditorStatusBar } from '@/components/editor/editor-status-bar'
+import { InsertVideoDialog } from './insert-video-dialog'
 import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { countWords } from '@/lib/markdown-stats'
 import { copyText } from '@/lib/copy-text'
@@ -379,6 +380,39 @@ export function NoteEditor({ note }: NoteEditorProps) {
 
   const pickImage = () => fileInputRef.current?.click()
 
+  // ---- Videos ----
+
+  const [videoDialogOpen, setVideoDialogOpen] = useState(false)
+
+  /** Video files dropped or pasted on the editor: copied into assets, or linked in place. */
+  const importVideos = useCallback(
+    async (files: File[]) =>
+      Promise.all(
+        files.map(async (file) => {
+          const path = notely.assets.pathForFile(file)
+          if (!path) {
+            toast.error(t('editor.videoFailed'))
+            return null
+          }
+          try {
+            const video = await notely.assets.importVideo({
+              projectId: note.projectId,
+              noteId: note.id,
+              path
+            })
+            if (video.linked) toast.success(t('editor.videoLinked'))
+            return { src: video.markdownPath, alt: video.title }
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : t('editor.videoFailed'))
+            return null
+          }
+        })
+      ),
+    [note.id, note.projectId, t]
+  )
+
+  const openVideoDialog = useCallback(() => setVideoDialogOpen(true), [])
+
   // ---- Voice ----
 
   /** Dictated text goes where the cursor is, in whichever editor is in use. */
@@ -462,6 +496,13 @@ export function NoteEditor({ note }: NoteEditorProps) {
     () => ({
       group: t('editor.slashGroup'),
       createTask: t('editor.createTask'),
+      video: t('editor.video'),
+      videoBlock: {
+        load: (provider: string) => t('editor.videoLoad', { provider }),
+        privacy: t('editor.videoPrivacy'),
+        openInBrowser: t('editor.videoOpenInBrowser'),
+        missing: t('editor.videoMissing')
+      },
       content: t('editor.content'),
       codeBlock: t('editor.codeBlock'),
       addRow: t('editor.addRow'),
@@ -522,6 +563,8 @@ export function NoteEditor({ note }: NoteEditorProps) {
         uploadImage={uploadImage}
         resolveImage={resolveImage}
         onCreateTask={createTask}
+        importVideos={importVideos}
+        onInsertVideo={openVideoDialog}
         labels={slashLabels}
       />
     </EditorContextMenu>
@@ -712,7 +755,20 @@ export function NoteEditor({ note }: NoteEditorProps) {
         </DropdownMenu>
       </div>
 
-      {mode !== 'source' && <EditorToolbar onCommand={runCommand} onInsertImage={pickImage} />}
+      {mode !== 'source' && (
+        <EditorToolbar
+          onCommand={runCommand}
+          onInsertImage={pickImage}
+          onInsertVideo={openVideoDialog}
+        />
+      )}
+      <InsertVideoDialog
+        open={videoDialogOpen}
+        projectId={note.projectId}
+        noteId={note.id}
+        onClose={() => setVideoDialogOpen(false)}
+        onInsert={(src, title) => crepeRef.current?.insertVideo(src, title)}
+      />
 
       {externalChange && (
         <div className="text-foreground flex items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">

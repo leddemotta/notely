@@ -59,6 +59,12 @@ export function registerNoteHandlers(
       return services.folders.getDto(id)!
     })
   )
+  register('folders:move', ({ id, parentId }) =>
+    guard(async () => {
+      await services.notes.moveFolder(id, parentId)
+      return services.folders.getDto(id)!
+    })
+  )
   register('folders:delete', ({ id }) => guard(() => services.notes.deleteFolder(id)))
 
   register('notes:create', (input) =>

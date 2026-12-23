@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { idSchema } from '@shared/schemas/projects'
+import { noteNameSchema } from '@shared/schemas/notes'
 import {
   isoDaySchema,
   taskMoodSchema,
@@ -14,6 +15,7 @@ import type { Task } from '@shared/schemas/tasks'
 import type { ProjectService } from '@main/services/projects/project-service'
 import type { TaskService } from '@main/services/tasks/task-service'
 import type { NoteService } from '@main/services/notes/note-service'
+import type { FolderService } from '@main/services/notes/folder-service'
 import type { QuickNoteService } from '@main/services/quick-notes/quick-note-service'
 import type { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import type { SearchService } from '@main/services/search/search-service'
@@ -29,6 +31,8 @@ export interface McpToolDeps {
   projects: Pick<ProjectService, 'list' | 'get'>
   tasks: TaskService
   notes: NoteService
+  /** Read-only lookups; folder changes go through NoteService so note paths stay right. */
+  folders: Pick<FolderService, 'getDto'>
   quickNotes: QuickNoteService
   bookmarks: BookmarkService
   search: SearchService
@@ -388,6 +392,28 @@ export const MCP_TOOLS: McpTool[] = [
       const renamed = title && title !== note.title ? await deps.notes.update(id, { title }) : note
       deps.onChange({ scope: 'notes', projectId: note.projectId, noteId: id })
       return { id, title: renamed.title, projectId: note.projectId, length: next.length }
+    }
+  }),
+  tool({
+    name: 'rename_folder',
+    title: 'Rename a folder',
+    description:
+      'Renames a notes folder (its directory on disk too); the notes inside keep working. Names must be unique among sibling folders (case ignored). Get folder ids from list_notes.',
+    input: z.object({
+      id: idSchema.describe('Folder id, from list_notes'),
+      name: noteNameSchema.describe('New folder name')
+    }),
+    run: async ({ id, name }, deps) => {
+      if (!deps.folders.getDto(id)) throw new McpToolError(`Folder ${id} not found`)
+      await deps.notes.renameFolder(id, name)
+      const folder = deps.folders.getDto(id)!
+      deps.onChange({ scope: 'notes', projectId: folder.projectId })
+      return {
+        id: folder.id,
+        name: folder.name,
+        parentId: folder.parentId,
+        projectId: folder.projectId
+      }
     }
   }),
   tool({

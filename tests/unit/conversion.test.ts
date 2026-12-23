@@ -219,4 +219,22 @@ describe('export sanitizing', () => {
     expect(output).toContain('[ref]: #')
     expect(output).toContain('[web]: https://example.com')
   })
+
+  it('never embeds videos: web videos become links, files their title or name', () => {
+    const output = sanitizeExportMarkdown(
+      [
+        '![Demo](assets/demo.mp4)',
+        '![](assets/My%20clip.webm)',
+        '![](<file:///D:/Videos/trip.mov>)',
+        '![Talk](https://youtu.be/dQw4w9WgXcQ)'
+      ].join('\n'),
+      inside
+    )
+    expect(output.split('\n')).toEqual([
+      'Demo',
+      'My clip.webm',
+      'trip.mov',
+      '[Talk](https://www.youtube.com/watch?v=dQw4w9WgXcQ)'
+    ])
+  })
 })

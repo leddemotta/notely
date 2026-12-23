@@ -10,6 +10,12 @@ import './editor-theme.css'
 import { codeBlockTheme } from './code-theme'
 import { notelyExtensions } from './milkdown-extensions'
 import { selectionToolbarConfig, type SelectionToolbarLabels } from './selection-toolbar'
+import {
+  insertVideoCommand,
+  videoRuntimeExtensions,
+  type InsertVideoPayload,
+  type VideoLabels
+} from './video-block'
 
 export interface CrepeEditorHandle {
   /** Runs a Milkdown command by its key. */
@@ -18,6 +24,8 @@ export interface CrepeEditorHandle {
   action: <T>(fn: (ctx: Ctx) => T) => T | undefined
   getMarkdown: () => string
   insertImage: (src: string, alt: string) => void
+  /** Inserts a video block (a file path, a `file:` URL or a YouTube / Vimeo link). */
+  insertVideo: (src: string, alt: string) => void
   /** Replaces the whole document (used by split view and external reloads). */
   replace: (markdown: string) => void
   focus: () => void
@@ -45,13 +53,20 @@ export interface CrepeEditorProps {
   resolveImage: (src: string) => Promise<string>
   /** Called from the slash menu "Create task" entry with the selected/block text. */
   onCreateTask?: (text: string) => void
+  /** Stores video files dropped or pasted on the editor; returns what to insert. */
+  importVideos?: (files: File[]) => Promise<Array<InsertVideoPayload | null>>
+  /** Called from the slash menu "Video" entry (opens the insert-video dialog). */
+  onInsertVideo?: () => void
   labels: CrepeEditorLabels
 }
 
 export interface CrepeEditorLabels extends SelectionToolbarLabels {
-  /** Slash menu group and its "Create task" entry. */
+  /** Slash menu group and its "Create task" and "Video" entries. */
   group: string
   createTask: string
+  video: string
+  /** Texts of the video player block. */
+  videoBlock: VideoLabels
   /** Accessible names: the document, code blocks and the table "+" buttons. */
   content: string
   codeBlock: string
@@ -85,6 +100,9 @@ function labelCrepeWidgets(root: HTMLElement, labels: CrepeEditorLabels): () => 
   return () => observer.disconnect()
 }
 
+const VIDEO_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>'
+
 const TASK_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 18H3"/><path d="m15 18 2 2 4-4"/><path d="M16 12H3"/><path d="M16 6H3"/></svg>'
 
@@ -110,6 +128,8 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
     uploadImage,
     resolveImage,
     onCreateTask,
+    importVideos,
+    onInsertVideo,
     labels
   },
   ref
@@ -117,8 +137,18 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
   const rootRef = useRef<HTMLDivElement>(null)
   const crepeRef = useRef<Crepe | null>(null)
   const readyRef = useRef(false)
-  const latest = useRef({ onChange, onReady, uploadImage, resolveImage, onCreateTask })
-  latest.current = { onChange, onReady, uploadImage, resolveImage, onCreateTask }
+  const current = {
+    onChange,
+    onReady,
+    uploadImage,
+    resolveImage,
+    onCreateTask,
+    importVideos,
+    onInsertVideo,
+    labels
+  }
+  const latest = useRef(current)
+  latest.current = current
 
   useEffect(() => {
     const root = rootRef.current
@@ -144,16 +174,30 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
         [Crepe.Feature.Toolbar]: selectionToolbarConfig(labels),
         [Crepe.Feature.BlockEdit]: {
           buildMenu: (builder) => {
-            builder.addGroup('notely', labels.group).addItem('create-task', {
+            const group = builder.addGroup('notely', labels.group).addItem('create-task', {
               label: labels.createTask,
               icon: TASK_ICON,
               onRun: (ctx) => latest.current.onCreateTask?.(selectionText(ctx))
             })
+            if (latest.current.onInsertVideo) {
+              group.addItem('insert-video', {
+                label: labels.video,
+                icon: VIDEO_ICON,
+                onRun: () => latest.current.onInsertVideo?.()
+              })
+            }
           }
         }
       }
     })
     crepe.editor.use(notelyExtensions)
+    crepe.editor.use(
+      videoRuntimeExtensions(() => ({
+        resolve: (src) => latest.current.resolveImage(src),
+        importFiles: (files) => latest.current.importVideos?.(files) ?? Promise.resolve([]),
+        labels: latest.current.labels.videoBlock
+      }))
+    )
     crepe.editor.config((ctx) => {
       ctx.update(editorViewOptionsCtx, (previous) => {
         const base = previous.attributes
@@ -213,6 +257,12 @@ export const CrepeEditor = forwardRef<CrepeEditorHandle, CrepeEditorProps>(funct
         const crepe = crepeRef.current
         if (!crepe || !readyRef.current) return
         crepe.editor.action(callCommand(insertImageCommand.key, { src, alt }))
+      },
+      insertVideo: (src, alt) => {
+        const crepe = crepeRef.current
+        if (!crepe || !readyRef.current) return
+        crepe.editor.action(callCommand(insertVideoCommand.key, { src, alt }))
+        crepe.editor.action((ctx) => ctx.get(editorViewCtx).focus())
       },
       replace: (markdown) => {
         const crepe = crepeRef.current

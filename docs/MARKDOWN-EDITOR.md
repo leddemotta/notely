@@ -14,6 +14,7 @@ Status: **implemented in Phase 2** (validated on Milkdown Crepe 7.23 + CodeMirro
 - **Conflicts**: `notes:save` sends the base hash; if the file changed on disk since it was loaded, the main process answers `conflict` with the disk content and the UI asks to reload or overwrite. The file watcher (`note-watcher.ts`) also shows a banner as soon as a file is modified or deleted outside Notely.
 - **Versions**: snapshots in `history/{noteId}/` on manual saves, imports and restores; autosaves snapshot at most every 2 minutes; 100 versions per note are kept. The history dialog previews and restores any version (the current content is snapshotted first).
 - **Images**: pasted/dropped/picked images are stored in `projects/{id}/assets/` through `assets:save`; the Markdown keeps a note-relative path (`../assets/x.png`) and the renderer displays it through the `notely-asset://` protocol. Moving a note to another folder rewrites relative links.
+- **Videos** (`video-block.ts`): the toolbar **Video** button, the slash menu's **Video** entry, or dragging / pasting a video file (`mp4`, `m4v`, `webm`, `mov`, `ogv`, up to 4 GB). A file is copied into `projects/{id}/assets/` (`assets:pick-video` / `assets:import-video`), except one inside a media folder linked to the project, which is used in place through its `file:` URL. YouTube and Vimeo links are kept as their watch URL. On disk a video is the image syntax alone on a line, `![title](target)`, so other Markdown editors show an image link; the visual editor turns it into a `notely_video` block. Files play in a `<video>` player (served by `notely-asset://` with byte ranges); web videos show a card and load the provider's privacy-enhanced player (`youtube-nocookie.com`, Vimeo with `dnt=1`) only when clicked. Exports never embed videos: web videos become links, files their title.
 
 ## Feature matrix (validated)
 
@@ -49,7 +50,7 @@ Behaviour: undo/redo, clear formatting (toolbar, right-click menu and `Ctrl+\`),
 
 ## Slash menu and tasks
 
-Crepe's slash menu (`/`) contains the standard blocks (headings, lists, checklist, quote, divider, code block, image, table, LaTeX). Notely adds a **Create task** entry: the selected text (or the current block) becomes a task in Daily Tasks linked to the project. Checklist items in notes are not synchronised with tasks (by design for this phase).
+Crepe's slash menu (`/`) contains the standard blocks (headings, lists, checklist, quote, divider, code block, image, table, LaTeX). Notely adds a **Video** entry (opens the Insert video dialog) and a **Create task** entry: the selected text (or the current block) becomes a task in Daily Tasks linked to the project. Checklist items in notes are not synchronised with tasks (by design for this phase).
 
 ## Round-trip policy
 

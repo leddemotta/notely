@@ -178,6 +178,12 @@ export function registerAssetProtocolHandler(
       const absolute = join(projectDir, ...segments)
       if (!isInsideDirectory(projectDir, absolute))
         return new Response('Forbidden', { status: 403 })
+      // Videos embedded in notes: byte ranges, so the player can seek without reading it all.
+      if (previewContentType(absolute)?.startsWith('video/')) {
+        return serveMediaFile(absolute, request, {}).catch(
+          () => new Response('Not found', { status: 404 })
+        )
+      }
       return serveFile(absolute)
     } catch (error) {
       logger.warn('Asset request rejected', { error: String(error) })

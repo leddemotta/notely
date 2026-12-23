@@ -130,6 +130,44 @@ describe('notes as markdown files', () => {
     await expect(folders.create(projectId, null, 'ideas')).rejects.toThrow(/already exists/)
   })
 
+  it('moves folders with their notes, keeping links working', async () => {
+    const docs = await folders.create(projectId, null, 'Docs')
+    const drafts = await folders.create(projectId, null, 'Drafts')
+    const deep = await folders.create(projectId, drafts.id, 'Deep')
+    const inner = await notes.create({
+      projectId,
+      folderId: deep.id,
+      title: 'Plan',
+      content: '![pic](../../../assets/pic.png) [sib](./Other.md) [out](../../Readme.md)'
+    })
+    await notes.create({ projectId, folderId: deep.id, title: 'Other', content: '' })
+
+    await notes.moveFolder(drafts.id, docs.id)
+    const notesDir = join(root, 'projects', projectId, 'notes')
+    expect(notes.get(inner.id)?.filePath).toBe('Docs/Drafts/Deep/Plan.md')
+    expect(await exists(join(notesDir, 'Drafts'))).toBe(false)
+    const moved = await fs.readFile(join(notesDir, 'Docs', 'Drafts', 'Deep', 'Plan.md'), 'utf8')
+    // Links out of the folder follow the new depth; links inside it stay as they were.
+    expect(moved).toBe(
+      '![pic](../../../../assets/pic.png) [sib](./Other.md) [out](../../../Readme.md)'
+    )
+    expect(folders.list(projectId).find((item) => item.id === deep.id)?.path).toBe(
+      'Docs/Drafts/Deep'
+    )
+
+    await expect(notes.moveFolder(docs.id, deep.id)).rejects.toThrow(/into itself/)
+    await folders.create(projectId, null, 'Drafts')
+    await expect(notes.moveFolder(drafts.id, null)).rejects.toThrow(/already exists/)
+
+    const top = await folders.create(projectId, null, 'Top')
+    await notes.moveFolder(deep.id, null)
+    expect(notes.get(inner.id)?.filePath).toBe('Deep/Plan.md')
+    expect(await fs.readFile(join(notesDir, 'Deep', 'Plan.md'), 'utf8')).toBe(
+      '![pic](../../assets/pic.png) [sib](./Other.md) [out](../Readme.md)'
+    )
+    expect(top.parentId).toBeNull()
+  })
+
   it('soft deletes to the trash, restores and purges', async () => {
     const note = await notes.create({
       projectId,

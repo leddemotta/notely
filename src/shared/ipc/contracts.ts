@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { globalSearchInputSchema, globalSearchResultSchema } from '../schemas/search'
 import { updateStateSchema } from '../schemas/updates'
-import { dataChangedEventSchema, mcpCopyKindSchema, mcpStateSchema } from '../schemas/mcp'
+import {
+  codexConfigureResultSchema,
+  codexStatusSchema,
+  dataChangedEventSchema,
+  mcpCopyKindSchema,
+  mcpStateSchema,
+  mcpTestResultSchema,
+  mcpTestTargetSchema,
+  mcpToolInfoSchema,
+  mcpTunnelCopyInputSchema
+} from '../schemas/mcp'
 import { backupInfoSchema, backupOverviewSchema } from '../schemas/backup'
 import {
   applyTemplateInputSchema,
@@ -50,6 +60,7 @@ import {
   noteVersionContentSchema,
   noteVersionSchema,
   renameFolderInputSchema,
+  moveFolderInputSchema,
   reorderNotesInputSchema,
   saveNoteInputSchema,
   saveNoteResultSchema,
@@ -114,6 +125,10 @@ import {
   exportDocumentResultSchema,
   importDocumentInputSchema,
   importDocumentResultSchema,
+  importVideoInputSchema,
+  noteVideoAssetSchema,
+  pickVideoInputSchema,
+  pickVideoResultSchema,
   resolveAssetInputSchema,
   saveAssetInputSchema,
   saveAssetResultSchema
@@ -221,6 +236,7 @@ export const ipcContracts = {
   'folders:create': { input: createFolderInputSchema, output: folderSchema },
   'folders:rename': { input: renameFolderInputSchema, output: folderSchema },
   'folders:delete': { input: idInput, output: z.void() },
+  'folders:move': { input: moveFolderInputSchema, output: folderSchema },
   'notes:create': { input: createNoteInputSchema, output: noteSchema },
   'notes:update': { input: updateNoteInputSchema, output: noteSchema },
   'notes:duplicate': { input: idInput, output: noteSchema },
@@ -366,6 +382,12 @@ export const ipcContracts = {
   'mcp:get-state': { input: noInput, output: mcpStateSchema },
   'mcp:copy': { input: mcpCopyKindSchema, output: z.void() },
   'mcp:regenerate-token': { input: noInput, output: mcpStateSchema },
+  'mcp:copy-tunnel': { input: mcpTunnelCopyInputSchema, output: z.void() },
+  'mcp:list-tools': { input: noInput, output: z.array(mcpToolInfoSchema) },
+  'mcp:test-connection': { input: mcpTestTargetSchema, output: mcpTestResultSchema },
+  // OpenAI Codex / ChatGPT desktop: Notely's entry in %USERPROFILE%\.codex\config.toml
+  'mcp:codex-status': { input: noInput, output: codexStatusSchema },
+  'mcp:codex-configure': { input: noInput, output: codexConfigureResultSchema },
 
   // Global search (the vault is never searched)
   'search:global': { input: globalSearchInputSchema, output: globalSearchResultSchema },
@@ -423,6 +445,8 @@ export const ipcContracts = {
   // Assets and documents
   'assets:save': { input: saveAssetInputSchema, output: saveAssetResultSchema },
   'assets:resolve': { input: resolveAssetInputSchema, output: z.string() },
+  'assets:pick-video': { input: pickVideoInputSchema, output: pickVideoResultSchema },
+  'assets:import-video': { input: importVideoInputSchema, output: noteVideoAssetSchema },
   'documents:status': { input: noInput, output: conversionStatusSchema },
   'documents:import': { input: importDocumentInputSchema, output: importDocumentResultSchema },
   'documents:export': { input: exportDocumentInputSchema, output: exportDocumentResultSchema }

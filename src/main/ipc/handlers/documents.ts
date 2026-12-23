@@ -1,7 +1,9 @@
 import { dialog, type BrowserWindow } from 'electron'
 import { basename, extname } from 'node:path'
 import type { ExportFormat } from '@shared/schemas/documents'
+import { NOTE_VIDEO_EXTENSIONS } from '@shared/utils/note-video'
 import type { AssetService } from '@main/services/assets/asset-service'
+import type { MediaService } from '@main/services/media/media-service'
 import type { ConversionService } from '@main/services/conversion/conversion-service'
 import { NoteError, type NoteService } from '@main/services/notes/note-service'
 import type { ProjectService } from '@main/services/projects/project-service'
@@ -24,6 +26,8 @@ export function registerDocumentHandlers(
     notes: NoteService
     assets: AssetService
     conversion: ConversionService
+    /** Linked media folders: the video dialog opens in the first one. */
+    media?: Pick<MediaService, 'listSources'>
     getMainWindow: () => BrowserWindow | null
   }
 ): void {
@@ -92,5 +96,27 @@ export function registerDocumentHandlers(
   register('assets:save', (input) => guard(() => services.assets.saveImage(input)))
   register('assets:resolve', ({ projectId, noteId, src }) =>
     guard(() => services.assets.resolve(projectId, noteId, src))
+  )
+
+  // The file comes from the system dialog (main picks it), so the renderer never names a path.
+  register('assets:pick-video', ({ projectId, noteId }) =>
+    guard(async () => {
+      const sources = (await services.media?.listSources(projectId)) ?? []
+      const start = sources.find((source) => source.kind === 'folder' && source.exists)
+      const result = await dialog.showOpenDialog(services.getMainWindow() ?? undefined!, {
+        title: 'Insert video',
+        defaultPath: start?.path,
+        properties: ['openFile'],
+        filters: [{ name: 'Videos', extensions: [...NOTE_VIDEO_EXTENSIONS] }]
+      })
+      const file = result.filePaths[0]
+      if (result.canceled || !file) return { cancelled: true as const }
+      const video = await services.assets.importVideo({ projectId, noteId, sourcePath: file })
+      return { cancelled: false as const, ...video }
+    })
+  )
+  // A video file dropped on the editor: its path comes from the drop (`webUtils` in the preload).
+  register('assets:import-video', ({ projectId, noteId, path }) =>
+    guard(() => services.assets.importVideo({ projectId, noteId, sourcePath: path }))
   )
 }

@@ -153,8 +153,28 @@
     overflow: hidden;
   }
   body {
-    @apply antialiased select-none;
+    @apply antialiased;
     font-feature-settings: 'cv11', 'ss01';
+  }
+  /*
+   * Every text can be selected and copied (titles, labels, descriptions, cards). Only controls
+   * that react to a click or a drag stay unselectable, so double-clicking or dragging them does
+   * not paint a selection.
+   */
+  button,
+  [role='button'],
+  [role='tab'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='slider'],
+  [role='menuitem'],
+  [role='menuitemradio'],
+  [role='menuitemcheckbox'],
+  [role='option'],
+  [draggable='true'],
+  svg,
+  img {
+    user-select: none;
   }
   input,
   textarea,

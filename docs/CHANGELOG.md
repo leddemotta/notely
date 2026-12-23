@@ -2,6 +2,25 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.21.0] — 2026-12-23 — ChatGPT and Codex for AI agents, videos in notes, notes tree drag and drop
+
+### Added
+
+- **ChatGPT and OpenAI Codex for AI agents.** A new ChatGPT / Codex tab in Settings › AI agents sets up the Codex CLI, the Codex IDE extension and the ChatGPT desktop app (they share `%USERPROFILE%\.codex\config.toml`): copy the `codex mcp add` command or the `[mcp_servers.notely]` configuration, or use **Configure automatically**, which saves a copy of the file first and changes only Notely's tables. It uses the same local bridge, token and tools as Claude and Antigravity; no OpenAI API key is needed.
+- **ChatGPT on the web** through OpenAI's Secure MCP Tunnel, as a separate manual method: Notely explains the requirements and builds the `tunnel-client` commands for your tunnel ID (the bridge path is written with `/`, because `tunnel-client` reads `\` as an escape; the ID must be the full `tunnel_` + 32 characters from Platform › Tunnels). Notely never opens a port to the internet and cannot check your OpenAI account; ChatGPT is shown as connected only while it really has a session open.
+- **Test connection** starts the bridge the way an agent does and reports Node, the token and whether Notely answered (or that every agent slot is taken). Each tab shows the apps connected right now.
+- **Available tools**: the list of what agents can call, grouped in an accordion.
+- **New agent tool `rename_folder`**: agents can rename a notes folder (the directory on disk moves too and the notes inside keep working).
+- **Videos in notes**: the toolbar **Video** button (or `/` › Video) inserts a video file from the computer or a YouTube / Vimeo link; video files can also be dragged or pasted into a note. Files are copied into the project (up to 4 GB) unless they are in a linked media folder, where they are used in place; they play right in the note. YouTube and Vimeo show a card and load their player only when clicked (YouTube's privacy-enhanced mode, Vimeo with Do Not Track). In the Markdown a video is written as an image (`![title](clip.mp4)`), so other editors still show a link. Exports turn videos into links or their title.
+- **Notes sidebar**: drag a note onto a folder, or a folder onto another folder (or onto "Drop here to move to the top level"); folders also have Move to. **F2** renames the note or folder clicked last.
+- **Media viewer**: larger previous / next arrows just outside the left and right edges of the viewer, at the height of the preview; they replace the small arrows of the header (← and → still work).
+
+### Changed
+
+- **Settings › AI agents** shows one tab per app family (Claude, Antigravity, ChatGPT / Codex) instead of one long list.
+- **AI agents: up to 32 at once** (was 8). Each open Claude Code or Codex window and the ChatGPT tunnel holds one connection, so 8 ran out quickly; the ones past the limit looked as if Notely were closed. Now an agent over the limit is told why and connects by itself as soon as a slot frees up.
+- **Text can be selected and copied everywhere** in the app (titles, labels, descriptions); right-click on selected text offers Copy, and fields offer Cut, Copy, Paste and Select all.
+
 ## [1.20.0] — 2026-12-23 — Copy notes as Markdown, note order, media shortcuts
 
 ### Added

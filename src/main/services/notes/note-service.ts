@@ -307,6 +307,48 @@ export class NoteService {
     }
   }
 
+  /**
+   * Moves a folder with its notes and subfolders. Links in the moved notes that point outside the
+   * folder (images in `assets/`, other notes) are rewritten for the new depth; links between files
+   * that moved together stay as they are.
+   */
+  async moveFolder(folderId: string, parentId: string | null): Promise<void> {
+    const folder = this.folders.get(folderId)
+    if (!folder) throw new NoteError('NOT_FOUND', 'Folder not found')
+    const { oldPrefix, newPrefix, oldDir, newDir } = await this.folderService.move(
+      folderId,
+      parentId
+    )
+    if (oldPrefix === newPrefix) return
+    // Links between files that moved together keep their exact text.
+    const movedTogether = (absolute: string) => isInsideDirectory(oldDir, absolute)
+    for (const note of this.notes.listByProject(folder.projectId, false)) {
+      if (!(note.filePath === oldPrefix || note.filePath.startsWith(`${oldPrefix}/`))) continue
+      const filePath = `${newPrefix}${note.filePath.slice(oldPrefix.length)}`
+      const absolute = this.paths.noteAbsolutePath(note.projectId, filePath)
+      const oldNoteDir = join(oldDir, dirname(relative(newDir, absolute)))
+      const content = await fs.readFile(absolute, 'utf8').catch(() => null)
+      const rewritten =
+        content === null
+          ? null
+          : this.rewriteRelativeLinks(
+              content,
+              note.projectId,
+              oldNoteDir,
+              dirname(absolute),
+              movedTogether
+            )
+      if (content !== null && rewritten !== null && rewritten !== content) {
+        await this.writeContent(absolute, rewritten)
+        this.notes.update(note.id, { filePath, contentHash: sha256(rewritten) })
+        this.notes.upsertSearchIndex(note.id, note.projectId, note.title, rewritten)
+      } else {
+        this.notes.update(note.id, { filePath })
+      }
+    }
+    logger.debug('Folder moved', { id: folderId, from: oldPrefix, to: newPrefix })
+  }
+
   // ---- Helpers ----
 
   absolutePath(row: Pick<NoteRow, 'projectId' | 'filePath'>): string {
@@ -363,7 +405,8 @@ export class NoteService {
     content: string,
     projectId: string,
     fromDir: string,
-    toDir: string
+    toDir: string,
+    keep: (absolute: string) => boolean = () => false
   ): string {
     const projectDir = this.paths.projectDir(projectId)
     return content.replace(
@@ -372,7 +415,7 @@ export class NoteService {
         if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#') || target.startsWith('/'))
           return match
         const absolute = resolve(fromDir, ...target.split('/'))
-        if (!isInsideDirectory(projectDir, absolute)) return match
+        if (!isInsideDirectory(projectDir, absolute) || keep(absolute)) return match
         const rewritten = toPosix(relative(toDir, absolute))
         return `${prefix}${rewritten}${suffix}`
       }

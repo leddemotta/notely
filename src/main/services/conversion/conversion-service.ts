@@ -17,6 +17,7 @@ import { sanitizeImportedHtml } from '@main/services/conversion/html-sanitizer'
 import { htmlToPdf } from '@main/services/conversion/pdf-export'
 import { toPosix, toSafeName, uniqueFileName } from '@main/utils/fs-names'
 import { logger } from '@main/utils/logger'
+import { noteVideoOf } from '@shared/utils/note-video'
 
 const IMPORT_EXTENSIONS: Record<string, ImportFormat> = {
   '.md': 'md',
@@ -298,6 +299,11 @@ export function sanitizeExportMarkdown(
     .replace(
       /!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?((?:\s+"[^"]*")?)\s*\)/g,
       (match, alt: string, target: string) => {
+        // Videos (note-video.ts) cannot be embedded in a document: web ones become a link, files
+        // their title (or file name).
+        const video = noteVideoOf(target)
+        if (video?.kind === 'web') return `[${alt || video.watchUrl}](${video.watchUrl})`
+        if (video) return alt || videoFileName(target)
         if (isEmbeddableTarget(target, insideProject)) return match
         return remote(target) ? `[${alt || target}](${target})` : alt
       }
@@ -315,6 +321,15 @@ export function sanitizeExportMarkdown(
         return `${head}#${rest}`
       }
     )
+}
+
+function videoFileName(target: string): string {
+  const name = target.split(/[?#]/)[0].split(/[\\/]/).pop() ?? ''
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
 }
 
 /** Turns the absolute media paths produced by `--extract-media` into note-relative links. */

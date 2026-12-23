@@ -1,11 +1,25 @@
-import type { McpCopyKind, McpState } from '@shared/schemas/mcp'
+import type {
+  CodexConfigureResult,
+  CodexStatus,
+  McpCopyKind,
+  McpState,
+  McpTestResult,
+  McpTestTarget,
+  McpToolInfo
+} from '@shared/schemas/mcp'
 import {
   agyCommand,
   antigravityConfig,
+  classifyMcpClient,
   claudeCodeCommand,
-  claudeDesktopConfig
+  claudeDesktopConfig,
+  codexCommand,
+  codexConfigToml,
+  tunnelSetup
 } from '@shared/utils/mcp-config'
 import type { McpTokenStore } from './mcp-auth'
+import { configuredToken, type CodexConfigurator } from './codex-config'
+import type { ConnectionTestOptions } from './mcp-connection-test'
 import { McpPipeServer } from './mcp-pipe-server'
 import type { McpSession } from './mcp-protocol'
 
@@ -15,6 +29,12 @@ export interface McpServiceOptions {
   bridgePath: string
   protectionAvailable: () => boolean
   createSession: () => McpSession
+  /** Tool summaries for Settings (the same definitions the sessions serve). */
+  tools: McpToolInfo[]
+  /** Notely's entry in OpenAI Codex's config.toml (also read by the ChatGPT desktop app). */
+  codex: CodexConfigurator
+  /** Starts the bridge like a client would (see `testMcpConnection`). */
+  testConnection: (options: ConnectionTestOptions) => Promise<McpTestResult>
   log?: (message: string, details?: Record<string, unknown>) => void
 }
 
@@ -52,7 +72,11 @@ export class McpService {
       hasToken: this.token !== null,
       protectionAvailable: this.options.protectionAvailable(),
       bridgePath: this.options.bridgePath,
-      pipeName: this.options.pipePath
+      pipeName: this.options.pipePath,
+      connectedClients: this.server.clientNames
+        .filter((name): name is string => name !== null)
+        .map((name) => ({ name, kind: classifyMcpClient(name) }))
+        .filter((client) => client.kind !== 'test')
     }
   }
 
@@ -97,13 +121,71 @@ export class McpService {
 
   /** The text `mcp:copy` puts on the clipboard (with the real token). */
   async clipboardText(kind: McpCopyKind): Promise<string> {
-    const token = this.token ?? (await this.options.tokens.ensure())
-    this.token = token
+    const token = await this.currentToken()
     if (kind === 'token') return token
     if (kind === 'claude-code') return claudeCodeCommand(token, this.options.bridgePath)
     if (kind === 'agy') return agyCommand(token, this.options.bridgePath)
     if (kind === 'antigravity') return antigravityConfig(token, this.options.bridgePath)
+    if (kind === 'codex') return codexCommand(token, this.options.bridgePath)
+    if (kind === 'codex-toml') return codexConfigToml(token, this.options.bridgePath)
     return claudeDesktopConfig(token, this.options.bridgePath)
+  }
+
+  /** The ChatGPT (web) Secure MCP Tunnel commands, with the real token. */
+  async tunnelText(tunnelId: string): Promise<string> {
+    return tunnelSetup(await this.currentToken(), this.options.bridgePath, tunnelId)
+  }
+
+  get tools(): McpToolInfo[] {
+    return this.options.tools
+  }
+
+  codexStatus(): Promise<CodexStatus> {
+    return this.options.codex.status({ token: this.token, bridgePath: this.options.bridgePath })
+  }
+
+  /** Writes Notely's entry into Codex's config.toml (backup first). */
+  async configureCodex(): Promise<CodexConfigureResult> {
+    const token = await this.currentToken()
+    const outcome = await this.options.codex.configure(token, this.options.bridgePath)
+    this.options.log?.('Codex config.toml updated', {
+      changed: outcome.changed,
+      backup: outcome.backupPath !== null
+    })
+    return outcome
+  }
+
+  /**
+   * `bridge`: the current setup. `codex`: the token Codex's config.toml holds, so a stale entry
+   * fails the same way it would in Codex.
+   */
+  async testConnection(target: McpTestTarget): Promise<McpTestResult> {
+    let token: string | null
+    if (target === 'codex') {
+      token = configuredToken(await this.options.codex.read().catch(() => null))
+      if (!token) {
+        return {
+          ok: false,
+          code: 'not-configured',
+          nodeVersion: null,
+          toolCount: 0,
+          durationMs: 0
+        }
+      }
+    } else {
+      token = await this.currentToken()
+    }
+    const outcome = await this.options.testConnection({
+      bridgePath: this.options.bridgePath,
+      token
+    })
+    this.options.log?.('MCP connection test', { target, code: outcome.code })
+    return outcome
+  }
+
+  private async currentToken(): Promise<string> {
+    this.token ??= await this.options.tokens.ensure()
+    return this.token
   }
 
   async dispose(): Promise<void> {

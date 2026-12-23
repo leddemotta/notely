@@ -18,6 +18,7 @@ import { useT } from '@/i18n'
 import { formatBytes } from '@/lib/format'
 import { openPdf, renderPdfPage } from '@/lib/pdf'
 import { mediaFileUrl } from '@/lib/media-url'
+import { cn } from '@/lib/utils'
 
 interface MediaViewerProps {
   /** The previewable files of the current list, in display order. */
@@ -87,7 +88,8 @@ export function MediaViewer({
     <Dialog open={file !== null} onOpenChange={(open) => !open && onIndexChange(null)}>
       <DialogContent
         data-slot="media-viewer"
-        className="h-[calc(100dvh-2rem)] sm:max-w-[min(72rem,calc(100%-2rem))]"
+        // Room on both sides for the previous/next arrows, which sit outside the box.
+        className="h-[calc(100dvh-2rem)] overflow-visible sm:max-w-[min(72rem,calc(100%-10rem))]"
       >
         {file && (
           <>
@@ -104,52 +106,87 @@ export function MediaViewer({
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
-                {iconButton(
-                  t('media.viewerPrevious'),
-                  <ChevronLeftIcon />,
-                  () => index !== null && onIndexChange(index - 1),
-                  !hasPrevious
-                )}
-                {iconButton(
-                  t('media.viewerNext'),
-                  <ChevronRightIcon />,
-                  () => index !== null && onIndexChange(index + 1),
-                  !hasNext
-                )}
                 {iconButton(t('media.copyPath'), <CopyIcon />, () => onCopyPath(file))}
                 {iconButton(t('media.reveal'), <FolderOpenIcon />, () => onReveal(file))}
                 {iconButton(t('media.openFile'), <ExternalLinkIcon />, () => onOpenExternal(file))}
               </div>
             </DialogHeader>
-            <div className="bg-muted/40 flex min-h-0 flex-1 flex-col">
-              {file.preview === 'video' ? (
-                <video
-                  key={mediaFileUrl(file)}
-                  src={mediaFileUrl(file)}
-                  controls
-                  autoPlay
-                  className="size-full min-h-0 flex-1 bg-black object-contain"
+            {/* Not clipped, so the arrows can stand outside; the preview itself is clipped below. */}
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              {hasPrevious && (
+                <SideArrow
+                  side="left"
+                  label={t('media.viewerPrevious')}
+                  onClick={() => index !== null && onIndexChange(index - 1)}
                 />
-              ) : file.preview === 'pdf' ? (
-                <PdfPages
-                  key={`${mediaFileUrl(file)}#${file.modifiedAt}`}
-                  url={mediaFileUrl(file)}
+              )}
+              {hasNext && (
+                <SideArrow
+                  side="right"
+                  label={t('media.viewerNext')}
+                  onClick={() => index !== null && onIndexChange(index + 1)}
                 />
-              ) : (
-                <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-                  <img
+              )}
+              <div className="bg-muted/40 flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-4xl">
+                {file.preview === 'video' ? (
+                  <video
                     key={mediaFileUrl(file)}
                     src={mediaFileUrl(file)}
-                    alt={file.name}
-                    className="max-h-full max-w-full object-contain"
+                    controls
+                    autoPlay
+                    className="size-full min-h-0 flex-1 bg-black object-contain"
                   />
-                </div>
-              )}
+                ) : file.preview === 'pdf' ? (
+                  <PdfPages
+                    key={`${mediaFileUrl(file)}#${file.modifiedAt}`}
+                    url={mediaFileUrl(file)}
+                  />
+                ) : (
+                  <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+                    <img
+                      key={mediaFileUrl(file)}
+                      src={mediaFileUrl(file)}
+                      alt={file.name}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           </>
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Big previous/next button outside the left or right edge of the viewer, centred on the preview. */
+function SideArrow({
+  side,
+  label,
+  onClick
+}: {
+  side: 'left' | 'right'
+  label: string
+  onClick: () => void
+}): React.JSX.Element {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      aria-label={label}
+      title={label}
+      data-slot={`media-viewer-${side === 'left' ? 'previous' : 'next'}`}
+      onClick={onClick}
+      className={cn(
+        'bg-background/90 absolute top-1/2 z-10 size-12 -translate-y-1/2 rounded-full shadow-lg backdrop-blur-sm [&_svg:not([class*=size-])]:size-6',
+        // Just outside the box: 3rem button + 1rem gap.
+        side === 'left' ? '-left-16' : '-right-16'
+      )}
+    >
+      {side === 'left' ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+    </Button>
   )
 }
 

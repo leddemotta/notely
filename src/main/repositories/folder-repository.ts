@@ -47,6 +47,15 @@ export class FolderRepository {
     return this.get(id)
   }
 
+  setParent(id: string, parentId: string | null, sortOrder: number): FolderRow | null {
+    this.db
+      .update(folders)
+      .set({ parentId, sortOrder, updatedAt: new Date() })
+      .where(eq(folders.id, id))
+      .run()
+    return this.get(id)
+  }
+
   delete(id: string): void {
     this.db.delete(folders).where(eq(folders.id, id)).run()
   }

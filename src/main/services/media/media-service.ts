@@ -202,6 +202,29 @@ export class MediaService {
   }
 
   /**
+   * The project's linked source that contains `absolute`, with the path inside it (`/`
+   * separators, '' for a single-file source), or null when the file is in none of them. Used to
+   * embed a linked video in a note without copying it.
+   */
+  locate(projectId: string, absolute: string): { sourceId: string; relativePath: string } | null {
+    const target = resolve(absolute)
+    for (const row of this.sources.listByProject(projectId)) {
+      if (row.kind === 'file') {
+        if (resolve(row.path).toLowerCase() === target.toLowerCase()) {
+          return { sourceId: row.id, relativePath: '' }
+        }
+        continue
+      }
+      if (!isInsideDirectory(row.path, target) || resolve(row.path) === target) continue
+      return {
+        sourceId: row.id,
+        relativePath: relative(resolve(row.path), target).split(sep).join('/')
+      }
+    }
+    return null
+  }
+
+  /**
    * Synchronous variant for the asset protocol; only files the in-app viewer can show (images,
    * playable videos, PDFs) are ever served, never documents or design files.
    */

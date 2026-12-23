@@ -16,6 +16,7 @@ import {
   customizeSelectionToolbar,
   type SelectionToolbarBuilder
 } from '@/components/editor/selection-toolbar'
+import { insertVideoCommand } from '@/components/editor/video-block'
 import { RESERVED_KEYS, SHORTCUTS } from '@/lib/shortcuts'
 
 /**
@@ -139,6 +140,49 @@ describe('markdown round-trip', () => {
     expect(output).toContain('<sup>2</sup>')
     expect(output).toContain('<span style="color:#dc2626">red</span>')
     expect(output).toContain('<span style="background-color:#fef9c3">bg</span>')
+  })
+
+  it('turns lone video "images" into video blocks and writes them back unchanged', async () => {
+    const input = [
+      '![Demo](../assets/demo-clip.mp4)',
+      '',
+      '![](<file:///D:/Videos/My%20trip.webm>)',
+      '',
+      '![Talk](https://www.youtube.com/watch?v=dQw4w9WgXcQ)',
+      '',
+      '![](https://vimeo.com/76979871)',
+      '',
+      '![Logo](../assets/logo.png)',
+      '',
+      'Inline ![clip](../assets/inline.mp4) stays an image.'
+    ].join('\n')
+    const output = await roundTrip(input)
+    const doc = editor!.action((ctx) => ctx.get(editorViewCtx).state.doc)
+    const videos: string[] = []
+    doc.descendants((node) => {
+      if (node.type.name === 'notely_video') videos.push(String(node.attrs.src))
+    })
+    expect(videos).toEqual([
+      '../assets/demo-clip.mp4',
+      'file:///D:/Videos/My%20trip.webm',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      'https://vimeo.com/76979871'
+    ])
+    const out = normalize(output)
+    expect(out).toContain('![Demo](../assets/demo-clip.mp4)')
+    expect(out).toContain('file:///D:/Videos/My%20trip.webm')
+    expect(out).toContain('![Talk](https://www.youtube.com/watch?v=dQw4w9WgXcQ)')
+    expect(out).toContain('![](https://vimeo.com/76979871)')
+    expect(out).toContain('![Logo](../assets/logo.png)')
+    expect(out).toContain('Inline ![clip](../assets/inline.mp4) stays an image.')
+  })
+
+  it('inserts a video block with the insert command', async () => {
+    await roundTrip('Intro')
+    editor!.action(
+      callCommand(insertVideoCommand.key, { src: '../assets/new.mp4', alt: 'New clip' })
+    )
+    expect(normalize(editor!.action(getMarkdown()))).toContain('![New clip](../assets/new.mp4)')
   })
 
   it('is stable: serialising twice gives the same document', async () => {

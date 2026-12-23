@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Folder } from '@shared/schemas/notes'
 import type { Folder as FolderRow } from '@main/database/schemas'
@@ -88,6 +88,63 @@ export class FolderService {
       this.paths.handleReleaser.restore(newDir)
     }
     return { folder: this.toDto(updated, after), oldPrefix, newPrefix }
+  }
+
+  /**
+   * Moves the folder (with everything inside) under another folder, or to the top level with
+   * `parentId` null. Returns the path rewrite the caller must apply to the notes inside, and the
+   * old and new directories (for links that point out of the folder).
+   */
+  async move(
+    id: string,
+    parentId: string | null
+  ): Promise<{
+    folder: Folder
+    oldPrefix: string
+    newPrefix: string
+    oldDir: string
+    newDir: string
+  }> {
+    const row = this.folders.get(id)
+    if (!row) throw new FolderError('NOT_FOUND', 'Folder not found')
+    const before = this.folders.listByProject(row.projectId)
+    const oldPrefix = this.paths.folderRelativePath(id, before)
+    const oldDir = this.paths.folderAbsolutePath(row.projectId, id, before)
+    if (parentId === row.parentId) {
+      return {
+        folder: this.toDto(row, before),
+        oldPrefix,
+        newPrefix: oldPrefix,
+        oldDir,
+        newDir: oldDir
+      }
+    }
+    if (parentId !== null) {
+      const parent = this.folders.get(parentId)
+      if (!parent || parent.projectId !== row.projectId)
+        throw new FolderError('NOT_FOUND', 'Folder not found')
+      if (this.folders.subtree(id).some((folder) => folder.id === parentId))
+        throw new FolderError('INVALID', 'A folder cannot be moved into itself')
+    }
+    this.assertUniqueName(row.projectId, parentId, row.name, id)
+    const sortOrder = this.folders.siblings(row.projectId, parentId).length
+    const updated = this.folders.setParent(id, parentId, sortOrder)!
+    const after = this.folders.listByProject(row.projectId)
+    const newPrefix = this.paths.folderRelativePath(id, after)
+    const newDir = this.paths.folderAbsolutePath(row.projectId, id, after)
+    if (await exists(newDir)) {
+      // The directory name is taken by something outside Notely: undo.
+      this.folders.setParent(id, row.parentId, row.sortOrder)
+      throw new FolderError('DUPLICATE', 'A directory with that name already exists')
+    }
+    await fs.mkdir(dirname(newDir), { recursive: true })
+    if (await exists(oldDir)) {
+      await movePath(oldDir, newDir, this.paths.handleReleaser)
+      this.paths.handleReleaser.restore(newDir)
+    } else {
+      await fs.mkdir(newDir, { recursive: true })
+    }
+    return { folder: this.toDto(updated, after), oldPrefix, newPrefix, oldDir, newDir }
   }
 
   /**

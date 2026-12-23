@@ -334,3 +334,86 @@
 .milkdown .milkdown-block-handle {
   display: none !important;
 }
+
+/* Videos in notes (video-block.ts): a player for files, a click-to-load card for YouTube / Vimeo. */
+.milkdown .notely-video {
+  margin: 1em 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+}
+.milkdown .notely-video-frame {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: color-mix(in oklch, var(--muted) 70%, transparent);
+}
+.milkdown .notely-video[data-kind='web'] .notely-video-frame {
+  aspect-ratio: 16 / 9;
+}
+.milkdown .notely-video-player {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  background: #000;
+}
+.milkdown .notely-video-embed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.milkdown .notely-video-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  padding: 1em;
+  text-align: center;
+}
+.milkdown .notely-video-load {
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0.45em 1em;
+  font-size: var(--notely-editor-ui-font-size, 14px);
+  font-weight: 500;
+  cursor: pointer;
+}
+.milkdown .notely-video-load:focus-visible,
+.milkdown .notely-video-open:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.milkdown .notely-video-privacy,
+.milkdown .notely-video-missing {
+  margin: 0;
+  max-width: 34em;
+  color: var(--muted-foreground);
+  font-size: 0.8em;
+}
+.milkdown .notely-video-missing {
+  padding: 1.5em 1em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.milkdown .notely-video-open {
+  color: var(--primary);
+  font-size: 0.8em;
+  text-decoration: underline;
+}
+.milkdown .notely-video-caption {
+  color: var(--muted-foreground);
+  font-size: 0.85em;
+  text-align: center;
+}
+.milkdown .notely-video.ProseMirror-selectednode .notely-video-frame {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

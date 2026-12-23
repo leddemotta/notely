@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import {
   ipcContracts,
   ipcEvents,
@@ -107,7 +107,8 @@ const notelyApi = {
   folders: {
     create: method('folders:create'),
     rename: method('folders:rename'),
-    delete: method('folders:delete')
+    delete: method('folders:delete'),
+    move: method('folders:move')
   },
   notes: {
     tree: method('notes:tree'),
@@ -175,6 +176,11 @@ const notelyApi = {
     getState: methodNoInput('mcp:get-state'),
     copy: method('mcp:copy'),
     regenerateToken: methodNoInput('mcp:regenerate-token'),
+    copyTunnel: method('mcp:copy-tunnel'),
+    listTools: methodNoInput('mcp:list-tools'),
+    testConnection: method('mcp:test-connection'),
+    codexStatus: methodNoInput('mcp:codex-status'),
+    configureCodex: methodNoInput('mcp:codex-configure'),
     onStateChanged: (listener: (payload: IpcEventPayload<'mcp:state-changed'>) => void) =>
       subscribe('mcp:state-changed', listener)
   },
@@ -266,7 +272,20 @@ const notelyApi = {
   },
   assets: {
     save: method('assets:save'),
-    resolve: method('assets:resolve')
+    resolve: method('assets:resolve'),
+    pickVideo: method('assets:pick-video'),
+    importVideo: method('assets:import-video'),
+    /**
+     * Path of a file dropped on the page (Electron no longer puts it on `File`). Only the
+     * renderer's own drop events have one; '' for anything else.
+     */
+    pathForFile: (file: File): string => {
+      try {
+        return webUtils.getPathForFile(file)
+      } catch {
+        return ''
+      }
+    }
   },
   documents: {
     status: methodNoInput('documents:status'),

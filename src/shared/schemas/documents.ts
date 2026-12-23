@@ -68,6 +68,32 @@ export const saveAssetResultSchema = z.object({
   displayUrl: z.string()
 })
 
+/** A video placed in a note (copied into `assets/`, or left in a linked media folder). */
+export const noteVideoAssetSchema = z.object({
+  /** What to write in the Markdown: a path relative to the note, or a `file:` URL when linked. */
+  markdownPath: z.string(),
+  /** URL the player loads now (asset protocol). */
+  displayUrl: z.string(),
+  /** Default title: the file name without its extension. */
+  title: z.string(),
+  /** True when the file stays in a linked media folder instead of being copied. */
+  linked: z.boolean()
+})
+export type NoteVideoAsset = z.infer<typeof noteVideoAssetSchema>
+
+export const pickVideoInputSchema = z.object({ projectId: idSchema, noteId: idSchema })
+export const pickVideoResultSchema = z.discriminatedUnion('cancelled', [
+  z.object({ cancelled: z.literal(true) }),
+  noteVideoAssetSchema.extend({ cancelled: z.literal(false) })
+])
+
+export const importVideoInputSchema = z.object({
+  projectId: idSchema,
+  noteId: idSchema,
+  /** Absolute path of a video file dropped on the editor. */
+  path: z.string().min(1).max(4096)
+})
+
 export const resolveAssetInputSchema = z.object({
   projectId: idSchema,
   noteId: idSchema,

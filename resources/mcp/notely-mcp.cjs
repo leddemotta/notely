@@ -30,6 +30,14 @@ const crypto = require('node:crypto')
 const MAX_LINE_BYTES = 8 * 1024 * 1024
 const OFFLINE_MESSAGE =
   'Notely is not running, or "AI agents" is turned off in Notely > Settings. Open Notely and try again.'
+/** Notely answered but every connection slot is taken (the Settings test looks for this text). */
+function busyMessage(limit) {
+  return (
+    'Notely already has too many AI agents connected' +
+    (limit ? ' (limit ' + limit + ')' : '') +
+    '. Close agent sessions you no longer use (old Claude Code or Codex windows) and try again.'
+  )
+}
 /** JSON-RPC "server error" code for calls made while Notely is closed. */
 const NOT_RUNNING = -32000
 /** Protocol versions the offline answer to `initialize` may echo (same list as the app). */
@@ -133,6 +141,10 @@ function main() {
   let retryTimer = null
   let internalId = 0
   let offlineLogged = false
+  /** Why the last attempt failed: null (closed) or the limit Notely reported when it was full. */
+  let busyLimit = null
+  /** Explains the state to the client: closed, or open but full. */
+  const unavailable = () => (busyLimit === null ? OFFLINE_MESSAGE : busyMessage(busyLimit))
   let stdinClosed = false
 
   const reply = (message) => process.stdout.write(JSON.stringify(message) + '\n')
@@ -161,7 +173,9 @@ function main() {
             capabilities: { tools: { listChanged: true } },
             serverInfo: { name: 'notely', title: 'Notely', version: 'offline' },
             instructions:
-              'Notely is not open right now, so no tools are listed. They appear as soon as Notely is opened with "AI agents" turned on.'
+              busyLimit === null
+                ? 'Notely is not open right now, so no tools are listed. They appear as soon as Notely is opened with "AI agents" turned on.'
+                : busyMessage(busyLimit) + ' The tools appear as soon as a slot frees up.'
           }
         })
         return
@@ -173,7 +187,7 @@ function main() {
         reply({ jsonrpc: '2.0', id: message.id, result: { tools: [] } })
         return
       default:
-        replyError(message.id, OFFLINE_MESSAGE)
+        replyError(message.id, unavailable())
     }
   }
 
@@ -239,13 +253,14 @@ function main() {
       let serverNonce = null
       let ready = false
       let settled = false
-      const settle = (ok) => {
+      /** `busy` is the limit Notely reported when it refused because it was full. */
+      const settle = (ok, busy = null) => {
         if (settled) return
         settled = true
         connecting = null
         resolveConnect(ok)
         if (ok) onConnected(candidate)
-        else onConnectFailed()
+        else onConnectFailed(busy)
       }
 
       candidate.on('error', (error) => {
@@ -269,6 +284,13 @@ function main() {
           return
         }
         const message = parse(line)
+        if (serverNonce === null && message && message.notely === 'mcp' && message.busy === true) {
+          // Notely is open but every slot is taken: wait and try again, like when it is closed.
+          const limit = Number.isInteger(message.limit) && message.limit > 0 ? message.limit : 0
+          settle(false, limit)
+          candidate.destroy()
+          return
+        }
         if (serverNonce === null) {
           if (!message || message.notely !== 'mcp' || typeof message.nonce !== 'string') {
             fail('Unexpected answer from Notely')
@@ -303,6 +325,7 @@ function main() {
     socket = candidate
     if (offlineLogged) log('Connected to Notely again.')
     offlineLogged = false
+    busyLimit = null
     // A client that already got its `initialize` answer (from an earlier connection or from the
     // bridge) does not send it again: replay it so Notely's new session is ready, then tell the
     // client to reload the tools.
@@ -326,8 +349,11 @@ function main() {
     if (stdinClosed) socket.end()
   }
 
-  function onConnectFailed() {
-    if (!offlineLogged) log(OFFLINE_MESSAGE + ' Waiting for it…')
+  function onConnectFailed(busy) {
+    const changed = (busy === null) !== (busyLimit === null)
+    busyLimit = busy
+    // Logged once per state (closed or full), not on every retry.
+    if (!offlineLogged || changed) log(unavailable() + ' Waiting for it…')
     offlineLogged = true
     for (const line of waiting.splice(0)) {
       const message = parse(line)

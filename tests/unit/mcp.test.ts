@@ -121,6 +121,7 @@ describe('MCP tools and pipe', () => {
   let db: DatabaseHandle
   let deps: McpToolDeps
   let projects: ProjectService
+  let folderService: FolderService
   let changes: Array<{ scope: string; projectId?: string | null; noteId?: string }>
   let session: McpSession
   let nextId = 1
@@ -150,6 +151,7 @@ describe('MCP tools and pipe', () => {
     const noteRepo = new NoteRepository(db.db)
     const history = new NoteHistoryService(noteRepo, notePaths)
     const folders = new FolderService(folderRepo, notePaths)
+    folderService = folders
     const notes = new NoteService(noteRepo, folderRepo, folders, history, notePaths)
     projects = new ProjectService(projectRepo, noteRepo, notePaths)
     changes = []
@@ -160,6 +162,7 @@ describe('MCP tools and pipe', () => {
         tagIds: (ids) => tags.tagIdsFor('task', ids)
       }),
       notes,
+      folders,
       quickNotes: new QuickNoteService(new QuickNoteRepository(db.db), projectRepo, notes),
       bookmarks: new BookmarkService(new BookmarkRepository(db.db), projectRepo, paths),
       search: new SearchService(db.db),
@@ -304,6 +307,39 @@ describe('MCP tools and pipe', () => {
     expect(listed.data.notes.map((note: { title: string }) => note.title)).toEqual(['Plan'])
     const found = await call('search', { query: 'second' })
     expect(found.data.notes.map((note: { id: string }) => note.id)).toContain(created.data.id)
+  })
+
+  it('renames folders, moving the directory and keeping the notes inside', async () => {
+    const project = await projects.create({ name: 'Docs' })
+    const folder = await folderService.create(project.id, null, 'Drafts')
+    const sibling = await folderService.create(project.id, null, 'Archive')
+    const note = await call('create_note', {
+      projectId: project.id,
+      title: 'Plan',
+      content: 'Inside',
+      folderId: folder.id
+    })
+
+    const renamed = await call('rename_folder', { id: folder.id, name: 'Specs' })
+    expect(renamed).toMatchObject({
+      isError: false,
+      data: { id: folder.id, name: 'Specs', parentId: null, projectId: project.id }
+    })
+    const notesDir = join(root, 'projects', project.id, 'notes')
+    expect(await fs.readFile(join(notesDir, 'Specs', 'Plan.md'), 'utf8')).toBe('Inside')
+    await expect(fs.access(join(notesDir, 'Drafts'))).rejects.toThrow()
+    expect((await call('read_note', { id: note.data.id })).data.content).toBe('Inside')
+    expect(changes).toContainEqual({ scope: 'notes', projectId: project.id })
+
+    const clash = await call('rename_folder', { id: folder.id, name: 'archive' })
+    expect(clash.isError).toBe(true)
+    expect(deps.folders.getDto(folder.id)?.name).toBe('Specs')
+    expect(deps.folders.getDto(sibling.id)?.name).toBe('Archive')
+    const missing = await call('rename_folder', {
+      id: '00000000-0000-4000-8000-000000000000',
+      name: 'X'
+    })
+    expect(missing).toMatchObject({ isError: true, data: expect.stringMatching(/not found/) })
   })
 
   it('creates quick notes and bookmarks without fetching the web', async () => {
@@ -510,6 +546,39 @@ describe('MCP tools and pipe', () => {
       await bridge.next((message) => message.method === 'notifications/tools/list_changed')
       expect(toolNames(await bridge.request(3, 'tools/list'))).toContain('create_task')
       expect(await bridge.stop()).toBe(0)
+    })
+
+    it('waits while every slot is taken and connects once one frees up', async () => {
+      await server.stop()
+      server = new McpPipeServer({
+        pipePath,
+        token: () => token,
+        maxClients: 1,
+        createSession: () => new McpSession({ tools: MCP_TOOLS, deps, version: '9.9.9' })
+      })
+      await server.start()
+
+      const first = startBridge()
+      await first.request(1, 'initialize', initialize)
+      expect(server.clientCount).toBe(1)
+
+      const second = startBridge()
+      const init = await second.request(1, 'initialize', initialize)
+      expect(init.result).toMatchObject({
+        serverInfo: { version: 'offline' },
+        instructions: expect.stringMatching(/too many AI agents connected \(limit 1\)/)
+      })
+      second.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+      const refused = await second.request(2, 'tools/call', { name: 'list_tags', arguments: {} })
+      expect(refused.error).toMatchObject({
+        code: -32000,
+        message: expect.stringMatching(/too many AI agents/)
+      })
+
+      expect(await first.stop()).toBe(0)
+      await second.next((message) => message.method === 'notifications/tools/list_changed')
+      expect(toolNames(await second.request(3, 'tools/list'))).toContain('create_task')
+      expect(await second.stop()).toBe(0)
     })
 
     it('refuses a wrong token and never forwards messages', async () => {

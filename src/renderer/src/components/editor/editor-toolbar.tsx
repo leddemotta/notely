@@ -23,7 +23,8 @@ import {
   TableIcon,
   TextQuoteIcon,
   UnderlineIcon,
-  UndoIcon
+  UndoIcon,
+  VideoIcon
 } from 'lucide-react'
 import {
   createCodeBlockCommand,
@@ -94,6 +95,8 @@ interface EditorToolbarProps {
   onCommand: <T>(command: $Command<T>, payload?: T) => void
   disabled?: boolean
   onInsertImage: () => void
+  /** Opens the insert-video dialog (file or YouTube / Vimeo link). */
+  onInsertVideo?: () => void
   className?: string
 }
 
@@ -101,6 +104,7 @@ export function EditorToolbar({
   onCommand,
   disabled = false,
   onInsertImage,
+  onInsertVideo,
   className
 }: EditorToolbarProps) {
   const t = useT()
@@ -223,6 +227,14 @@ export function EditorToolbar({
         onClick={onInsertImage}
         disabled={disabled}
       />
+      {onInsertVideo && (
+        <ToolbarButton
+          label={t('editor.video')}
+          icon={<VideoIcon />}
+          onClick={onInsertVideo}
+          disabled={disabled}
+        />
+      )}
       <Popover open={linkOpen} onOpenChange={setLinkOpen}>
         <PopoverTrigger
           render={

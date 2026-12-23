@@ -55,6 +55,10 @@ const INSTRUCTIONS =
 export class McpSession {
   private readonly tools: Map<string, McpTool>
   private readonly toolList: unknown[]
+  /** `clientInfo.name` from `initialize` (cleaned up), shown in Settings as the connected app. */
+  clientName: string | null = null
+  /** Called once the client said who it is. */
+  onInitialized: (() => void) | null = null
 
   constructor(private readonly options: McpSessionOptions) {
     this.tools = new Map(options.tools.map((tool) => [tool.name, tool]))
@@ -106,6 +110,11 @@ export class McpSession {
     switch (method) {
       case 'initialize': {
         const requested = z.object({ protocolVersion: z.string() }).safeParse(params)
+        const client = z.object({ clientInfo: z.object({ name: z.string() }) }).safeParse(params)
+        if (client.success) {
+          this.clientName = cleanClientName(client.data.clientInfo.name)
+          this.onInitialized?.()
+        }
         const version =
           requested.success &&
           (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(
@@ -175,6 +184,15 @@ function isResponse(message: unknown): boolean {
     'id' in message &&
     ('result' in message || 'error' in message)
   )
+}
+
+/** Printable characters only, at most 64: the name comes from the client and is displayed. */
+export function cleanClientName(name: string): string | null {
+  const cleaned = name
+    .replace(/[^\p{L}\p{N} ._@/()-]/gu, '')
+    .trim()
+    .slice(0, 64)
+  return cleaned.length > 0 ? cleaned : null
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

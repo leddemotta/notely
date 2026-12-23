@@ -279,6 +279,7 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     notes: deps.notes,
     assets: deps.assets,
     conversion: deps.conversion,
+    media: deps.media,
     getMainWindow: deps.getMainWindow
   })
 

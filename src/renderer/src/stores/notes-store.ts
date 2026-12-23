@@ -29,6 +29,7 @@ interface NotesState {
   createNote: (folderId: string | null, title?: string) => Promise<Note>
   createFolder: (parentId: string | null, name: string) => Promise<Folder>
   renameFolder: (id: string, name: string) => Promise<void>
+  moveFolder: (id: string, parentId: string | null) => Promise<void>
   deleteFolder: (id: string) => Promise<void>
   renameNote: (id: string, title: string) => Promise<void>
   moveNote: (id: string, folderId: string | null) => Promise<void>
@@ -136,6 +137,18 @@ export const useNotesStore = create<NotesState>((set, get) => ({
 
   renameFolder: async (id, name) => {
     await notely.folders.rename({ id, name })
+    await get().refresh()
+  },
+
+  moveFolder: async (id, parentId) => {
+    await notely.folders.move({ id, parentId })
+    if (parentId) {
+      set((state) => ({
+        expandedFolderIds: state.expandedFolderIds.includes(parentId)
+          ? state.expandedFolderIds
+          : [...state.expandedFolderIds, parentId]
+      }))
+    }
     await get().refresh()
   },
 

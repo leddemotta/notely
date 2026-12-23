@@ -813,7 +813,7 @@ export const ptBR: Record<MessageKey, string> = {
   'settings.aiAgents': 'Agentes de IA',
   'mcp.enable': 'Permitir agentes de IA (MCP)',
   'mcp.enableHint':
-    'Permite que apps de IA deste computador, como o Claude Code e o Claude Desktop, leiam e alterem seus projetos, notas e tarefas por uma conexão local. Nada passa pela internet.',
+    'Permite que apps de IA deste computador, como Claude, Codex, ChatGPT e Antigravity, leiam e alterem seus projetos, notas e tarefas por uma conexão local. Nada passa pela internet.',
   'mcp.statusOff': 'Desligado',
   'mcp.statusStarting': 'Iniciando…',
   'mcp.statusListening': 'Ligado · {count} conectado(s)',
@@ -847,6 +847,112 @@ export const ptBR: Record<MessageKey, string> = {
     'Adicione isto ao claude_desktop_config.json (Configurações › Desenvolvedor › Editar configuração) e reinicie o Claude Desktop.',
   'mcp.nodeRequired':
     'Requer Node.js 18 ou mais recente. O Notely precisa estar aberto para os agentes conectarem. Script de ponte: {path}',
+  'mcp.tabsLabel': 'App de IA',
+  'mcp.tabClaude': 'Claude',
+  'mcp.tabAntigravity': 'Antigravity',
+  'mcp.tabOpenAi': 'ChatGPT / Codex',
+  'mcp.clientCodex': 'Codex',
+  'mcp.clientChatgpt': 'ChatGPT',
+  'mcp.clientOther': 'Outro app',
+  'mcp.connectedNow': 'Conectado agora: {names}',
+  'mcp.notConnectedNow': 'Não conectado agora. O app conecta quando inicia o servidor do Notely.',
+  'mcp.testTitle': 'Teste de conexão',
+  'mcp.testHint': 'Inicia a ponte como um agente faz e pede ao Notely a lista de ferramentas.',
+  'mcp.testConnection': 'Testar conexão',
+  'mcp.testing': 'Testando…',
+  'mcp.testOk': 'A conexão funciona: Node {node}, {count} ferramentas disponíveis ({ms} ms).',
+  'mcp.testNodeMissing':
+    'O Node.js não foi encontrado no PATH. Instale o Node.js 18 ou mais recente e tente de novo.',
+  'mcp.testNodeTooOld': 'O Node.js {node} é antigo demais: instale a versão 18 ou mais recente.',
+  'mcp.testNotRunning': 'A ponte iniciou, mas o endpoint de agentes de IA do Notely não respondeu.',
+  'mcp.testBusy':
+    'O Notely já tem agentes de IA demais conectados. Feche as sessões de agentes que você não usa mais (janelas antigas do Claude Code ou do Codex) e teste de novo.',
+  'mcp.testTokenRefused':
+    'O token foi recusado. Copie a configuração atual de novo (ou configure de novo).',
+  'mcp.testNotConfigured': 'O Notely ainda não está no config.toml.',
+  'mcp.testTimeout': 'Sem resposta em 10 segundos.',
+  'mcp.testFailed': 'O teste falhou. Verifique se o script de ponte existe.',
+  'mcp.codexTitle': 'config.toml do Codex',
+  'mcp.codexBadgeConfigured': 'Configurado',
+  'mcp.codexBadgeNotConfigured': 'Não configurado',
+  'mcp.codexStateNoFile': 'O arquivo ainda não existe: configurar cria o arquivo.',
+  'mcp.codexStateMissing': 'O Notely ainda não está neste arquivo.',
+  'mcp.codexStateConfigured':
+    'O Notely está configurado com o token atual. Reinicie o Codex se ele estava aberto.',
+  'mcp.codexStateOutdated':
+    'O Notely está configurado com um token ou caminho antigo: configure de novo para atualizar.',
+  'mcp.codexStateUnsupported':
+    'O Notely está escrito de um jeito que o Notely não edita (tabela inline ou chaves com ponto). Atualize à mão.',
+  'mcp.codexStateUnreadable':
+    'O arquivo não é um TOML válido, então o Notely não mexe nele. Corrija o arquivo ou configure o Notely à mão.',
+  'mcp.codexConfigure': 'Configurar automaticamente',
+  'mcp.codexConfigureTitle': 'Adicionar o Notely ao config.toml do Codex?',
+  'mcp.codexConfigureDescription':
+    'O Notely adiciona ou atualiza só as tabelas [mcp_servers.notely] em {path}. Todas as outras configurações e comentários ficam como estão, e antes é salva uma cópia do arquivo atual ao lado dele. Depois reinicie o Codex ou o app ChatGPT para desktop.',
+  'mcp.codexConfigured': 'Codex configurado',
+  'mcp.codexBackup': 'Arquivo anterior salvo como {path}',
+  'mcp.codexUnchanged': 'O Codex já tem a configuração atual',
+  'mcp.codexConfigureFailed': 'Não foi possível atualizar o config.toml',
+  'mcp.codexCli': 'Codex CLI',
+  'mcp.codexCliHint':
+    'Ou rode isto uma vez num terminal: grava a mesma entrada. Confira com /mcp dentro do codex.',
+  'mcp.codexToml': 'config.toml (manual)',
+  'mcp.codexTomlHint': 'Ou adicione estas tabelas à mão em {path} e reinicie o Codex.',
+  'mcp.copyConfiguration': 'Copiar configuração',
+  'mcp.chatgptDesktop': 'App ChatGPT para desktop',
+  'mcp.chatgptDesktopHint':
+    'O Codex do app ChatGPT para desktop lê o mesmo config.toml. Depois de configurar, reinicie o app (ou abra Configurações › Servidores MCP) e o Notely aparece lá.',
+  'mcp.openDocs': 'Documentação do MCP no Codex',
+  'mcp.chatgptWeb': 'ChatGPT na web',
+  'mcp.chatgptWebBadge': 'Manual · Secure MCP Tunnel',
+  'mcp.chatgptWebHint':
+    'O ChatGPT no navegador roda nos servidores da OpenAI e não alcança este computador sozinho. Ele precisa de um endpoint MCP HTTPS público, que o Notely nunca abre, ou do Secure MCP Tunnel da OpenAI, que você mesmo executa.',
+  'mcp.tunnelRequirements':
+    'O túnel precisa de uma organização da OpenAI Platform ligada ao seu workspace do ChatGPT, das permissões Tunnels Read + Use, de um túnel criado em Platform › Settings › Tunnels, do programa tunnel-client e de uma chave de API de runtime para ele. A disponibilidade depende do seu plano e das configurações do workspace, que o Notely não consegue verificar. O Notely nunca pede nem guarda essa chave.',
+  'mcp.tunnelDocs': 'Documentação do Secure MCP Tunnel',
+  'mcp.tunnelWarning':
+    'Pelo túnel, as notas, tarefas e projetos que o ChatGPT lê vão para os servidores da OpenAI. Pare o tunnel-client para cortar a conexão.',
+  'mcp.tunnelId': 'ID do túnel',
+  'mcp.tunnelIdInvalid': 'Cole o ID do túnel de Platform › Tunnels (tunnel_…).',
+  'mcp.tunnelSetup': 'tunnel-client (PowerShell)',
+  'mcp.tunnelHint':
+    'Coloque sua chave de runtime na primeira linha e rode as linhas no PowerShell. No ChatGPT › Plugins › Add custom MCP server, escolha Connection: Tunnel e este túnel. Só funciona enquanto o tunnel-client e o Notely estão rodando.',
+  'mcp.tunnelStatus':
+    'Não conectado pelo túnel agora. O Notely não enxerga o túnel em si: o ChatGPT só aparece aqui enquanto tem uma sessão aberta de verdade.',
+  'mcp.toolsTitle': 'Ferramentas disponíveis ({count})',
+  'mcp.toolsHint':
+    'O que os agentes conectados podem chamar. O cofre, as configurações e os backups nunca estão entre elas.',
+  'mcp.toolReadOnly': 'Só leitura',
+  'mcp.toolWrites': 'Altera dados',
+  'mcp.toolGroupProjects': 'Projetos',
+  'mcp.toolGroupTasks': 'Tarefas',
+  'mcp.toolGroupTags': 'Tags',
+  'mcp.toolGroupNotes': 'Notas',
+  'mcp.toolGroupQuickNotes': 'Notas rápidas',
+  'mcp.toolGroupBookmarks': 'Links',
+  'mcp.toolGroupSearch': 'Busca',
+  'mcp.tool.list_projects': 'Lista os projetos com status e número de notas.',
+  'mcp.tool.get_project': 'Lê um projeto.',
+  'mcp.tool.list_tasks':
+    'Lista o quadro de um dia, a coluna A fazer de um dia ou todas as tarefas de um projeto.',
+  'mcp.tool.create_task': 'Adiciona uma tarefa à coluna A fazer de um dia (hoje por padrão).',
+  'mcp.tool.update_task':
+    'Altera título, prioridade, projeto, tags, humor ou coluna de uma tarefa.',
+  'mcp.tool.complete_task': 'Marca uma tarefa como concluída.',
+  'mcp.tool.delete_task': 'Exclui uma tarefa.',
+  'mcp.tool.list_tags': 'Lista as tags compartilhadas.',
+  'mcp.tool.create_tag': 'Cria uma tag.',
+  'mcp.tool.list_notes': 'Lista as pastas e notas de um projeto.',
+  'mcp.tool.read_note': 'Lê o conteúdo Markdown de uma nota.',
+  'mcp.tool.create_note': 'Cria uma nota Markdown.',
+  'mcp.tool.update_note':
+    'Substitui ou acrescenta ao conteúdo de uma nota (uma versão fica no histórico).',
+  'mcp.tool.rename_folder': 'Renomeia uma pasta de notas (e a pasta no disco).',
+  'mcp.tool.list_quick_notes': 'Lista as notas rápidas ao lado do quadro.',
+  'mcp.tool.create_quick_note': 'Adiciona uma nota rápida.',
+  'mcp.tool.list_bookmarks': 'Lista os links salvos.',
+  'mcp.tool.create_bookmark': 'Salva um link (busca o título na web só quando pedido).',
+  'mcp.tool.search': 'Busca em texto completo nas notas, projetos, tarefas e links.',
 
   'general.language': 'Idioma do aplicativo',
   'general.languageHint': 'Aplica-se imediatamente a toda a interface.',
@@ -1132,7 +1238,9 @@ export const ptBR: Record<MessageKey, string> = {
   'notes.sortTitleDesc': 'Título Z–A',
   'notes.sortUpdated': 'Editadas por último',
   'notes.sortCreated': 'Mais recentes primeiro',
-  'notes.sortHint': 'Arraste as notas para mudar a ordem manual.',
+  'notes.sortHint': 'Arraste as notas para mudar a ordem manual, ou para uma pasta para movê-las.',
+  'notes.dropToRoot': 'Solte aqui para mover para o nível raiz',
+  'notes.moveFailed': 'Não foi possível mover',
   'notes.moveUp': 'Mover para cima',
   'notes.moveDown': 'Mover para baixo',
   'notes.delete': 'Excluir',
@@ -1249,6 +1357,25 @@ export const ptBR: Record<MessageKey, string> = {
   'editor.conflictDescription':
     'Outro programa modificou esta nota depois que você a abriu. Recarregue para usar a versão do disco (suas edições não salvas são perdidas) ou mantenha sua versão para sobrescrever o arquivo.',
   'editor.imageUploadFailed': 'Não foi possível armazenar a imagem',
+  'editor.video': 'Vídeo',
+  'editor.videoTitle': 'Inserir vídeo',
+  'editor.videoDescription':
+    'Escolha um arquivo de vídeo do computador ou cole um link do YouTube ou do Vimeo. Também dá para arrastar um arquivo de vídeo para a nota.',
+  'editor.videoPickFile': 'Escolher arquivo de vídeo…',
+  'editor.videoFileHint':
+    'O arquivo é copiado para o projeto, então a nota continua funcionando se o original mudar de lugar. Um vídeo de uma pasta de mídia vinculada ao projeto é usado onde está, sem cópia.',
+  'editor.videoUrlLabel': 'Link do YouTube ou do Vimeo',
+  'editor.videoUrlHint':
+    'O vídeo aparece como um cartão: ele só carrega do site quando você clica.',
+  'editor.videoUrlInvalid': 'Cole o link de um vídeo do YouTube ou do Vimeo.',
+  'editor.videoInsertLink': 'Inserir link',
+  'editor.videoLinked': 'Vinculado da pasta de mídia (sem cópia).',
+  'editor.videoFailed': 'Não foi possível adicionar o vídeo',
+  'editor.videoLoad': 'Carregar o vídeo do {provider}',
+  'editor.videoPrivacy':
+    'O player vem do site do vídeo, que passa a ver o seu endereço IP. Nada carrega até você clicar.',
+  'editor.videoOpenInBrowser': 'Abrir no navegador',
+  'editor.videoMissing': 'Vídeo não encontrado',
   'editor.saveFailed': 'Não foi possível salvar a nota',
   'editor.readFailed': 'Não foi possível abrir a nota',
   'editor.slashGroup': 'Notely',

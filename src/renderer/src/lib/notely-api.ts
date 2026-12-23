@@ -138,7 +138,7 @@ function createFallbackApi(): NotelyApi {
       listSources: async () => [],
       scan: async () => ({ sources: [], files: [], truncated: false, scannedAt: Date.now() })
     },
-    assets: unavailable<NotelyApi['assets']>('assets'),
+    assets: { ...unavailable<NotelyApi['assets']>('assets'), pathForFile: () => '' },
     mcp: {
       ...unavailable<NotelyApi['mcp']>('mcp'),
       getState: async () => ({
@@ -149,8 +149,10 @@ function createFallbackApi(): NotelyApi {
         hasToken: false,
         protectionAvailable: false,
         bridgePath: '',
-        pipeName: ''
-      })
+        pipeName: '',
+        connectedClients: []
+      }),
+      listTools: async () => []
     },
     data: { onChanged: noop },
     documents: {

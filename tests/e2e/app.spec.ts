@@ -36,7 +36,14 @@ const mcpPipe = String.raw`\\.\pipe\notely-mcp-e2e-` + randomBytes(6).toString('
 async function launch(): Promise<void> {
   app = await electron.launch({
     args: [resolve('out/main/index.js')],
-    env: { ...process.env, NOTELY_USER_DATA: userData, NODE_ENV: 'test', NOTELY_MCP_PIPE: mcpPipe }
+    env: {
+      ...process.env,
+      NOTELY_USER_DATA: userData,
+      NODE_ENV: 'test',
+      NOTELY_MCP_PIPE: mcpPipe,
+      // Never the real %USERPROFILE%\.codex\config.toml.
+      CODEX_HOME: join(userData, 'codex-home')
+    }
   })
   page = await app.firstWindow()
   await page.waitForLoadState('domcontentloaded')
@@ -214,6 +221,31 @@ test('creates a project and a note whose Markdown file lands on disk', async () 
   await page.getByRole('button', { name: 'Actions', exact: true }).last().click()
   await expect(page.getByRole('group', { name: 'Export' })).toBeVisible()
   await page.keyboard.press('Escape')
+})
+
+test('embeds a YouTube video in a note as a click-to-load card', async () => {
+  // Continues on the note of the previous test.
+  const editor = page.locator('.milkdown .ProseMirror')
+  await editor.click()
+  await page.keyboard.press('Control+End')
+  await page.getByRole('button', { name: 'Video', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Insert video' })
+  await dialog.getByLabel('YouTube or Vimeo link').fill('https://example.com/clip')
+  await expect(dialog.getByText('Paste a YouTube or Vimeo video link.')).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Insert link' })).toBeDisabled()
+  await dialog.getByLabel('YouTube or Vimeo link').fill('https://youtu.be/dQw4w9WgXcQ')
+  await dialog.getByRole('button', { name: 'Insert link' }).click()
+
+  // Nothing is loaded from the provider until the card is clicked (this test never clicks it).
+  const block = editor.locator('figure.notely-video[data-kind="web"]')
+  await expect(block.getByRole('button', { name: 'Load the YouTube video' })).toBeVisible()
+  await expect(block.locator('iframe')).toHaveCount(0)
+
+  const [projectId] = await userProjectIds()
+  const noteFile = join(userData, 'projects', projectId, 'notes', 'Renamed note.md')
+  await expect
+    .poll(() => fs.readFile(noteFile, 'utf8').catch(() => ''), { timeout: 15000 })
+    .toContain('![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)')
 })
 
 test('adds a daily task that survives a restart and can be completed', async () => {

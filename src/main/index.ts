@@ -8,7 +8,7 @@ import {
   session
 } from 'electron'
 import { join } from 'node:path'
-import { userInfo } from 'node:os'
+import { homedir, userInfo } from 'node:os'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { APP_ID } from '@shared/constants/app'
 import { openDatabase, type DatabaseHandle } from '@main/database/client'
@@ -61,6 +61,9 @@ import { QuickNoteWindow } from '@main/window/quick-note-window'
 import type { IpcEventChannel, IpcEventPayload } from '@shared/ipc/contracts'
 import { logger } from '@main/utils/logger'
 import { McpTokenStore } from '@main/services/mcp/mcp-auth'
+import { attachTextContextMenu } from '@main/window/text-context-menu'
+import { CodexConfigurator, codexConfigPath } from '@main/services/mcp/codex-config'
+import { testMcpConnection } from '@main/services/mcp/mcp-connection-test'
 import { McpSession } from '@main/services/mcp/mcp-protocol'
 import { MCP_TOOLS, type McpToolDeps } from '@main/services/mcp/mcp-tools'
 import { McpService } from '@main/services/mcp/mcp-service'
@@ -158,7 +161,8 @@ async function bootstrap(): Promise<void> {
     tagService.tagIdsFor('project', ids)
   )
   await projects.ensureGeneral(GENERAL_PROJECT_NAMES[settings.current.general.language])
-  const assets = new AssetService(notePaths, notes)
+  const media = new MediaService(new MediaRepository(database.db), projectRepository)
+  const assets = new AssetService(notePaths, notes, media)
   const pandoc = new Pandoc()
   const conversion = new ConversionService(pandoc, notes, notePaths, paths)
   const tasks = new TaskService(
@@ -196,7 +200,6 @@ async function bootstrap(): Promise<void> {
     (ids) => tagService.tagIdsFor('bookmark', ids),
     (id) => tagService.removeEntities('bookmark', [id])
   )
-  const media = new MediaService(new MediaRepository(database.db), projectRepository)
   // The speech model lives under userData (not the data root): it is a download, not user data.
   const speech = new TranscriptionService({
     cacheDir: join(app.getPath('userData'), 'models', 'whisper'),
@@ -329,6 +332,7 @@ async function bootstrap(): Promise<void> {
     projects,
     tasks,
     notes,
+    folders,
     quickNotes,
     bookmarks,
     search: searchService,
@@ -361,6 +365,14 @@ async function bootstrap(): Promise<void> {
         version: appVersion,
         onToolCall: (name, ok) => logger.debug('MCP tool call', { tool: name, ok })
       }),
+    tools: MCP_TOOLS.map(({ name, title, description, readOnly }) => ({
+      name,
+      title,
+      description,
+      readOnly
+    })),
+    codex: new CodexConfigurator(codexConfigPath(process.env, homedir())),
+    testConnection: testMcpConnection,
     log: (message, details) => logger.info(message, details)
   })
   mcp = mcpService
@@ -438,6 +450,7 @@ async function bootstrap(): Promise<void> {
       const zooms = ['Minus', 'Equal', 'NumpadAdd', 'NumpadSubtract'].includes(input.code)
       webContents.setIgnoreMenuShortcuts(zooms && (input.control || input.meta))
     })
+    attachTextContextMenu(webContents, () => settings?.current.general.language ?? 'en')
   })
 
   // Never allow a renderer that is not ours to be created.
@@ -483,7 +496,9 @@ function safeUsername(): string {
 function mcpBridgePath(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'mcp', 'notely-mcp.cjs')
-    : join(app.getAppPath(), 'resources', 'mcp', 'notely-mcp.cjs')
+    : // `out/main` → the repository's `resources/` (getAppPath is `out/main` when Electron is
+      // started on the built file, as the e2e tests do).
+      join(__dirname, '..', '..', 'resources', 'mcp', 'notely-mcp.cjs')
 }
 
 function showMainWindow(): void {

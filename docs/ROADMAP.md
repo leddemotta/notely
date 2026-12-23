@@ -102,6 +102,19 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 20 — ChatGPT / Codex for AI agents, notes tree drag and drop, selectable text, videos in notes ✅ (2026-12-23, v1.21.0)
+
+- [x] Settings › AI agents: one line tab per family of apps (Claude, Antigravity, ChatGPT / Codex, with their marks) instead of one long list; the tools agents can call in an accordion grouped by area (`mcp:list-tools`, English and Portuguese descriptions).
+- [x] OpenAI Codex (CLI, IDE extension and the ChatGPT desktop app's Codex): `codex mcp add` command, `[mcp_servers.notely]` TOML block (STDIO through the existing bridge, same token and tools), and **Configure automatically** for `%USERPROFILE%\.codex\config.toml` (or `CODEX_HOME`): backup first, only Notely's tables change, verified by parsing (`smol-toml`) before and after; status of the entry (`mcp:codex-status`, `mcp:codex-configure`).
+- [x] Connection test (`mcp:test-connection`): starts the bridge with Node like a client and asks for the tools, with the current token or the one in config.toml; connected apps shown per tab from the name they send in `initialize` (never guessed).
+- [x] ChatGPT on the web: explained as a separate, manual method through OpenAI's Secure MCP Tunnel (`tunnel-client` running the bridge over STDIO, outbound only); Notely generates the commands for a tunnel ID, never opens a port, never asks for an OpenAI key and shows ChatGPT as connected only while a session is really open.
+- [x] Notes sidebar: drag notes onto folders (in every sort order) and folders onto folders or the top-level strip; Move to on folders; `folders:move` moves the directory and rewrites links that point out of the moved folder. F2 renames the row clicked last (or the open note).
+- [x] Media viewer: larger previous/next arrows outside the left and right edges (the header arrows were removed).
+- [x] Text is selectable and copyable everywhere (only buttons, tabs, menu items and drag handles stay unselectable), plus a native Copy / Cut / Paste / Select all menu with spelling suggestions where Notely shows no menu of its own.
+- [x] Unit tests (`mcp-openai.test.ts`, folder moves in `note-service.test.ts`) and e2e tests (`agents-notes-tree.spec.ts`).
+- [x] AI agents: up to 32 connections (was 8); an agent past the limit is told so ("busy") and reconnects by itself; the connection test reports it. New tool `rename_folder`.
+- [x] Videos in notes: video files (picked, dropped or pasted; copied into `assets/`, or used in place from a linked media folder) and YouTube / Vimeo links, written as `![title](target)`; `notely_video` block with a player or a click-to-load card; `frame-src` limited to the two privacy-enhanced players; exports write links instead (`note-video.test.ts`, `note-video-assets.test.ts`, round-trip and e2e tests).
+
 ## Phase 19 — Copy notes as Markdown, note order, media shortcuts ✅ (2026-12-23, v1.20.0)
 
 - [x] Copy a note as Markdown from the note header, its ⋯ menu and the sidebar's right-click menu (saved file, read through `notes:read`).
