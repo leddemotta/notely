@@ -3,6 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  CopyIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
   ZoomInIcon,
@@ -25,6 +26,7 @@ interface MediaViewerProps {
   onIndexChange: (index: number | null) => void
   onOpenExternal: (file: MediaFile) => void
   onReveal: (file: MediaFile) => void
+  onCopyPath: (file: MediaFile) => void
 }
 
 /**
@@ -36,7 +38,8 @@ export function MediaViewer({
   index,
   onIndexChange,
   onOpenExternal,
-  onReveal
+  onReveal,
+  onCopyPath
 }: MediaViewerProps): React.JSX.Element {
   const t = useT()
   const file = index !== null ? (files[index] ?? null) : null
@@ -113,6 +116,7 @@ export function MediaViewer({
                   () => index !== null && onIndexChange(index + 1),
                   !hasNext
                 )}
+                {iconButton(t('media.copyPath'), <CopyIcon />, () => onCopyPath(file))}
                 {iconButton(t('media.reveal'), <FolderOpenIcon />, () => onReveal(file))}
                 {iconButton(t('media.openFile'), <ExternalLinkIcon />, () => onOpenExternal(file))}
               </div>

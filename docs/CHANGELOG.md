@@ -2,6 +2,15 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.20.0] — 2026-12-23 — Copy notes as Markdown, note order, media shortcuts
+
+### Added
+
+- **Copy a note as Markdown**: a button in the note header (next to Save), the note's ⋯ menu and the right-click menu of the notes sidebar (Copy as Markdown). The header and the ⋯ menu copy the text as it is in the editor; the sidebar copies the saved file without opening the note.
+- **Sort the notes sidebar**: a sort button next to New folder offers Manual order (default), Title A–Z, Title Z–A, Last edited and Newest first, remembered in `general.noteSort` for every project. Pinned notes stay on top in every order; folders follow the title orders. In the manual order a note can be dragged within its folder or moved with Move up / Move down in its right-click menu, and the order is saved.
+- **Media tab: back to top**. A round arrow button appears at the bottom right once the list has scrolled down, and scrolls back to the top.
+- **Media viewer: Copy path** next to Show in folder copies the full path of the file being viewed.
+
 ## [1.19.0] — 2026-12-21 — Copy titles, editor zoom, media folders
 
 ### Added

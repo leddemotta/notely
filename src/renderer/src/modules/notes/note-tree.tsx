@@ -1,6 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent
+} from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import {
+  ArrowDownIcon,
+  ArrowUpDownIcon,
+  ArrowUpIcon,
   ChevronDownIcon,
+  ClipboardCopyIcon,
   ChevronRightIcon,
   CopyIcon,
   FilePlusIcon,
@@ -19,6 +33,8 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Folder, Note } from '@shared/schemas/notes'
+import { NOTE_SORTS, type NoteSort } from '@shared/schemas/settings'
+import { compareFolders, compareNotes, moveNoteId } from '@shared/utils/note-sort'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,15 +60,65 @@ import {
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupInput
 } from '@/components/ui/input-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useT, type Translate } from '@/i18n'
+import { useT, type MessageKey, type Translate } from '@/i18n'
+import { copyText } from '@/lib/copy-text'
+import { notely } from '@/lib/notely-api'
 import { cn } from '@/lib/utils'
 import { useNotesStore } from '@/stores/notes-store'
+import { useSettingsStore } from '@/stores/settings-store'
+
+const NOTE_SORT_KEYS: Record<NoteSort, MessageKey> = {
+  manual: 'notes.sortManual',
+  'title-asc': 'notes.sortTitleAsc',
+  'title-desc': 'notes.sortTitleDesc',
+  updated: 'notes.sortUpdated',
+  created: 'notes.sortCreated'
+}
+
+interface DragHandle {
+  ref: (element: HTMLElement | null) => void
+  style: React.CSSProperties
+  listeners: ReturnType<typeof useSortable>['listeners']
+  isDragging: boolean
+}
+
+/** One note row that can be dragged within its folder (pointer only; the menu has Move up/down). */
+function SortableNote({
+  id,
+  disabled,
+  children
+}: {
+  id: string
+  disabled: boolean
+  children: (handle: DragHandle) => React.ReactNode
+}) {
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled
+  })
+  return children({
+    ref: setNodeRef,
+    style: { transform: CSS.Translate.toString(transform), transition },
+    listeners: disabled ? undefined : listeners,
+    isDragging
+  })
+}
 
 interface NoteTreeProps {
   onImport: () => void
@@ -86,8 +152,17 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
     toggleNoteFlag,
     duplicateNote,
     deleteNote,
+    reorderNotes,
     search
   } = useNotesStore()
+  const sort = useSettingsStore((state) => state.settings.general.noteSort)
+  const updateSettings = useSettingsStore((state) => state.update)
+  const manualOrder = sort === 'manual'
+  const setSort = (next: NoteSort) =>
+    void updateSettings({ general: { noteSort: next } }).catch((error: unknown) =>
+      toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
+    )
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const [editing, setEditing] = useState<Editing>(null)
   const [pendingFolderDelete, setPendingFolderDelete] = useState<Folder | null>(null)
   const [query, setQuery] = useState(searchQuery)
@@ -103,19 +178,42 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
       if (!map.has(key)) map.set(key, { folders: [], notes: [] })
       return map.get(key)!
     }
-    for (const folder of [...folders].sort(
-      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
-    ))
+    for (const folder of [...folders].sort(compareFolders(sort)))
       bucket(folder.parentId).folders.push(folder)
-    for (const note of [...notes].sort(
-      (a, b) =>
-        Number(b.isPinned) - Number(a.isPinned) ||
-        a.sortOrder - b.sortOrder ||
-        a.title.localeCompare(b.title)
-    ))
-      bucket(note.folderId).notes.push(note)
+    for (const note of [...notes].sort(compareNotes(sort))) bucket(note.folderId).notes.push(note)
     return map
-  }, [folders, notes])
+  }, [folders, notes, sort])
+
+  const saveOrder = (orderedIds: string[] | null) => {
+    if (!orderedIds) return
+    void reorderNotes(orderedIds).catch((error: unknown) =>
+      toast.error(error instanceof Error ? error.message : t('settings.saveFailed'))
+    )
+  }
+
+  const siblingIds = (note: Note) =>
+    (childrenOf.get(note.folderId)?.notes ?? []).map((sibling) => sibling.id)
+
+  /** A note dropped on another note of the same folder takes its place (manual order only). */
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    const note = notes.find((item) => item.id === active.id)
+    if (!note || !over || over.id === active.id) return
+    saveOrder(moveNoteId(siblingIds(note), note.id, String(over.id)))
+  }
+
+  const moveBy = (note: Note, step: -1 | 1) => {
+    const ids = siblingIds(note)
+    const target = ids[ids.indexOf(note.id) + step]
+    if (target) saveOrder(moveNoteId(ids, note.id, target))
+  }
+
+  const copyMarkdown = (note: Note) =>
+    void notely.notes
+      .read({ id: note.id })
+      .then((content) => copyText(t, content.content, 'notes.markdownCopied'))
+      .catch((error: unknown) =>
+        toast.error(error instanceof Error ? error.message : t('common.clipboardUnavailable'))
+      )
 
   const handleCreateNote = async (folderId: string | null) => {
     try {
@@ -149,95 +247,128 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
     }
   }
 
-  const renderNote = (note: Note, depth: number) => {
+  const renderNote = (note: Note, depth: number, siblings: Note[]) => {
     const isEditing = editing?.kind === 'note' && editing.id === note.id
     const selected = selectedNoteId === note.id
+    const position = siblings.indexOf(note)
     return (
-      <ContextMenu key={note.id}>
-        <ContextMenuTrigger
-          render={<li />}
-          className={cn(
-            'group flex h-8 cursor-pointer items-center gap-2 rounded-lg pr-2 text-sm transition-colors select-none',
-            selected
-              ? 'bg-accent text-accent-foreground font-medium shadow-2xs'
-              : 'hover:bg-accent/60'
-          )}
-          style={{ paddingLeft: 10 + depth * 14 }}
-          onClick={() => select(note.id)}
-          onDoubleClick={() => setEditing({ kind: 'note', id: note.id })}
-        >
-          <FileTextIcon
-            className={cn(
-              'size-3.5 shrink-0',
-              selected ? 'text-primary dark:text-sidebar-primary' : 'text-muted-foreground'
-            )}
-          />
-          {isEditing ? (
-            <InlineInput
-              initial={note.title}
-              onCommit={(value) => void commitNoteTitle(note.id, value)}
-              onCancel={() => setEditing(null)}
-            />
-          ) : (
-            <span className="flex-1 truncate">{note.title}</span>
-          )}
-          {note.isPinned && <PinIcon className="text-muted-foreground size-3 shrink-0" />}
-          {note.isFavorite && (
-            <StarIcon className="size-3 shrink-0 fill-amber-400 text-amber-400" />
-          )}
-        </ContextMenuTrigger>
-        <ContextMenuContent className="w-52">
-          <ContextMenuItem onClick={() => setEditing({ kind: 'note', id: note.id })}>
-            <PencilIcon />
-            {t('notes.rename')}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => void duplicateNote(note.id)}>
-            <CopyIcon />
-            {t('common.duplicate')}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => void toggleNoteFlag(note.id, 'isPinned')}>
-            <PinIcon />
-            {note.isPinned ? t('notes.unpin') : t('notes.pin')}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => void toggleNoteFlag(note.id, 'isFavorite')}>
-            <StarIcon />
-            {note.isFavorite ? t('notes.unfavorite') : t('notes.favorite')}
-          </ContextMenuItem>
-          <ContextMenuSub>
-            <ContextMenuSubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
-              <FolderIcon />
-              {t('notes.moveTo')}
-            </ContextMenuSubTrigger>
-            <ContextMenuSubContent className="w-52">
-              <ContextMenuRadioGroup
-                value={note.folderId ?? 'root'}
-                onValueChange={(value) =>
-                  void moveNote(note.id, value === 'root' ? null : String(value))
-                }
+      <SortableNote key={note.id} id={note.id} disabled={!manualOrder || isEditing}>
+        {(drag) => (
+          <ContextMenu>
+            <ContextMenuTrigger
+              // Pointer drag only, like the task cards: keyboard users have Move up/down in the menu.
+              render={<li ref={drag.ref} style={{ ...drag.style, paddingLeft: 10 + depth * 14 }} />}
+              {...drag.listeners}
+              data-slot="note-row"
+              className={cn(
+                'group flex h-8 cursor-pointer items-center gap-2 rounded-lg pr-2 text-sm transition-colors select-none',
+                selected
+                  ? 'bg-accent text-accent-foreground font-medium shadow-2xs'
+                  : 'hover:bg-accent/60',
+                drag.isDragging && 'relative z-10 opacity-60'
+              )}
+              onClick={() => select(note.id)}
+              onDoubleClick={() => setEditing({ kind: 'note', id: note.id })}
+            >
+              <FileTextIcon
+                className={cn(
+                  'size-3.5 shrink-0',
+                  selected ? 'text-primary dark:text-sidebar-primary' : 'text-muted-foreground'
+                )}
+              />
+              {isEditing ? (
+                <InlineInput
+                  initial={note.title}
+                  onCommit={(value) => void commitNoteTitle(note.id, value)}
+                  onCancel={() => setEditing(null)}
+                />
+              ) : (
+                <span className="flex-1 truncate">{note.title}</span>
+              )}
+              {note.isPinned && <PinIcon className="text-muted-foreground size-3 shrink-0" />}
+              {note.isFavorite && (
+                <StarIcon className="size-3 shrink-0 fill-amber-400 text-amber-400" />
+              )}
+            </ContextMenuTrigger>
+            <ContextMenuContent className="w-52">
+              <ContextMenuItem onClick={() => setEditing({ kind: 'note', id: note.id })}>
+                <PencilIcon />
+                {t('notes.rename')}
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => void duplicateNote(note.id)}>
+                <CopyIcon />
+                {t('common.duplicate')}
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => copyMarkdown(note)}>
+                <ClipboardCopyIcon />
+                {t('notes.copyMarkdown')}
+              </ContextMenuItem>
+              {manualOrder && siblings.length > 1 && (
+                <>
+                  <ContextMenuItem disabled={position <= 0} onClick={() => moveBy(note, -1)}>
+                    <ArrowUpIcon />
+                    {t('notes.moveUp')}
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    disabled={position === siblings.length - 1}
+                    onClick={() => moveBy(note, 1)}
+                  >
+                    <ArrowDownIcon />
+                    {t('notes.moveDown')}
+                  </ContextMenuItem>
+                </>
+              )}
+              <ContextMenuItem onClick={() => void toggleNoteFlag(note.id, 'isPinned')}>
+                <PinIcon />
+                {note.isPinned ? t('notes.unpin') : t('notes.pin')}
+              </ContextMenuItem>
+              <ContextMenuItem onClick={() => void toggleNoteFlag(note.id, 'isFavorite')}>
+                <StarIcon />
+                {note.isFavorite ? t('notes.unfavorite') : t('notes.favorite')}
+              </ContextMenuItem>
+              <ContextMenuSub>
+                <ContextMenuSubTrigger className="[&_svg]:text-muted-foreground gap-2 [&_svg]:size-4">
+                  <FolderIcon />
+                  {t('notes.moveTo')}
+                </ContextMenuSubTrigger>
+                <ContextMenuSubContent className="w-52">
+                  <ContextMenuRadioGroup
+                    value={note.folderId ?? 'root'}
+                    onValueChange={(value) =>
+                      void moveNote(note.id, value === 'root' ? null : String(value))
+                    }
+                  >
+                    <ContextMenuRadioItem value="root">{t('notes.root')}</ContextMenuRadioItem>
+                    {folders.map((folder) => (
+                      <ContextMenuRadioItem key={folder.id} value={folder.id}>
+                        <span className="truncate">{folder.path}</span>
+                      </ContextMenuRadioItem>
+                    ))}
+                  </ContextMenuRadioGroup>
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                variant="destructive"
+                onClick={() => {
+                  void deleteNote(note.id).then(() => toast.success(t('notes.movedToTrash')))
+                }}
               >
-                <ContextMenuRadioItem value="root">{t('notes.root')}</ContextMenuRadioItem>
-                {folders.map((folder) => (
-                  <ContextMenuRadioItem key={folder.id} value={folder.id}>
-                    <span className="truncate">{folder.path}</span>
-                  </ContextMenuRadioItem>
-                ))}
-              </ContextMenuRadioGroup>
-            </ContextMenuSubContent>
-          </ContextMenuSub>
-          <ContextMenuSeparator />
-          <ContextMenuItem
-            variant="destructive"
-            onClick={() => {
-              void deleteNote(note.id).then(() => toast.success(t('notes.movedToTrash')))
-            }}
-          >
-            <Trash2Icon />
-            {t('notes.delete')}
-          </ContextMenuItem>
-        </ContextMenuContent>
-      </ContextMenu>
+                <Trash2Icon />
+                {t('notes.delete')}
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
+        )}
+      </SortableNote>
     )
   }
+
+  const renderNotes = (list: Note[], depth: number) => (
+    <SortableContext items={list.map((note) => note.id)} strategy={verticalListSortingStrategy}>
+      {list.map((note) => renderNote(note, depth, list))}
+    </SortableContext>
+  )
 
   const renderFolder = (folder: Folder, depth: number) => {
     const expanded = expandedFolderIds.includes(folder.id)
@@ -320,7 +451,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
               editing.parentId === folder.id &&
               renderNewFolderInput(depth + 1)}
             {children.folders.map((child) => renderFolder(child, depth + 1))}
-            {children.notes.map((note) => renderNote(note, depth + 1))}
+            {renderNotes(children.notes, depth + 1)}
           </ul>
         )}
       </li>
@@ -373,6 +504,42 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
           </TooltipTrigger>
           <TooltipContent>{t('notes.newFolder')}</TooltipContent>
         </Tooltip>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant={manualOrder ? 'outline' : 'secondary'}
+                size="icon-sm"
+                className={cn('shrink-0', manualOrder && 'bg-background')}
+                aria-label={t('notes.sort')}
+                title={`${t('notes.sort')}: ${t(NOTE_SORT_KEYS[sort])}`}
+              />
+            }
+          >
+            <ArrowUpDownIcon className="size-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t('notes.sort')}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(value) => setSort(value as NoteSort)}
+              >
+                {NOTE_SORTS.map((option) => (
+                  <DropdownMenuRadioItem key={option} value={option} closeOnClick>
+                    {t(NOTE_SORT_KEYS[option])}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            {manualOrder && (
+              <>
+                <DropdownMenuSeparator />
+                <p className="text-muted-foreground px-2 py-1.5 text-xs">{t('notes.sortHint')}</p>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div className="px-3 pb-2.5">
         <InputGroup className="bg-background h-8">
@@ -434,16 +601,24 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
             </ul>
           )
         ) : (
-          <ul className="flex flex-col gap-0.5">
-            {editing?.kind === 'new-folder' && editing.parentId === null && renderNewFolderInput(0)}
-            {root.folders.map((folder) => renderFolder(folder, 0))}
-            {root.notes.map((note) => renderNote(note, 0))}
-            {folders.length === 0 && notes.length === 0 && editing === null && (
-              <li className="text-muted-foreground px-2.5 py-4 text-center text-xs">
-                {t('notes.emptyDescription')}
-              </li>
-            )}
-          </ul>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <ul className="flex flex-col gap-0.5">
+              {editing?.kind === 'new-folder' &&
+                editing.parentId === null &&
+                renderNewFolderInput(0)}
+              {root.folders.map((folder) => renderFolder(folder, 0))}
+              {renderNotes(root.notes, 0)}
+              {folders.length === 0 && notes.length === 0 && editing === null && (
+                <li className="text-muted-foreground px-2.5 py-4 text-center text-xs">
+                  {t('notes.emptyDescription')}
+                </li>
+              )}
+            </ul>
+          </DndContext>
         )}
       </div>
 

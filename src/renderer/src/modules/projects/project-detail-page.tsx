@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import {
   LinkIcon,
@@ -24,6 +24,7 @@ import { CountBadge } from '@/components/shared/count-badge'
 import { EmptyState } from '@/components/shared/empty-state'
 import { PageShell } from '@/components/shared/page-shell'
 import { RouteError } from '@/components/shared/route-error'
+import { ScrollToTopButton } from '@/components/shared/scroll-to-top-button'
 import { useLocale, useT } from '@/i18n'
 import { formatRelativeDate } from '@/lib/format'
 import { notely } from '@/lib/notely-api'
@@ -82,6 +83,7 @@ export function ProjectDetailPage(): React.JSX.Element {
     void loadBookmarks()
   }, [projectId, loadProjectTasks, loadBookmarks])
   const [editing, setEditing] = useState(false)
+  const mediaScrollRef = useRef<HTMLDivElement>(null)
   // A project opens straight on its notes; old "/overview" links land there too.
   const section: Section = SECTIONS.includes(rawSection as Section)
     ? (rawSection as Section)
@@ -282,8 +284,11 @@ export function ProjectDetailPage(): React.JSX.Element {
       )}
 
       {section === 'media' && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <ProjectMedia projectId={project.id} />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={mediaScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <ProjectMedia projectId={project.id} />
+          </div>
+          <ScrollToTopButton target={mediaScrollRef} label={t('media.backToTop')} />
         </div>
       )}
 

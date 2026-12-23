@@ -102,6 +102,13 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 19 — Copy notes as Markdown, note order, media shortcuts ✅ (2026-12-23, v1.20.0)
+
+- [x] Copy a note as Markdown from the note header, its ⋯ menu and the sidebar's right-click menu (saved file, read through `notes:read`).
+- [x] Notes sidebar sort menu (`general.noteSort`: manual, title A–Z/Z–A, last edited, newest; pinned first, `shared/utils/note-sort.ts`); manual order by drag and drop within a folder or Move up/down, saved with the existing `notes:reorder`.
+- [x] Media tab back-to-top button (`components/shared/scroll-to-top-button.tsx`) and Copy path in the media viewer.
+- [x] English and Portuguese; unit tests (`note-sort.test.ts`) and e2e tests (`notes-media-extras.spec.ts`).
+
 ## Phase 18 — Copy titles, editor zoom, media folders ✅ (2026-12-21, v1.19.0)
 
 - [x] Copy a task title from its card and its menus; text of the task view (title, chips, tags) and titles of the project Tasks tab selectable. Dragging over a card still moves it.

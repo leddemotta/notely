@@ -1,6 +1,7 @@
 /* eslint-disable react-hooks/immutability -- the document text, hash and dirty flag live in refs that are mutated inside callbacks on purpose (never during render). */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ClipboardCopyIcon,
   DownloadIcon,
   FileClockIcon,
   FolderOpenIcon,
@@ -50,6 +51,7 @@ import { EditorToolbar } from '@/components/editor/editor-toolbar'
 import { EditorStatusBar } from '@/components/editor/editor-status-bar'
 import { VoiceRecorder, type VoiceRecorderHandle } from '@/components/shared/voice-recorder'
 import { countWords } from '@/lib/markdown-stats'
+import { copyText } from '@/lib/copy-text'
 import { changeEditorZoom, useEditorZoom } from '@/hooks/use-editor-zoom'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
@@ -597,6 +599,22 @@ export function NoteEditor({ note }: NoteEditorProps) {
                 variant="ghost"
                 size="icon"
                 className="size-7"
+                aria-label={t('notes.copyMarkdown')}
+                onClick={() => copyText(t, contentRef.current, 'notes.markdownCopied')}
+              />
+            }
+          >
+            <ClipboardCopyIcon className="size-4" />
+          </TooltipTrigger>
+          <TooltipContent>{t('notes.copyMarkdown')}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
                 aria-label={t('shortcut.save')}
                 onClick={() => void save('manual', true)}
               />
@@ -639,6 +657,12 @@ export function NoteEditor({ note }: NoteEditorProps) {
             <MoreHorizontalIcon className="size-4" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem
+              onClick={() => copyText(t, contentRef.current, 'notes.markdownCopied')}
+            >
+              <ClipboardCopyIcon />
+              {t('notes.copyMarkdown')}
+            </DropdownMenuItem>
             <DropdownMenuItem
               onClick={() =>
                 window.dispatchEvent(new CustomEvent('notely:open-history', { detail: note.id }))

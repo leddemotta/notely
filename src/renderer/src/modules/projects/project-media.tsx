@@ -851,6 +851,7 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
         onIndexChange={setViewerIndex}
         onOpenExternal={open}
         onReveal={reveal}
+        onCopyPath={copyPath}
       />
 
       <Dialog open={renaming !== null} onOpenChange={(open) => !open && setRenaming(null)}>
