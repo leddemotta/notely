@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PlayIcon } from 'lucide-react'
 import type { MediaFile } from '@shared/schemas/media'
-import { mediaFileUrl } from '@/lib/media-url'
+import { mediaFileUrl, mediaThumbnailUrl } from '@/lib/media-url'
 import { pdfThumbnail } from '@/lib/pdf'
 import { cn } from '@/lib/utils'
 
@@ -38,9 +38,10 @@ interface MediaThumbnailProps {
 }
 
 /**
- * Tile preview of a media file: images as they are, videos as their first frame (with a play
- * badge) and PDFs as their first page. Videos and PDFs load only when the tile is near the
- * viewport, so long lists stay light.
+ * Tile preview of a media file: images and videos as a small thumbnail made by Windows (videos
+ * with a play badge; their first frame in a <video> element when Windows has none) and PDFs as
+ * their first page. Everything loads only when the tile is near the viewport, and never the
+ * whole file for an image, so long lists of large photos stay light.
  */
 export function MediaThumbnail({
   file,
@@ -49,10 +50,13 @@ export function MediaThumbnail({
   compact = false
 }: MediaThumbnailProps): React.JSX.Element {
   const [broken, setBroken] = useState(false)
+  /** Windows had no thumbnail for this video: show its first frame instead. */
+  const [noVideoThumbnail, setNoVideoThumbnail] = useState(false)
   const [ref, near] = useNearViewport<HTMLDivElement>()
   const [pdfImage, setPdfImage] = useState<string | null>(null)
   const kind = file.preview ?? (file.thumbnail ? 'image' : null)
   const url = mediaFileUrl(file)
+  const thumbnailUrl = mediaThumbnailUrl(file, width <= 128 ? 128 : width <= 256 ? 256 : 512)
 
   useEffect(() => {
     if (kind !== 'pdf' || !near) return
@@ -73,7 +77,7 @@ export function MediaThumbnail({
   if (!broken && kind === 'image') {
     content = (
       <img
-        src={url}
+        src={thumbnailUrl}
         alt=""
         loading="lazy"
         decoding="async"
@@ -84,17 +88,27 @@ export function MediaThumbnail({
   } else if (!broken && kind === 'video' && near) {
     content = (
       <>
-        <video
-          src={`${url}#t=0.5`}
-          preload="metadata"
-          muted
-          playsInline
-          disablePictureInPicture
-          tabIndex={-1}
-          aria-hidden="true"
-          onError={() => setBroken(true)}
-          className="pointer-events-none size-full bg-black object-cover"
-        />
+        {noVideoThumbnail ? (
+          <video
+            src={`${url}#t=0.5`}
+            preload="metadata"
+            muted
+            playsInline
+            disablePictureInPicture
+            tabIndex={-1}
+            aria-hidden="true"
+            onError={() => setBroken(true)}
+            className="pointer-events-none size-full bg-black object-cover"
+          />
+        ) : (
+          <img
+            src={thumbnailUrl}
+            alt=""
+            decoding="async"
+            onError={() => setNoVideoThumbnail(true)}
+            className="size-full bg-black object-cover"
+          />
+        )}
         {!compact && (
           <span className="bg-background/85 text-foreground absolute bottom-2 left-2 flex size-6 items-center justify-center rounded-full shadow-xs">
             <PlayIcon className="size-3 fill-current" />

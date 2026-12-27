@@ -337,6 +337,7 @@ async function bootstrap(): Promise<void> {
     bookmarks,
     search: searchService,
     tags: tagService,
+    media,
     today: () => localToday(),
     onChange: ({ scope, projectId, noteId }) => {
       broadcast('data:changed', { scope, projectId: projectId ?? null })

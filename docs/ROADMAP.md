@@ -102,6 +102,15 @@ Deferred to later phases: text alignment extension, internal note links and tabl
 - [x] Validate application updates and data preservation (0.6.0 installed with real data, upgraded in place to 1.0.0, data and migrations intact).
 - [x] Create project documentation (third-party licences list in `docs/THIRD-PARTY-LICENSES.md`, shipped in `resources/`).
 
+## Phase 21 — Faster media viewer, media renames from the viewer and from agents, expand/collapse all folders ✅ (2026-12-27, v1.22.0)
+
+- [x] Media thumbnails made by Windows (`nativeImage.createThumbnailFromPath`, `notely-asset://media/…?thumb=128|256|512`) for images and videos instead of decoding whole files in the grid; an image without a Windows thumbnail is served as it is, a video falls back to its first frame.
+- [x] Media viewer: the images before and after the one shown are mounted and decoded ahead, spinner while loading, message when a file cannot be shown; viewer state outside the grid component and followed by file path (arrow clicks no longer render the grid; rescans and renames keep the file open).
+- [x] Rename the file being viewed from the viewer (button and F2, nested dialog).
+- [x] AI agents: `list_media` and `rename_media` (in place, extension kept, no overwrite, no absolute paths), `data:changed` scope `media`, Media group in Settings › AI agents.
+- [x] Notes sidebar: one button expands or collapses every folder.
+- [x] Unit test (MCP media tools) and e2e tests (thumbnails, preloading, quick clicks, rename in the viewer, expand/collapse).
+
 ## Phase 20 — ChatGPT / Codex for AI agents, notes tree drag and drop, selectable text, videos in notes ✅ (2026-12-23, v1.21.0)
 
 - [x] Settings › AI agents: one line tab per family of apps (Claude, Antigravity, ChatGPT / Codex, with their marks) instead of one long list; the tools agents can call in an accordion grouped by area (`mcp:list-tools`, English and Portuguese descriptions).

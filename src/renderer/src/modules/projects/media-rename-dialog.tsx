@@ -30,13 +30,19 @@ import { Spinner } from '@/components/ui/spinner'
 import { useT } from '@/i18n'
 import { notely } from '@/lib/notely-api'
 
+/** A file that got a new name on disk. */
+export interface MediaRename {
+  file: MediaFile
+  newName: string
+}
+
 interface MediaRenameDialogProps {
   open: boolean
   /** Files in the order they are shown; the sequence follows it. */
   files: MediaFile[]
   onClose: () => void
   /** Called after the main process renamed at least one file (the caller rescans). */
-  onRenamed: () => void
+  onRenamed: (renames: MediaRename[]) => void
 }
 
 /** How many of the new names the preview lists. */
@@ -107,16 +113,19 @@ function RenameForm({
     try {
       const items = files
         .map((file, index) => ({
+          file,
           ref: { sourceId: file.sourceId, relativePath: file.relativePath },
           newName: names[index]
         }))
         // Files that already carry the right name are left alone.
-        .filter((item, index) => item.newName !== files[index].name)
+        .filter((item) => item.newName !== item.file.name)
       if (items.length === 0) {
         onClose()
         return
       }
-      const result = await notely.media.renameFiles({ items })
+      const result = await notely.media.renameFiles({
+        items: items.map(({ ref, newName }) => ({ ref, newName }))
+      })
       if (result.renamed > 0) toast.success(t('media.renamed', { count: result.renamed }))
       if (result.failed.length > 0) {
         const exists = result.failed.filter((item) => item.reason === 'TARGET_EXISTS').length
@@ -126,7 +135,16 @@ function RenameForm({
             : t('media.renameFailed', { count: result.failed.length })
         )
       }
-      if (result.renamed > 0) onRenamed()
+      if (result.renamed > 0) {
+        const failed = new Set(
+          result.failed.map((item) => `${item.ref.sourceId}/${item.ref.relativePath}`)
+        )
+        onRenamed(
+          items
+            .filter((item) => !failed.has(`${item.ref.sourceId}/${item.ref.relativePath}`))
+            .map(({ file, newName }) => ({ file, newName }))
+        )
+      }
       onClose()
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : t('media.actionFailed'))

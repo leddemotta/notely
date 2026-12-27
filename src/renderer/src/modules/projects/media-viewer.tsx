@@ -6,6 +6,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
+  PencilLineIcon,
   ZoomInIcon,
   ZoomOutIcon
 } from 'lucide-react'
@@ -19,45 +20,59 @@ import { formatBytes } from '@/lib/format'
 import { openPdf, renderPdfPage } from '@/lib/pdf'
 import { mediaFileUrl } from '@/lib/media-url'
 import { cn } from '@/lib/utils'
+import { MediaRenameDialog, type MediaRename } from './media-rename-dialog'
 
 interface MediaViewerProps {
   /** The previewable files of the current list, in display order. */
   files: MediaFile[]
   index: number | null
-  onIndexChange: (index: number | null) => void
+  /** Previous (-1) or next (1) file. */
+  onStep: (delta: -1 | 1) => void
+  onClose: () => void
   onOpenExternal: (file: MediaFile) => void
   onReveal: (file: MediaFile) => void
   onCopyPath: (file: MediaFile) => void
+  /** The file being viewed got a new name on disk (the caller rescans and keeps it open). */
+  onRenamed: (renames: MediaRename[]) => void
 }
 
 /**
  * In-app viewer for linked media: images, videos (native player) and PDFs (pdf.js, every page,
- * rendered as it scrolls into view). Left/right arrows move through the list.
+ * rendered as it scrolls into view). Left/right arrows move through the list; the images next to
+ * the one shown are loaded ahead, so moving on is immediate. F2 renames the file.
  */
 export function MediaViewer({
   files,
   index,
-  onIndexChange,
+  onStep,
+  onClose,
   onOpenExternal,
   onReveal,
-  onCopyPath
+  onCopyPath,
+  onRenamed
 }: MediaViewerProps): React.JSX.Element {
   const t = useT()
   const file = index !== null ? (files[index] ?? null) : null
   const hasPrevious = index !== null && index > 0
   const hasNext = index !== null && index < files.length - 1
+  const [renaming, setRenaming] = useState<MediaFile | null>(null)
 
   useEffect(() => {
-    if (index === null) return
+    if (file === null || renaming) return
     const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.altKey || event.metaKey) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('video')) return
-      if (event.key === 'ArrowLeft' && index > 0) onIndexChange(index - 1)
-      else if (event.key === 'ArrowRight' && index < files.length - 1) onIndexChange(index + 1)
+      if (target?.closest('video, input, textarea, select')) return
+      if (event.key === 'ArrowLeft' && hasPrevious) onStep(-1)
+      else if (event.key === 'ArrowRight' && hasNext) onStep(1)
+      else if (event.key === 'F2') {
+        event.preventDefault()
+        setRenaming(file)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [index, files.length, onIndexChange])
+  }, [file, renaming, hasPrevious, hasNext, onStep])
 
   const iconButton = (
     label: string,
@@ -84,8 +99,16 @@ export function MediaViewer({
     </Tooltip>
   )
 
+  /** The image shown and the ones before and after it, so they are ready when the arrow is used. */
+  const nearbyImages =
+    index === null
+      ? []
+      : [index - 1, index, index + 1]
+          .filter((position) => files[position]?.preview === 'image')
+          .map((position) => ({ file: files[position], active: position === index }))
+
   return (
-    <Dialog open={file !== null} onOpenChange={(open) => !open && onIndexChange(null)}>
+    <Dialog open={file !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         data-slot="media-viewer"
         // Room on both sides for the previous/next arrows, which sit outside the box.
@@ -106,6 +129,9 @@ export function MediaViewer({
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
+                {iconButton(t('media.renameFileShortcut'), <PencilLineIcon />, () =>
+                  setRenaming(file)
+                )}
                 {iconButton(t('media.copyPath'), <CopyIcon />, () => onCopyPath(file))}
                 {iconButton(t('media.reveal'), <FolderOpenIcon />, () => onReveal(file))}
                 {iconButton(t('media.openFile'), <ExternalLinkIcon />, () => onOpenExternal(file))}
@@ -117,46 +143,116 @@ export function MediaViewer({
                 <SideArrow
                   side="left"
                   label={t('media.viewerPrevious')}
-                  onClick={() => index !== null && onIndexChange(index - 1)}
+                  onClick={() => onStep(-1)}
                 />
               )}
               {hasNext && (
-                <SideArrow
-                  side="right"
-                  label={t('media.viewerNext')}
-                  onClick={() => index !== null && onIndexChange(index + 1)}
-                />
+                <SideArrow side="right" label={t('media.viewerNext')} onClick={() => onStep(1)} />
               )}
-              <div className="bg-muted/40 flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-4xl">
-                {file.preview === 'video' ? (
-                  <video
-                    key={mediaFileUrl(file)}
-                    src={mediaFileUrl(file)}
-                    controls
-                    autoPlay
-                    className="size-full min-h-0 flex-1 bg-black object-contain"
+              <div className="bg-muted/40 relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-4xl">
+                {nearbyImages.map((entry) => (
+                  <ViewerImage
+                    // The modification time reloads a file that was replaced on disk.
+                    key={`${mediaFileUrl(entry.file)}#${entry.file.modifiedAt}`}
+                    url={mediaFileUrl(entry.file)}
+                    name={entry.file.name}
+                    active={entry.active}
                   />
+                ))}
+                {file.preview === 'video' ? (
+                  <ViewerVideo key={mediaFileUrl(file)} url={mediaFileUrl(file)} />
                 ) : file.preview === 'pdf' ? (
                   <PdfPages
                     key={`${mediaFileUrl(file)}#${file.modifiedAt}`}
                     url={mediaFileUrl(file)}
                   />
-                ) : (
-                  <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-                    <img
-                      key={mediaFileUrl(file)}
-                      src={mediaFileUrl(file)}
-                      alt={file.name}
-                      className="max-h-full max-w-full object-contain"
-                    />
-                  </div>
-                )}
+                ) : null}
               </div>
             </div>
+            {/* Inside the viewer, so it is a nested dialog and does not close the viewer. */}
+            <MediaRenameDialog
+              open={renaming !== null}
+              files={renaming ? [renaming] : NO_FILES}
+              onClose={() => setRenaming(null)}
+              onRenamed={onRenamed}
+            />
           </>
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+const NO_FILES: MediaFile[] = []
+
+/**
+ * One image of the viewer. The neighbours of the image being shown are mounted too, hidden, and
+ * decoded as soon as they arrive: a large photo then appears at once when the arrow is used
+ * instead of leaving the viewer blank while it loads.
+ */
+function ViewerImage({
+  url,
+  name,
+  active
+}: {
+  url: string
+  name: string
+  active: boolean
+}): React.JSX.Element {
+  const t = useT()
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  return (
+    <div
+      data-slot="media-viewer-image"
+      data-state={state}
+      data-active={active}
+      aria-hidden={!active}
+      className={cn(
+        'absolute inset-0 flex items-center justify-center p-4',
+        !active && 'invisible'
+      )}
+    >
+      <img
+        src={url}
+        alt={active ? name : ''}
+        decoding="async"
+        onLoad={(event) => {
+          // Hidden images are not decoded by themselves; decode now so showing it costs nothing.
+          void event.currentTarget
+            .decode()
+            .catch(() => undefined)
+            .then(() => setState('ready'))
+        }}
+        onError={() => setState('failed')}
+        className={cn('max-h-full max-w-full object-contain', state !== 'ready' && 'opacity-0')}
+      />
+      {active && state === 'loading' && <Spinner className="absolute size-6" />}
+      {active && state === 'failed' && (
+        <p className="text-muted-foreground absolute text-sm">{t('media.viewerFileFailed')}</p>
+      )}
+    </div>
+  )
+}
+
+/** The video player, with a spinner until the first frame is there. */
+function ViewerVideo({ url }: { url: string }): React.JSX.Element {
+  const t = useT()
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  return (
+    <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black">
+      <video
+        src={url}
+        controls
+        autoPlay
+        onLoadedData={() => setState('ready')}
+        onError={() => setState('failed')}
+        className="size-full min-h-0 flex-1 bg-black object-contain"
+      />
+      {state === 'loading' && <Spinner className="absolute size-6 text-white" />}
+      {state === 'failed' && (
+        <p className="absolute text-sm text-white/80">{t('media.viewerFileFailed')}</p>
+      )}
+    </div>
   )
 }
 

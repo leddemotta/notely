@@ -1,10 +1,10 @@
-import { net, protocol } from 'electron'
+import { nativeImage, net, protocol } from 'electron'
 import { createReadStream, promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import { ASSET_PROTOCOL } from '@shared/constants/storage'
-import { previewContentType } from '@shared/utils/media'
+import { fileExtension, mediaPreviewKind, previewContentType } from '@shared/utils/media'
 import { assetCorsHeaders, assetPreflightHeaders } from '@main/security/asset-cors'
 import { parseByteRange } from '@main/security/byte-range'
 import { isInsideDirectory } from '@main/services/storage/data-paths'
@@ -73,6 +73,34 @@ async function serveMediaFile(
   })
 }
 
+/** Thumbnail sizes (longest side, px) the renderer may ask for with `?thumb=`. */
+const THUMBNAIL_SIZES = new Set([128, 256, 512])
+
+/**
+ * A small preview of a linked image or video, made by Windows (the Explorer thumbnail cache), so
+ * a grid of large photos does not decode every file at full size. Null when Windows has no
+ * thumbnail for the file (unknown format, damaged file).
+ */
+async function serveThumbnail(file: string, size: number): Promise<Response | null> {
+  try {
+    const image = await nativeImage.createThumbnailFromPath(file, { width: size, height: size })
+    if (image.isEmpty()) return null
+    // JPEG for photos and video frames; PNG keeps the transparency of everything else.
+    const opaque = mediaPreviewKind(file) === 'video' || /^jpe?g$/.test(fileExtension(file))
+    const body = opaque ? image.toJPEG(82) : image.toPNG()
+    return new Response(new Uint8Array(body), {
+      status: 200,
+      headers: {
+        ...SAFE_HEADERS,
+        'Content-Type': opaque ? 'image/jpeg' : 'image/png',
+        'Content-Length': String(body.length)
+      }
+    })
+  } catch {
+    return null
+  }
+}
+
 /** Must run before `app.whenReady()`. */
 export function registerAssetScheme(): void {
   protocol.registerSchemesAsPrivileged([
@@ -138,9 +166,21 @@ export function registerAssetProtocolHandler(
         }
         const file = resolvers.resolveMediaFile(sourceId, rest.join('/'))
         if (!file) return new Response('Forbidden', { status: 403 })
-        return serveMediaFile(file, request, assetCorsHeaders(origin)).catch(
-          () => new Response('Not found', { status: 404 })
-        )
+        const full = () =>
+          serveMediaFile(file, request, assetCorsHeaders(origin)).catch(
+            () => new Response('Not found', { status: 404 })
+          )
+        const thumbnail = Number(url.searchParams.get('thumb'))
+        const kind = mediaPreviewKind(file)
+        if (THUMBNAIL_SIZES.has(thumbnail) && (kind === 'image' || kind === 'video')) {
+          // Without a Windows thumbnail an image is served as it is; a video has no fallback
+          // here (the tile then shows its first frame with a <video> element).
+          return serveThumbnail(file, thumbnail).then(
+            (response) =>
+              response ?? (kind === 'image' ? full() : new Response('Not found', { status: 404 }))
+          )
+        }
+        return full()
       }
       if (projectId === 'attachments') {
         const [taskId, fileName, ...extra] = url.pathname

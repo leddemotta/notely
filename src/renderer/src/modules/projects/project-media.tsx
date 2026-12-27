@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -101,7 +101,7 @@ import { cn } from '@/lib/utils'
 import { useMediaStore, useProjectMedia } from '@/stores/media-store'
 import { useSettingsStore } from '@/stores/settings-store'
 import { MediaFolderNav } from './media-folder-nav'
-import { MediaRenameDialog } from './media-rename-dialog'
+import { MediaRenameDialog, type MediaRename } from './media-rename-dialog'
 import { MediaThumbnail } from './media-thumbnail'
 import { MediaViewer } from './media-viewer'
 
@@ -134,6 +134,14 @@ const TILE_MIN_WIDTH: Record<MediaTileSize, string> = {
   medium: '10.5rem',
   large: '14rem',
   xlarge: '20rem'
+}
+
+/** Thumbnail width asked for each tile size (tiles grow past their minimum to fill the row). */
+const TILE_THUMBNAIL_WIDTH: Record<MediaTileSize, number> = {
+  small: 256,
+  medium: 256,
+  large: 512,
+  xlarge: 512
 }
 
 const TILE_SIZE_ICONS: Record<MediaTileSize, React.ComponentType<{ className?: string }>> = {
@@ -300,11 +308,8 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
   const ordered = useMemo(() => sections.flatMap((section) => section.files), [sections])
   /** What the in-app viewer pages through: the visible files it can show, in display order. */
   const previewable = useMemo(() => ordered.filter((file) => file.preview !== null), [ordered])
-  const [viewerIndex, setViewerIndex] = useState<number | null>(null)
-  const preview = (file: MediaFile) => {
-    const index = previewable.findIndex((entry) => fileKey(entry) === fileKey(file))
-    if (index >= 0) setViewerIndex(index)
-  }
+  const viewerRef = useRef<MediaViewerHandle>(null)
+  const preview = (file: MediaFile) => viewerRef.current?.open(file)
 
   const scope = useMemo(() => [visible, sort, view] as const, [visible, sort, view])
   const sameScope = scope.every((item, index) => item === budget.scope[index])
@@ -817,6 +822,7 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
                             onReveal={() => reveal(file)}
                             onCopyPath={() => copyPath(file)}
                             onRename={() => setRenameTargets([file])}
+                            thumbnailWidth={TILE_THUMBNAIL_WIDTH[tileSize]}
                             selecting={selecting}
                             selected={selected.has(fileKey(file))}
                             onToggleSelected={() => toggleSelected(file)}
@@ -845,13 +851,13 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
         </>
       )}
 
-      <MediaViewer
+      <MediaViewerHost
+        ref={viewerRef}
         files={previewable}
-        index={viewerIndex}
-        onIndexChange={setViewerIndex}
         onOpenExternal={open}
         onReveal={reveal}
         onCopyPath={copyPath}
+        onRenamed={() => void scan(projectId)}
       />
 
       <Dialog open={renaming !== null} onOpenChange={(open) => !open && setRenaming(null)}>
@@ -912,6 +918,86 @@ export function ProjectMedia({ projectId }: ProjectMediaProps): React.JSX.Elemen
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+interface MediaViewerHandle {
+  open: (file: MediaFile) => void
+}
+
+/**
+ * Keeps which file the viewer shows. It lives outside `ProjectMedia` so that moving through the
+ * files with the arrows does not render the whole grid again, and it follows the file by its
+ * path, not its position, so a rescan or a rename keeps the same file open.
+ */
+function MediaViewerHost({
+  ref,
+  files,
+  onOpenExternal,
+  onReveal,
+  onCopyPath,
+  onRenamed
+}: {
+  ref: React.Ref<MediaViewerHandle>
+  files: MediaFile[]
+  onOpenExternal: (file: MediaFile) => void
+  onReveal: (file: MediaFile) => void
+  onCopyPath: (file: MediaFile) => void
+  onRenamed: () => void
+}) {
+  /** `renamedTo`: the key the file gets once the rescan after a rename arrives. */
+  const [target, setTarget] = useState<{ key: string; renamedTo?: string } | null>(null)
+  useImperativeHandle(ref, () => ({ open: (file) => setTarget({ key: fileKey(file) }) }), [])
+  const index = useMemo(() => {
+    if (!target) return null
+    const position = (key: string | undefined) =>
+      key === undefined ? -1 : files.findIndex((file) => fileKey(file) === key)
+    const found = position(target.key)
+    const resolved = found >= 0 ? found : position(target.renamedTo)
+    return resolved >= 0 ? resolved : null
+  }, [files, target])
+  // The file is gone (deleted, filtered out): forget it, so it does not reopen by itself later.
+  if (target && index === null) setTarget(null)
+  const step = useCallback(
+    (delta: -1 | 1) =>
+      // From the latest state, so quick clicks in a row each count.
+      setTarget((current) => {
+        if (!current) return current
+        const at = files.findIndex(
+          (file) => fileKey(file) === current.key || fileKey(file) === current.renamedTo
+        )
+        const next = at >= 0 ? files[at + delta] : undefined
+        return next ? { key: fileKey(next) } : current
+      }),
+    [files]
+  )
+  const close = useCallback(() => setTarget(null), [])
+  const renamed = (renames: MediaRename[]) => {
+    const [rename] = renames
+    if (rename) {
+      const folder = rename.file.relativePath.includes('/')
+        ? rename.file.relativePath.slice(0, rename.file.relativePath.lastIndexOf('/') + 1)
+        : ''
+      // A single-file source keeps its empty relative path.
+      const relativePath = rename.file.relativePath === '' ? '' : `${folder}${rename.newName}`
+      setTarget({
+        key: fileKey(rename.file),
+        renamedTo: `${rename.file.sourceId}/${relativePath}`
+      })
+    }
+    onRenamed()
+  }
+  return (
+    <MediaViewer
+      files={files}
+      index={index}
+      onStep={step}
+      onClose={close}
+      onOpenExternal={onOpenExternal}
+      onReveal={onReveal}
+      onCopyPath={onCopyPath}
+      onRenamed={renamed}
+    />
   )
 }
 
@@ -1100,6 +1186,8 @@ interface FileItemProps {
   onReveal: () => void
   onCopyPath: () => void
   onRename: () => void
+  /** Grid tiles: the thumbnail width to ask for. */
+  thumbnailWidth?: number
   /** Selection mode: a checkbox is shown and a click toggles the file instead of focusing it. */
   selecting: boolean
   selected: boolean
@@ -1306,6 +1394,7 @@ function FileTile({
   onReveal,
   onCopyPath,
   onRename,
+  thumbnailWidth,
   selecting,
   selected,
   onToggleSelected
@@ -1356,6 +1445,7 @@ function FileTile({
           <div className="bg-muted/60 flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg">
             <MediaThumbnail
               file={file}
+              width={thumbnailWidth}
               fallback={<Icon className="text-muted-foreground size-9" />}
             />
           </div>

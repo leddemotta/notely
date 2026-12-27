@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { openDatabase, type DatabaseHandle } from '@main/database/client'
 import { BookmarkRepository } from '@main/repositories/bookmark-repository'
 import { FolderRepository } from '@main/repositories/folder-repository'
+import { MediaRepository } from '@main/repositories/media-repository'
 import { NoteRepository } from '@main/repositories/note-repository'
 import { ProjectRepository } from '@main/repositories/project-repository'
 import { QuickNoteRepository } from '@main/repositories/quick-note-repository'
@@ -24,6 +25,7 @@ import {
 import { McpPipeServer } from '@main/services/mcp/mcp-pipe-server'
 import { McpSession, type JsonRpcResponse } from '@main/services/mcp/mcp-protocol'
 import { MCP_TOOLS, type McpToolDeps } from '@main/services/mcp/mcp-tools'
+import { MediaService } from '@main/services/media/media-service'
 import { FolderService } from '@main/services/notes/folder-service'
 import { NoteHistoryService } from '@main/services/notes/note-history-service'
 import { NotePaths } from '@main/services/notes/note-paths'
@@ -122,6 +124,7 @@ describe('MCP tools and pipe', () => {
   let deps: McpToolDeps
   let projects: ProjectService
   let folderService: FolderService
+  let mediaService: MediaService
   let changes: Array<{ scope: string; projectId?: string | null; noteId?: string }>
   let session: McpSession
   let nextId = 1
@@ -156,6 +159,7 @@ describe('MCP tools and pipe', () => {
     projects = new ProjectService(projectRepo, noteRepo, notePaths)
     changes = []
     const tags = new TagService(new TagRepository(db.db))
+    mediaService = new MediaService(new MediaRepository(db.db), projectRepo)
     deps = {
       projects,
       tasks: new TaskService(new TaskRepository(db.db), projectRepo, noteRepo, {
@@ -167,6 +171,7 @@ describe('MCP tools and pipe', () => {
       bookmarks: new BookmarkService(new BookmarkRepository(db.db), projectRepo, paths),
       search: new SearchService(db.db),
       tags,
+      media: mediaService,
       onChange: (change) => changes.push(change),
       today: () => '2026-12-15'
     }
@@ -340,6 +345,81 @@ describe('MCP tools and pipe', () => {
       name: 'X'
     })
     expect(missing).toMatchObject({ isError: true, data: expect.stringMatching(/not found/) })
+  })
+
+  it('lists linked media and renames files in place, keeping extensions', async () => {
+    const project = await projects.create({ name: 'Shoot' })
+    const linked = join(root, 'linked')
+    await fs.mkdir(join(linked, 'raw'), { recursive: true })
+    await fs.writeFile(join(linked, 'IMG_0001.jpg'), 'one')
+    await fs.writeFile(join(linked, 'raw', 'IMG_0002.jpg'), 'two')
+    await fs.writeFile(join(linked, 'raw', 'clip.mp4'), 'video')
+    await fs.writeFile(join(linked, 'notes.txt.bak'), 'not media')
+    const [source] = await mediaService.addSources(project.id, 'folder', [linked])
+
+    const listed = await call('list_media', { projectId: project.id })
+    expect(listed.isError).toBe(false)
+    expect(listed.data.folders).toEqual([
+      { sourceId: source.id, name: 'linked', kind: 'folder', available: true }
+    ])
+    expect(listed.data.total).toBe(3)
+    expect(
+      listed.data.files.map((file: { relativePath: string }) => file.relativePath).sort()
+    ).toEqual(['IMG_0001.jpg', 'raw/IMG_0002.jpg', 'raw/clip.mp4'])
+    // Nothing tells the agent where the folder is on disk.
+    expect(JSON.stringify(listed.data)).not.toContain(root)
+    const videos = await call('list_media', { projectId: project.id, type: 'video' })
+    expect(videos.data.files.map((file: { name: string }) => file.name)).toEqual(['clip.mp4'])
+    const found = await call('list_media', { projectId: project.id, query: 'img_0002' })
+    expect(found.data.files).toHaveLength(1)
+
+    const renamed = await call('rename_media', {
+      files: [
+        { sourceId: source.id, relativePath: 'IMG_0001.jpg', newName: 'beach.jpg' },
+        { sourceId: source.id, relativePath: 'raw/IMG_0002.jpg', newName: 'sunset.png' },
+        { sourceId: source.id, relativePath: 'raw/clip.mp4', newName: 'IMG_0002.mp4' },
+        { sourceId: source.id, relativePath: '../outside.jpg', newName: 'x.jpg' },
+        { sourceId: source.id, relativePath: 'raw/missing.jpg', newName: 'sub/y.jpg' }
+      ]
+    })
+    expect(renamed.isError).toBe(false)
+    expect(renamed.data.renamed).toBe(2)
+    expect(
+      renamed.data.failed.map((item: { relativePath: string; reason: string }) => [
+        item.relativePath,
+        item.reason
+      ])
+    ).toEqual([
+      ['raw/IMG_0002.jpg', 'The new name must keep the file extension'],
+      ['../outside.jpg', 'File not found (list_media gives the current names)'],
+      ['raw/missing.jpg', 'The new name is not a valid Windows file name']
+    ])
+    expect((await fs.readdir(linked)).sort()).toEqual(['beach.jpg', 'notes.txt.bak', 'raw'])
+    expect((await fs.readdir(join(linked, 'raw'))).sort()).toEqual(['IMG_0002.jpg', 'IMG_0002.mp4'])
+    expect(await fs.readFile(join(linked, 'beach.jpg'), 'utf8')).toBe('one')
+    expect(changes).toContainEqual({ scope: 'media', projectId: project.id })
+
+    // An existing file is never overwritten.
+    await fs.writeFile(join(linked, 'raw', 'other.jpg'), 'three')
+    const exists = await call('rename_media', {
+      files: [{ sourceId: source.id, relativePath: 'raw/other.jpg', newName: 'IMG_0002.jpg' }]
+    })
+    expect(exists.data).toMatchObject({
+      renamed: 0,
+      failed: [{ reason: 'A file with the new name already exists in that folder' }]
+    })
+    expect(await fs.readFile(join(linked, 'raw', 'IMG_0002.jpg'), 'utf8')).toBe('two')
+
+    const unknown = await call('rename_media', {
+      files: [
+        {
+          sourceId: '00000000-0000-4000-8000-000000000000',
+          relativePath: 'a.jpg',
+          newName: 'b.jpg'
+        }
+      ]
+    })
+    expect(unknown.data).toMatchObject({ renamed: 0, failed: [{ relativePath: 'a.jpg' }] })
   })
 
   it('creates quick notes and bookmarks without fetching the web', async () => {

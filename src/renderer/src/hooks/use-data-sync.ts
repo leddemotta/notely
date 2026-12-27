@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { DataScope } from '@shared/schemas/mcp'
 import { notely } from '@/lib/notely-api'
 import { useBookmarksStore } from '@/stores/bookmarks-store'
+import { useMediaStore } from '@/stores/media-store'
 import { useNotesStore } from '@/stores/notes-store'
 import { useProjectsStore } from '@/stores/projects-store'
 import { useTagsStore } from '@/stores/tags-store'
@@ -31,7 +32,14 @@ const reloaders: Record<DataScope, (projectIds: Set<string>) => void> = {
   },
   // The quick notes list listens to `quick-notes:changed`, which the main process also sends.
   'quick-notes': () => undefined,
-  tags: () => void useTagsStore.getState().load()
+  tags: () => void useTagsStore.getState().load(),
+  // Only the projects whose Media tab was opened have a list to refresh.
+  media: (projectIds) => {
+    const media = useMediaStore.getState()
+    for (const projectId of projectIds) {
+      if (media.byProject[projectId]?.result) void media.scan(projectId)
+    }
+  }
 }
 
 /** Reloads what an AI agent (MCP) changed while the app is open. */

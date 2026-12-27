@@ -55,13 +55,14 @@ Notely can be read and changed by AI agents that speak the [Model Context Protoc
 | `list_notes`, `read_note`                                    | Folders and notes of a project, Markdown content                                                                                                                       |
 | `create_note`, `update_note`                                 | New Markdown note; replace or append content (a version is kept in the note history)                                                                                   |
 | `rename_folder`                                              | Renames a notes folder and its directory; the notes inside keep working (names unique among siblings, case ignored)                                                    |
+| `list_media`, `rename_media`                                 | Files of the folders linked in a project's Media tab (name, type, size, date); renames them in place: extension kept, nothing overwritten, moved or deleted            |
 | `list_quick_notes`, `create_quick_note`                      | The quick notes beside the board                                                                                                                                       |
 | `list_bookmarks`, `create_bookmark`                          | Links (metadata is only fetched from the web when `fetchMetadata` is true)                                                                                             |
 | `search`                                                     | Full-text search over notes, projects, tasks and bookmarks                                                                                                             |
 
 Changes appear in the open windows right away (`data:changed` event; an open note changed by an agent shows the editor's "changed outside Notely" prompt).
 
-**Never reachable**: the password and API key vault, settings, backups and restore, the data folder, opening files or links, and any file outside Notely.
+**Never reachable**: the password and API key vault, settings, backups and restore, the data folder, opening files or links, and any file outside Notely. The one exception is the folders you linked in a project's Media tab: agents can list the files there and rename them (`rename_media`), but cannot read their contents, move or delete them, or see where the folders are on disk.
 
 ## How it works
 

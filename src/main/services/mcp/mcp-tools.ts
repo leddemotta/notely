@@ -10,6 +10,8 @@ import {
 import { MAX_TAGS_PER_ITEM, tagColorSchema } from '@shared/schemas/tags'
 import type { Tag } from '@shared/schemas/tags'
 import type { DataScope } from '@shared/schemas/mcp'
+import { mediaGroupSchema } from '@shared/schemas/media'
+import { fileExtension } from '@shared/utils/media'
 import type { Project } from '@shared/schemas/projects'
 import type { Task } from '@shared/schemas/tasks'
 import type { ProjectService } from '@main/services/projects/project-service'
@@ -20,11 +22,14 @@ import type { QuickNoteService } from '@main/services/quick-notes/quick-note-ser
 import type { BookmarkService } from '@main/services/bookmarks/bookmark-service'
 import type { SearchService } from '@main/services/search/search-service'
 import type { TagService } from '@main/services/tags/tag-service'
+import type { MediaService } from '@main/services/media/media-service'
 
 /**
  * The tools Notely offers to AI agents over MCP. Every tool goes through the same services as the
  * app's own IPC handlers (validation, Markdown files on disk, search index). The vault, settings,
- * backups, the data folder and the shell are deliberately not reachable from here.
+ * backups, the data folder and the shell are deliberately not reachable from here. The only files
+ * outside Notely an agent can touch are those of the folders the user linked in a project's Media
+ * tab: it can list them and rename them in place, never read, move, delete or overwrite them.
  */
 
 export interface McpToolDeps {
@@ -37,6 +42,8 @@ export interface McpToolDeps {
   bookmarks: BookmarkService
   search: SearchService
   tags: Pick<TagService, 'list' | 'create' | 'setTags'>
+  /** Linked media folders: listing and in-place renames only. */
+  media: Pick<MediaService, 'scan' | 'getSource' | 'renameFiles'>
   /** Tells the open windows to reload what changed. */
   onChange: (change: { scope: DataScope; projectId?: string | null; noteId?: string }) => void
   /** Local calendar day, `YYYY-MM-DD`. */
@@ -151,6 +158,20 @@ function requireProject(deps: McpToolDeps, id: string): Project {
 }
 
 const optionalText = (max: number) => z.string().trim().max(max).optional()
+
+const MEDIA_RENAME_REASONS = {
+  INVALID_NAME: 'The new name is not a valid Windows file name',
+  TARGET_EXISTS: 'A file with the new name already exists in that folder',
+  NOT_FOUND: 'File not found (list_media gives the current names)',
+  FAILED: 'Windows refused the rename (the file may be open in another program)',
+  EXTENSION_CHANGED: 'The new name must keep the file extension'
+} as const
+
+/** The file name a media reference points at ('' is the file of a single-file source). */
+function mediaFileName(sourcePath: string, relativePath: string): string {
+  const path = relativePath === '' ? sourcePath : relativePath
+  return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
+}
 
 export const MCP_TOOLS: McpTool[] = [
   tool({
@@ -414,6 +435,115 @@ export const MCP_TOOLS: McpTool[] = [
         parentId: folder.parentId,
         projectId: folder.projectId
       }
+    }
+  }),
+  tool({
+    name: 'list_media',
+    title: 'List media files',
+    description:
+      'Lists the files of the folders linked in the Media tab of a project (images, videos, audio, PDFs, documents, design files), newest first. Each file is identified by "sourceId" (the linked folder) and "relativePath" (its path inside that folder, with "/"); pass both to rename_media. File contents are not readable.',
+    input: z.object({
+      projectId: idSchema,
+      type: mediaGroupSchema.optional().describe('Only files of this type'),
+      query: z.string().trim().max(200).optional().describe('Only names containing this text'),
+      limit: z.number().int().min(1).max(5000).default(500)
+    }),
+    readOnly: true,
+    run: async ({ projectId, type, query, limit }, deps) => {
+      requireProject(deps, projectId)
+      const scan = await deps.media.scan(projectId)
+      const needle = query?.toLowerCase() ?? ''
+      const matching = scan.files.filter(
+        (file) =>
+          (!type || file.group === type) &&
+          (needle === '' || file.name.toLowerCase().includes(needle))
+      )
+      return {
+        folders: scan.sources.map((source) => ({
+          sourceId: source.id,
+          name: source.name,
+          kind: source.kind,
+          available: source.exists
+        })),
+        files: matching.slice(0, limit).map((file) => ({
+          sourceId: file.sourceId,
+          relativePath: file.relativePath,
+          name: file.name,
+          type: file.group,
+          sizeBytes: file.sizeBytes,
+          modifiedAt: new Date(file.modifiedAt).toISOString()
+        })),
+        total: matching.length,
+        truncated: matching.length > limit || scan.truncated
+      }
+    }
+  }),
+  tool({
+    name: 'rename_media',
+    title: 'Rename media files',
+    description:
+      'Renames files of a linked media folder on disk, in place (same folder, new file name). The extension must stay the same, an existing file is never overwritten and nothing is moved or deleted. Each file is reported as renamed or failed with the reason. Get "sourceId" and "relativePath" from list_media; after a rename the relative path ends with the new name.',
+    input: z.object({
+      files: z
+        .array(
+          z.object({
+            sourceId: idSchema,
+            relativePath: z
+              .string()
+              .max(4096)
+              .describe('Path inside the linked folder, from list_media'),
+            newName: z
+              .string()
+              .trim()
+              .min(1)
+              .max(255)
+              .describe('New file name with the same extension, no folders')
+          })
+        )
+        .min(1)
+        .max(200)
+    }),
+    run: async ({ files }, deps) => {
+      const failed: Array<{
+        sourceId: string
+        relativePath: string
+        newName: string
+        reason: string
+      }> = []
+      const accepted: typeof files = []
+      const projectIds = new Set<string>()
+      for (const file of files) {
+        const source = await deps.media.getSource(file.sourceId).catch(() => null)
+        const current = source ? mediaFileName(source.path, file.relativePath) : ''
+        if (!source) failed.push({ ...file, reason: MEDIA_RENAME_REASONS.NOT_FOUND })
+        else if (fileExtension(current) !== fileExtension(file.newName)) {
+          failed.push({ ...file, reason: MEDIA_RENAME_REASONS.EXTENSION_CHANGED })
+        } else {
+          accepted.push(file)
+          projectIds.add(source.projectId)
+        }
+      }
+      let renamed = 0
+      if (accepted.length > 0) {
+        const result = await deps.media.renameFiles(
+          accepted.map((file) => ({
+            ref: { sourceId: file.sourceId, relativePath: file.relativePath },
+            newName: file.newName
+          }))
+        )
+        renamed = result.renamed
+        for (const item of result.failed) {
+          failed.push({
+            sourceId: item.ref.sourceId,
+            relativePath: item.ref.relativePath,
+            newName: item.newName,
+            reason: MEDIA_RENAME_REASONS[item.reason]
+          })
+        }
+      }
+      if (renamed > 0)
+        for (const projectId of projectIds) deps.onChange({ scope: 'media', projectId })
+      return { renamed, failed }
     }
   }),
   tool({

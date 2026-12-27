@@ -25,6 +25,8 @@ interface NotesState {
   refresh: () => Promise<void>
   select: (noteId: string | null) => void
   toggleFolder: (folderId: string) => void
+  /** Opens every folder of the tree, or closes them all. */
+  setAllFoldersExpanded: (expanded: boolean) => void
   setSaveStatus: (status: SaveStatus) => void
   createNote: (folderId: string | null, title?: string) => Promise<Note>
   createFolder: (parentId: string | null, name: string) => Promise<Folder>
@@ -94,6 +96,11 @@ export const useNotesStore = create<NotesState>((set, get) => ({
       expandedFolderIds: state.expandedFolderIds.includes(folderId)
         ? state.expandedFolderIds.filter((id) => id !== folderId)
         : [...state.expandedFolderIds, folderId]
+    })),
+
+  setAllFoldersExpanded: (expanded) =>
+    set((state) => ({
+      expandedFolderIds: expanded ? state.folders.map((folder) => folder.id) : []
     })),
 
   setSaveStatus: (status) =>

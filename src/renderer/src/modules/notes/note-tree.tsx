@@ -27,6 +27,8 @@ import {
   ChevronDownIcon,
   ClipboardCopyIcon,
   ChevronRightIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   CopyIcon,
   FilePlusIcon,
   LayoutTemplateIcon,
@@ -209,6 +211,7 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
   const {
     select,
     toggleFolder,
+    setAllFoldersExpanded,
     createNote,
     createFolder,
     renameFolder,
@@ -703,6 +706,8 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
 
   const root = childrenOf.get(null) ?? { folders: [], notes: [] }
   const isSearching = query.trim().length > 0
+  /** One button: closes every folder while any is open, otherwise opens them all. */
+  const anyExpanded = folders.some((folder) => expandedFolderIds.includes(folder.id))
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -731,6 +736,31 @@ export function NoteTree({ onImport, onOpenTrash, onNewFromTemplate }: NoteTreeP
           </TooltipTrigger>
           <TooltipContent>{t('notes.newFolder')}</TooltipContent>
         </Tooltip>
+        {folders.length > 0 && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  className="bg-background shrink-0"
+                  data-slot="note-tree-expand-toggle"
+                  aria-label={anyExpanded ? t('notes.collapseAll') : t('notes.expandAll')}
+                  onClick={() => setAllFoldersExpanded(!anyExpanded)}
+                />
+              }
+            >
+              {anyExpanded ? (
+                <ChevronsDownUpIcon className="size-3.5" />
+              ) : (
+                <ChevronsUpDownIcon className="size-3.5" />
+              )}
+            </TooltipTrigger>
+            <TooltipContent>
+              {anyExpanded ? t('notes.collapseAll') : t('notes.expandAll')}
+            </TooltipContent>
+          </Tooltip>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

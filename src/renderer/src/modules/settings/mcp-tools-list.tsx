@@ -11,7 +11,16 @@ import { useT, type MessageKey } from '@/i18n'
 import { en } from '@/i18n/en'
 import { notely } from '@/lib/notely-api'
 
-const GROUPS = ['projects', 'tasks', 'tags', 'notes', 'quickNotes', 'bookmarks', 'search'] as const
+const GROUPS = [
+  'projects',
+  'tasks',
+  'tags',
+  'notes',
+  'quickNotes',
+  'bookmarks',
+  'media',
+  'search'
+] as const
 type Group = (typeof GROUPS)[number]
 
 const GROUP_KEYS: Record<Group, MessageKey> = {
@@ -21,6 +30,7 @@ const GROUP_KEYS: Record<Group, MessageKey> = {
   notes: 'mcp.toolGroupNotes',
   quickNotes: 'mcp.toolGroupQuickNotes',
   bookmarks: 'mcp.toolGroupBookmarks',
+  media: 'mcp.toolGroupMedia',
   search: 'mcp.toolGroupSearch'
 }
 
@@ -31,6 +41,7 @@ function groupOf(name: string): Group {
   if (name.includes('tag')) return 'tags'
   if (name.includes('note') || name.includes('folder')) return 'notes'
   if (name.includes('bookmark')) return 'bookmarks'
+  if (name.includes('media')) return 'media'
   return 'search'
 }
 

@@ -2,6 +2,18 @@
 
 All notable changes to Notely. Format based on Keep a Changelog; versions follow SemVer.
 
+## [1.22.0] — 2026-12-27 — Faster media viewer, rename media from the viewer and from AI agents, expand or collapse all folders
+
+### Added
+
+- **Rename a file from the media viewer**: a pencil button next to Copy path (or **F2**) renames the file being viewed, on disk, with its extension kept; the viewer stays on the same file.
+- **AI agents can rename linked media**: two new tools, `list_media` (the files of the folders linked in a project's Media tab, with type, size and date, optionally filtered by type or name) and `rename_media` (new file names, in place). The extension must stay the same, an existing file is never overwritten, nothing is moved or deleted, and each file is reported as renamed or failed with the reason. The open Media tab reloads by itself. Agents still cannot read the files or learn where the folders are on disk.
+- **Notes sidebar: expand or collapse every folder** with one button next to New folder (it collapses while any folder is open, and expands all of them otherwise).
+
+### Fixed
+
+- **Media viewer: the next or previous file took long to appear, or the viewer stayed blank**, in folders with large photos. The grid was loading every photo at full size for its small tile, which kept the app busy and used a lot of memory (about 1 GB for 60 large photos). Tiles now show small thumbnails made by Windows (the same ones Explorer uses, for images and videos), the viewer loads the images before and after the one shown ahead of time, and a spinner is shown while a file is still loading. Quick clicks on the arrows in a row now each count.
+
 ## [1.21.0] — 2026-12-23 — ChatGPT and Codex for AI agents, videos in notes, notes tree drag and drop
 
 ### Added

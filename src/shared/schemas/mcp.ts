@@ -124,7 +124,8 @@ export const DATA_SCOPES = [
   'notes',
   'bookmarks',
   'quick-notes',
-  'tags'
+  'tags',
+  'media'
 ] as const
 export const dataChangedEventSchema = z.object({
   scope: z.enum(DATA_SCOPES),

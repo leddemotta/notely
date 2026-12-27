@@ -179,6 +179,33 @@ test('renames with F2 and drags notes and folders into folders', async () => {
     await drag(page, folder('Gamma'), folder('Alpha'))
     await expect.poll(() => fs.readdir(join(notesDir, 'Alpha')).catch(() => [])).toContain('Gamma')
     expect(await fs.readdir(notesDir)).not.toContain('Gamma')
+
+    // One button closes every folder, or opens them all (sub-folders too).
+    const toggle = page.locator('[data-slot="note-tree-expand-toggle"]')
+    if ((await toggle.getAttribute('aria-label')) === 'Collapse all folders') await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-label', 'Expand all folders')
+    await expect(note('Renamed by F2')).toHaveCount(0)
+    await expect(folder('Gamma')).toHaveCount(0)
+    await page.evaluate(async (projectId) => {
+      const tree = await window.notely.notes.tree({ projectId })
+      const gamma = tree.folders.find((item) => item.name === 'Gamma')!
+      await window.notely.notes.create({
+        projectId,
+        folderId: gamma.id,
+        title: 'Deep note',
+        content: 'x'
+      })
+    }, GENERAL_PROJECT_ID)
+    await page.getByRole('tab', { name: /Tasks/ }).click()
+    await page.getByRole('tab', { name: /Notes/ }).click()
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-label', 'Collapse all folders')
+    await expect(note('Renamed by F2')).toBeVisible()
+    await expect(folder('Gamma')).toBeVisible()
+    await expect(note('Deep note')).toBeVisible()
+    await toggle.click()
+    await expect(note('Deep note')).toHaveCount(0)
+    await expect(folder('Gamma')).toHaveCount(0)
   })
 })
 
@@ -206,14 +233,54 @@ test('moves through media with the arrows on both sides and copies any text', as
       await page.getByRole('button', { name: 'Link folder' }).first().click()
       const tiles = page.getByRole('button', { name: /^(one|two|three)\.png,/ })
       await expect(tiles).toHaveCount(3)
+      // Tiles show a small thumbnail made by Windows, not the whole file.
+      const thumbnail = tiles.first().locator('img')
+      await expect(thumbnail).toHaveAttribute('src', /\?thumb=256&v=\d+$/)
+      await expect
+        .poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0)
       await tiles.first().click()
       const viewer = page.locator('[data-slot="media-viewer"]')
       await expect(viewer.getByText('1 of 3')).toBeVisible()
       await expect(viewer.locator('[data-slot="media-viewer-previous"]')).toHaveCount(0)
       await viewer.locator('[data-slot="media-viewer-next"]').click()
       await expect(viewer.getByText('2 of 3')).toBeVisible()
+      // The images before and after the one shown are loaded ahead.
+      const images = viewer.locator('[data-slot="media-viewer-image"]')
+      await expect(images).toHaveCount(3)
+      await expect(
+        viewer.locator('[data-slot="media-viewer-image"][data-state="ready"]')
+      ).toHaveCount(3)
+      await expect(
+        viewer.locator('[data-slot="media-viewer-image"][data-active="true"]')
+      ).toHaveCount(1)
       await viewer.locator('[data-slot="media-viewer-previous"]').click()
       await expect(viewer.getByText('1 of 3')).toBeVisible()
+      // Quick clicks in a row each count.
+      const next = (await viewer.locator('[data-slot="media-viewer-next"]').boundingBox())!
+      await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2)
+      await page.mouse.click(next.x + next.width / 2, next.y + next.height / 2)
+      await expect(viewer.getByText('3 of 3')).toBeVisible()
+      await expect(viewer.locator('[data-slot="media-viewer-next"]')).toHaveCount(0)
+
+      // The file being viewed is renamed from the viewer (button or F2) and stays open.
+      const before = (await viewer.getByRole('heading').first().textContent())!
+      await viewer.getByRole('button', { name: 'Rename file (F2)' }).click()
+      const rename = page.getByRole('dialog', { name: `Rename "${before}"` })
+      await rename.getByLabel('Base name').fill('renamed in viewer')
+      // Arrow keys move the caret in the field, not the viewer.
+      await page.keyboard.press('ArrowLeft')
+      await rename.getByRole('button', { name: 'Rename', exact: true }).click()
+      await expect(viewer.getByRole('heading', { name: 'renamed in viewer.png' })).toBeVisible()
+      await expect(viewer.getByText('3 of 3')).toBeVisible()
+      expect(await fs.readdir(root)).toContain('renamed in viewer.png')
+      expect(await fs.readdir(root)).not.toContain(before)
+      await page.keyboard.press('F2')
+      await expect(
+        page.getByRole('dialog', { name: 'Rename "renamed in viewer.png"' })
+      ).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(viewer.getByRole('heading', { name: 'renamed in viewer.png' })).toBeVisible()
     } finally {
       await fs.rm(root, { recursive: true, force: true })
     }
